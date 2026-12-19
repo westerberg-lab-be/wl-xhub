@@ -1,0 +1,25 @@
+# Build output
+/target/
+**/target/
+/build*/
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+
+# KiCad's own working files (the sources and fab outputs are committed)
+*-backups/
+*.kicad_prl
+fp-info-cache
+_autosave-*
+*.lck
+
+# Bench recordings: never in git; their records go under docs/measurements/
+/recordings/
+
+# Plans' ledgers and drafts: working state, never the record
+.superpowers/
+
+# The mutation tools' working files
+/mutants.out*/
+.coverage*

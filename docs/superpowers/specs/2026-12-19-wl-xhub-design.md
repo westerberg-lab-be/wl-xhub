@@ -1,0 +1,514 @@
+# wl-xhub: the booth sensor hub — design
+
+**Status:** APPROVED by the PI, 2026-12-19 ("Approve, write the plan"). Moved into this repository,
+wl-xhub, the same day; the build plan is `docs/superpowers/plans/2026-12-19-wl-xhub.md`.
+**Sources:** the PI's decisions in the 2026-12-19 brainstorm, the link format v0 as checked by
+wl-sync's designer that day, the input requirements collected since 2026-12-14, Earthworks' M23 G2
+data sheet, TI's OPT4001 data sheet, and the booth-fiber survey of 2026-12-14.
+
+**Marks.** *PI* is a decision the PI made; his words are quoted. **[call]** is this document's own
+engineering choice, which the builder may revisit with a reason. **ARITH** is arithmetic, not a
+measurement. **TARGET** is a goal to be measured. **UNVERIFIED** means not checked against a primary
+source. A maker's figure carries its source and the date it was read. **No speed, latency or noise
+figure here is a claim about the built hub**; each becomes one only when a script in the repository's
+`tools/` measures it and the result is committed under `docs/measurements/`.
+
+---
+
+## 1. Intent
+
+The hub is a battery box inside the electrically shielded booth. It digitizes eight sensor signals
+and sends them out over fiber. Two reasons drive it:
+
+1. **No copper across the booth wall.** The PI ruled on 2026-12-14 that every crossing except the
+   Intan and Neuropixels cables is fiber, the microphones included. A dielectric fiber keeps the
+   shield; a copper conductor through the wall turns the waveguide into a coaxial feed.
+2. **One clock for the whole record: the NI's.** The hub never chooses when to sample. Every sample
+   is taken at an instant set by a tick sent in from the sync box (wl-sync), and the sync box turns
+   the samples back into analog voltages that the NI records. The board's frames run on its MCU's
+   crystal and the NI on its own timebase, **not locked** (wl-sync's ruling, 2026-12-19: the
+   recording NI's D GND is deliberately unconnected, rule G-16, and the NI stays the lab's master).
+   So:
+   - **event timing does not drift:** every signal reaches the NI with a fixed latency and is
+     timestamped on the NI's clock;
+   - **the phase between the DAC staircase and the NI's samples slides** by up to one frame (20 µs)
+     of jitter, which does not accumulate.
+
+This is the pattern of the battery EEG amplifiers used inside MRI scanners: digitize inside, fiber
+out, clock from outside (Brain Products BrainAmp MR with its SyncBox; TDT PZ5. Maker pages, read
+2026-12-14).
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals**
+- Eight channels, all at the full frame rate (50,000 frames/s), all sampled at one instant per frame:
+  mic 1, mic 2, Shook, joystick X, joystick Y, photodiode 1 waveform, photodiode 2 waveform, ambient
+  light (PI, 2026-12-19).
+- Four fibers: clock and commands in, data out, PD1 "light on" edge, PD2 "light on" edge (PI).
+- A failure always reads as "not measured" at the sync box, never as a plausible wrong value or a
+  wrong onset time.
+- A session never stops for a battery: two hot-swap packs (PI).
+- Room to add sensor channels later without a new link format or new fibers (the reason the PI gave
+  for 25 MBd).
+
+**Non-goals** (PI, 2026-12-19): the Juicer (its three lines stay separate fibers), the speakers
+(their own mains receiver), the eye box, the cameras. The hub carries no stimulus and no reward.
+
+**Anti-goals**
+- No clock of the hub's own deciding when samples happen.
+- No mains connection, ever, and no USB cable connected during a session.
+- No welfare-critical function. If a later channel would make the hub part of reward, fluid or
+  stimulation, that is a new design and a welfare review.
+- No light visible to the animal from the hub.
+
+## 3. Constraints
+
+- **Inside the shielded booth, on battery.** Sony NP-F-type packs, port-less, or with nothing ever
+  plugged into a seated pack's port: a USB cable bonds the pack's negative to the cable's ground
+  (wl-shook's grounding note).
+- **The sync box's side is settled** (wl-sync amendment 2 and its rev B checks, 2026-12-19): eight
+  TI DAC81404 channels at ±5 V; on link loss every channel is driven to the **−5.0 V sentinel**
+  within 5 ms by hardware; real samples are clamped to ≥ −4.75 V; any reading ≤ −4.90 V means **not
+  measured**. The board's firmware runs on an RP2354A and decodes the link in PIO.
+- **Reconstruction on the board** (Sync, 2026-12-19, rev B netlist; the link format is unchanged by
+  it): firmware 2× interpolation, so the DACs update at 100 kS/s and images sit at 100 kHz ± f; a
+  2-pole reconstruction filter added on each channel that has none today (Shook, joystick and
+  ambient pass through an INA105 with no filter); PD1 and PD2 keep their 14.6 kHz pole, with a check
+  on whether they need a second; the mics keep their 20 kHz filters. The NI scans each channel at
+  60,000 S/s (the PI's choice; 16 × 60 k = 0.96 MS/s). Bandwidths given to Sync:
+
+  | Channel | Bandwidth |
+  |---|---|
+  | Shook | ~10 Hz (DC levels matter) |
+  | Joystick | 100 Hz (200 Hz edge) |
+  | Ambient | ≤ 50 Hz |
+  | PD waveforms | ~10 kHz |
+  | Mics | 20 kHz |
+- **Hardware link-lost obligation** (wl-sync): the hub must put a rising edge on the board's
+  receiver at least every 0.5 ms, or the board's one-shot declares the link lost.
+- **Output polarity on three channels** (wl-sync): PD1, PD2 and ambient are unipolar positive
+  (0 V and up), so −5.0 V is never a real reading on them. The joystick also stays above −4.75 V.
+- **Shook's contract** (wl-shook interface note at 649a59d): 0 V dead, 0.125 V swap marker,
+  ≥ 0.250 V live, thresholds near 62 and 187 mV; a pulled cable must read dead.
+- **Licenses** (PI: "wl-xhub, public"): code Apache-2.0, board CERN-OHL-P.
+- **Units:** boards from PCBWay, 5 made with 1 assembled (lab standard). The first assembled hub is
+  rig 1's; the second is assembled after the first passes stages L1–L4 (§13). The schedule follows
+  the availability of wl-sync's rev B board and is not dated here.
+- **Fiber runs [call]:** as the copper runs were (wl-sync §5.6), about 2–3 m from the sensors to the
+  wall and 1–2 m from the wall to the sync box. Plastic fiber loses up to 0.27 dB/m (Sync's worst
+  case, 2026-12-19), at most about 1.4 dB over 5 m (ARITH), plus any wall coupler.
+- **Real-time code in a compiled language** (lab rule): the hub firmware is Rust, like the board's.
+
+## 4. Approaches considered
+
+| Approach | What it is | Trade-off | Outcome |
+|---|---|---|---|
+| **A. 5 MBd ST link, mixed rates** | The board's existing HFBR-1414TZ / HFBR-2412TZ pair on glass fiber, 8N1 | One optical family, fail-safe open-collector receivers. But 8N1 at 5 MBd carries 4 Mb/s, and 8 × 50 kS/s × 16 b is 6.4 Mb/s (ARITH), so channels must share: mics 48 kS/s, PD waveforms 24 kS/s, a slow shared slot. Two rate classes complicate the format and the DACs, and leave no room to grow. | Fallback only; the PI had seen it. |
+| **B. 50 MBd Versatile Link pair** | Broadcom AFBR-1624Z (Tx) and AFBR-2624Z (Rx), 1 mm plastic fiber, NRZ 8N1 | All 8 channels at full rate with room to spare. Costs a second optical family on the board, and the receiver is push-pull with no published unpowered level, so it is unfit for edge lines (those stay on ST). Faster bits mean tighter decode timing. | **Chosen.** The PI: "Ask Sync, swap if it fits"; Sync made the swap (rated DC–50 MBd, per Sync, 2026-12-19). |
+| C. Commercial audio over fiber | MADI / ADAT / Dante interfaces, or an analog link such as Sescom SES-X-FA2 | Digital audio links bring a **second clock domain** and a recorder outside the NI. Analog links keep one clock but supply no phantom, run about 4 h on a 9 V battery, and put a receiver box outside rather than on the board. Covers only the mics. | Rejected 2026-12-14. |
+
+**Line rate within B.** Sync proposed 12.5 MBd, judging it enough: the 21-byte v0 frame used 84 %
+of it. The PI chose **25 MBd** ("Hub link at 25 MBd", 2026-12-19) for headroom, so that later
+sensor channels fit in the same frame. Sync confirmed 25 MBd on the RP2354 the same day. The board's
+hardware is unchanged: the rate is a firmware constant. The cost is bit timing: 6× PIO oversampling
+at 150 MHz gives a 40 ns bit with about 5 ns of margin at bit center (Sync's arithmetic), workable
+but tighter than 12.5 MBd's 12×. **The line rate is a named constant in both firmwares**, so falling
+back to 12.5 MBd is a one-line change at each end (§13, test L1).
+
+## 5. Inputs and front ends
+
+The hub's front ends condition each sensor so that the 16-bit code it sends is the voltage the board
+should recreate (§8.3). Every analog input is protected against ±15 V and ESD at its connector **[call]**.
+
+### 5.1 Microphones 1 and 2 (XLR)
+- **Decided (PI):** XLR, balanced all the way into the hub; **"12 V phantom in hub"**; fixed gain
+  **"x34, clip ~114 dB"**; the mics bought must be the **Earthworks M23 G2**.
+- **Why G2 only:** Earthworks' own G2 data sheet (11/2025, read 2026-12-19) specifies P12 at 4.8 mA
+  and P48 at 7.2 mA, max SPL 133 dB at P12 (140 at P48), "audio performance is not otherwise
+  affected". The earlier M23 is specified at 24–48 V only and cannot be used.
+- **Mic facts (same sheet):** 10 mV/Pa ±2 dB at 1 kHz; self-noise 23 dBA; 5 Hz–23 kHz ±1 dB; minimum
+  load 1 kΩ; output impedance not published (UNVERIFIED).
+- **Levels (ARITH):** ±5 V at ×34 clips at 14.7 Pa peak, 114.3 dB SPL; the −4.75 V clamp makes the
+  negative clip 113.9 dB. One 16-bit step (153 µV over ±5 V) has 44 µV rms quantization noise, about
+  16 dB SPL at the mic, below its 23 dBA self-noise (2.8 µV at the mic, 96 µV after ×34).
+- **Left to the builder:**
+  - the phantom supply: a small boost from the pack bus to 12 V, filtered, with feed resistors per
+    IEC 61938 P12 (680 Ω per leg, UNVERIFIED here; the builder reads the standard);
+  - the preamp: a low-noise differential stage with phantom-blocking capacitors and the input
+    protection its maker's phantom note shows. The THAT 1512 was the candidate on 2026-12-16
+    **[call]**. Its output drives the ADC's anti-alias filter directly, with no line driver;
+  - **phantom current sense per mic [call]:** a mic drawing far below 4.8 mA (absent or open) makes
+    that channel "not measured" (§11), and the current is reported in the slow word.
+
+### 5.2 Shook (BNC)
+- **Required (wl-shook):** range 0.250 V rest to 5.000 V full scale; three levels survive end to
+  end; Shook's output clamps to +5.5 V; only a ~1 MΩ receiver has been checked in its simulations.
+- **[call] A unity-gain precision buffer** behind the BNC, so the 1 MΩ pull-down below is the only
+  load the Shook sees, as in its checked case. (The ADC's own 1 MΩ input in parallel would halve it.)
+- **Must:** a 1 MΩ pull-down from the input to hub analog ground, so an unplugged or broken cable
+  reads 0 V, dead, never live (wl-shook).
+- **DC accuracy:** the swap-marker window is ±25 mV and the booth-fiber survey set ≤ ~5 mV end to
+  end. **[call]** The hub calibrates its own offset and gain per unit (constants in flash, two points,
+  0.125 V and 4.000 V) so the sent code matches the voltage at the BNC to ≤ 2 mV; the board calibrates
+  its DAC. Anti-alias: a first-order low-pass near 1 kHz **[call]** (Shook's content is ~10 Hz).
+- A Shook pack swap and a hub pack swap are independent; the hub's packs obey Shook's port rule.
+
+### 5.3 Joystick X and Y (BNC)
+- **[call] BNC analog inputs only.** The joystick brings its own battery, as wl-sync's breakout
+  design lists it (battery-powered, in the booth; ~1 kHz, its §9.3); the hub does not power it. The
+  part is chosen later, outside this design; the hub asks only that its output stay within −4.75 V
+  to +5.0 V.
+- **[call]** Input impedance ≥ 100 kΩ, single-ended, referred to hub ground. Anti-alias: second
+  order, group delay ≤ 1 frame (20 µs), as the v0 bound assumes.
+- Task-facing: the bound from sample instant to the board's DAC settled is **≤ 100 µs at the 99.9th
+  percentile, TARGET** (agreed with Sync; it carries it as a firmware target).
+
+### 5.4 Photodiodes 1 and 2 (BNC): amplifier, waveform and edge
+- **Decided (PI, 2026-12-14):** amplified in the hub; waveform in the stream; each photodiode's
+  "light on" edge on **its own ST fiber**, not through the stream. Sensors: Thorlabs FDS100 (bare Si,
+  13 mm², photovoltaic) at the screen patches, PD1 the task patch, PD2 the flip patch.
+- **The amplifier moves in from the sync board unchanged:** OPA2197 transimpedance, 180 kΩ feedback
+  for about 2.0 V at peak white, with a trim position left unpopulated (wl-sync's design).
+- **Waveform path:** the TIA output, low-passed near 20 kHz (second order **[call]**), to the ADC.
+  Unipolar: 0 V dark, positive with light.
+- **Edge path [call]:** the comparator watches the TIA output **before** the anti-alias filter, so the
+  edge carries no filter delay. Fixed hysteresis, chosen so a slow edge cannot chatter, and recorded
+  per unit. Its threshold comes from a 12-bit DAC set by `PD_THRESH` (§8.5).
+- **Edge transmitter:** HFBR-1414TZ, 820 nm, threaded ST, 50/125 µm glass fiber. **Fiber lit = light
+  above threshold**, so a dark fiber reads "no light" at the board, as wl-sync's rev B specifies. The
+  board's HFBR-2412TZ lit window is −24.0 to −10.0 dBm (wl-sync); the builder sets the LED current so
+  the received power sits inside that window over the fiber lengths used, not higher than needed.
+- **Maker figures:** the HFBR parts add 50–140 ns (typical to maximum) and up to 30 ns of pulse-width
+  distortion; fiber adds about 5 ns/m (Broadcom AV02-0176EN, AV02-1501EN, read 2026-12-14).
+- The edge lines keep working while the clock link is down: they need no tick.
+- **A dead or pulled edge fiber gives a missing onset, never a wrong one:** it reads "no light" at
+  the board and carries no flag of its own. (Pulled while lit, it makes one false "light off" edge.)
+  **[call] No hardware change to the hub; three checks catch it:**
+  1. the board taps the PD1 and PD2 edge lines on spare U78 pins (Sync, 2026-12-19), so its firmware
+     cross-checks each PD waveform against its edge line: a clear step in the
+     waveform above the threshold in force, with no edge within a set window (1 ms **[call]**), sets
+     "edge line dead" for that photodiode in the board's status to the CM5 (wl-sync to implement);
+  2. wl-xcon's session-start flash check (its backlog XC-644) catches it before any trial;
+  3. offline, wl-xpreproc can run the same waveform-against-edge check over the whole session.
+
+### 5.5 Ambient light (digital)
+- **Decided (PI, 2026-12-14 and 2026-12-19):** a digital lux sensor, not BNC; calibrated lux from
+  starlight to daylight; the 850 nm and 940 nm lamps must not read as light; mounted at the animal's
+  head height, facing as the animal faces; "ambient light in hub is fine"; at least 40 readings/s,
+  100/s preferred. **Part (PI, 2026-12-19): "OPT4001 if IR-blind"**: TI's fast, eye-matched OPT4001,
+  with no separate IR channel, provided its data sheet shows negligible response at 850 and 940 nm.
+- **What TI's data sheet shows** (SBOS993A, Dec 2022 revision, read 2026-12-19):
+  - "Infrared response, 850nm Near Infrared": **0.2 % typical**, no minimum or maximum, and the table
+    does not say what the 0.2 % is relative to (§7.5, p. 6);
+  - **no figure at 940 nm.** Figure 7-1 (spectral response, linear scale, 300–1000 nm, p. 8) reads at
+    zero from about 750 nm on, within what a linear plot can show (about 1 %);
+  - whether this is negligible depends on the lamps' irradiance at the sensor. If the 0.2 % is
+    relative to the 550 nm peak, 1 W/m² of 850 nm light would read about 1.4 lux (ARITH:
+    0.002 × 683 lm/W), which matters in a dark booth.
+  - **PI, 2026-12-19: the data sheet's IR figure "is good enough".** No figure is asked of TI;
+    test A5 still checks the first unit with the lamps on.
+- **Rate and resolution** (same sheet, Table 8-6, SOT-5X3): conversion time 0.6 ms to 800 ms in 12
+  steps. **[call] 6.5 ms by default** for 100 readings/s; its finest step is then **0.056 lux**.
+  Finer steps need longer conversions (0.0035 lux at 100 ms, 10/s), so starlight levels are not
+  resolved at 100/s; **PI, 2026-12-19: 0.056 lux steps at 100/s are "Fine".** The conversion time is a hub setting reported in the slow word.
+- **[call]** The sensor sits on a small board on a cable from the hub, on I²C through a differential
+  I²C buffer, since head height and the hub's place differ.
+- **Scale on the link [call]:** V = 0.5 V × (log10(lux) + 4), clamped to 0–5 V: 0 V at 10⁻⁴ lux or
+  below the sensor's floor, 0.5 V per decade, 4.53 V at 117 klux (ARITH). Between readings the hub
+  holds the last value; the raw result (exponent and mantissa) and the conversion time travel in the
+  slow word. A reading older than three conversion periods makes the channel "not measured".
+
+## 6. ADC and anti-aliasing
+
+- **[call] One 8-channel simultaneous-sampling SAR ADC: TI ADS8588S.** TI's product page (read
+  2026-12-19): 8 channels sampled simultaneously, 16-bit, 200 kSPS on all channels, ±10 V and ±5 V
+  pin-programmable inputs, 1 MΩ input impedance, 5 V analog supply, parallel, byte or SPI interface;
+  an on-chip low-pass of unstated cutoff. Its noise (SNR) was not read: UNVERIFIED, and it bears on
+  test A1. Alternative: the Analog Devices AD7606 family (UNVERIFIED; its page did not answer
+  2026-12-19). All channels use the ±5 V range.
+- **The sample instant** is the falling edge of the tick byte's start bit. A PIO state machine watches
+  the receiver and raises CONVST a fixed number of system-clock cycles after that edge, with no
+  firmware in the path. The RP2350's 150 MHz clock is asynchronous to the board's, so the instant is
+  quantized to 6.7 ns (ARITH). The tick-to-CONVST delay is measured once per unit and sent in the slow
+  word. **Sample-instant jitter against the tick edge: ≤ 10 ns rms, TARGET [call].**
+- **Mic anti-aliasing [call]:** oversample. The ADC converts R times per frame (R = 2, 3 or 4, the
+  builder's choice once the readout timing is known; R = 4 is the ADC's rated maximum and leaves no
+  slack), all conversions timed from the tick edge by the hub's PIO. A modest analog low-pass
+  (Butterworth, order chosen for R) protects the oversampled rate, and a linear-phase FIR on the MCU
+  decimates the mic channels to 50 kS/s: flat to 20 kHz (±0.1 dB **[call]**), ≥ 60 dB down above
+  30 kHz (the band that folds into 0–20 kHz). Its fixed group delay is stated in the slow word. Mics
+  are not task-facing, so the delay costs nothing.
+- **Other channels** send the conversion taken at the tick instant itself (no digital filter, no
+  added delay), behind the analog filters in §5.
+- If oversampling does not fit, the fallback is one conversion per frame with a steep analog filter
+  (≥ 6th order) on the mic channels; test A2 applies either way.
+
+## 7. The MCU
+
+- **Decided:** the RP2350 family. **[call] RP2354A**, the board's part (2 MB flash in package), so
+  the two firmwares share a toolchain and PIO code.
+- **[call] Division of work:** PIO for the tick receiver and CONVST, the ADC readout, and the 25 MBd
+  transmitter; DMA between them. Core 0 builds frames and runs the mic FIR; core 1 does housekeeping
+  (ambient sensor, battery and temperature, commands, slow word). Nothing in the frame path allocates
+  or logs.
+- A watchdog resets a hung hub. Frames are queued by firmware each frame, never by a free-running DMA
+  loop, so a dead core sends no stale frames: the PIO sends idle bytes, the board sees no frames and
+  writes the sentinel.
+- Programming over SWD and USB; the USB port is covered and is for service only (§10).
+- **Sim first:** the frame builder, command parser, slow-word multiplexer and battery logic are plain
+  Rust modules tested on the host against a simulated link, before any hardware exists.
+
+## 8. The link, format v1.1 (accepted by wl-sync, 2026-12-19)
+
+**This section is the one source of the link format.** v0 went to wl-sync and was checked on
+2026-12-19; v1 folded in those corrections; v1.1 adds wl-sync's three review changes of the same day
+(CRC-16, PING in place of HELLO, the `n_ch` rule), and wl-sync accepted it.
+
+Physical (Sync, 2026-12-19): AFBR-1624Z transmitter on the board → AFBR-2624Z receiver in the hub
+(ticks and commands); AFBR-1624Z in the hub → AFBR-2624Z on the board (data). 1 mm plastic fiber,
+Versatile Link connectors, NRZ, UART framing 8N1 (start, 8 data bits LSB first, stop), **light =
+logic 1**, so an idle line is lit. **25 MBd both ways**, a named constant `LINK_BAUD` in both
+firmwares; 12.5 MBd is the fallback (§4). Every time below is a TARGET.
+
+### 8.1 Frames
+- **F = 50,000 frames/s**, set by the board's crystal: one board→hub tick byte per frame.
+- **Sample instant:** the falling edge (light → dark) of the tick's start bit (§6). Every channel of
+  a frame is sampled then.
+
+### 8.2 Board → hub: the tick byte
+- Bits 7..6: `frame_lo`, the low 2 bits of the board's frame counter (the hub detects a lost or
+  doubled tick).
+- Bits 5..0: one command chunk (§8.5): bit 5 = **command flag**, bits 4..0 = 5 data bits. A chunk
+  with the flag clear (`0b0_00000`) is idle.
+- Tick byte on the wire: 0.4 µs (ARITH).
+
+### 8.3 Hub → board: the data frame
+| Byte | Content |
+|---|---|
+| 0 | `0xA5` sync |
+| 1 | `seq`: bits 7..2 = hub's 6-bit frame counter (selects the slow-word sub-slot); bits 1..0 = `frame_lo` of the tick answered |
+| 2 | **`n_ch`**: number of 16-bit channel words that follow. **8 in v1.1;** the board accepts 8 ≤ n_ch ≤ 16 |
+| 3 … 2+2·n_ch | channels, 16-bit two's complement, little-endian, fixed order: 0 mic 1, 1 mic 2, 2 Shook, 3 joystick X, 4 joystick Y, 5 PD1 waveform, 6 PD2 waveform, 7 ambient |
+| next 2 | the slow word (§8.4), little-endian |
+| last 2 | **CRC-16/CCITT** (polynomial 0x1021, init 0xFFFF), little-endian, over every byte from 1 to the one before it |
+
+- **Size:** 7 + 2·n_ch bytes; **23 bytes** with 8 channels. At 25 MBd: 9.2 µs on the wire, **46 % load**
+  (ARITH). At the 12.5 MBd fallback: 18.4 µs, 92 %, still inside the 20 µs frame.
+- **Why CRC-16** (wl-sync, 2026-12-19): by Koopman's CRC tables, CRC-8 0x07 keeps Hamming distance 4
+  only up to about 119 data bits, and this frame's checked span is 160–288 bits. The RP2350's DMA
+  sniffer computes CRC-16/CCITT in hardware.
+- **Growth:** later channels are appended as 8, 9, …, in later format versions, up to **n_ch = 16**
+  (39 bytes, 15.6 µs, 78 % at 25 MBd, ARITH). A rev B board writes channels 0–7 to its DACs, reads
+  past the rest, and counts them. **Any n_ch outside 8–16 is a bad frame**, counted and handled like a
+  CRC failure. At 12.5 MBd only n_ch = 8 fits.
+- **Scaling:** code c means c × 5.000 V / 32768 at the board's DAC output, and is the voltage the hub
+  measured at its input (mics: after ×34; photodiodes: at the TIA output; ambient: §5.5).
+- **Board-side mapping (Sync, 2026-12-19):** the DAC81404 is straight binary, so the board flips the
+  MSB: two's-complement `0x8000` becomes `0x0000`, which is −5.0 V. All 8 DACs are written, then **one
+  LDAC pulse per frame** updates them together.
+- **`0x8000` = not measured** for that channel this frame, so it lands on the −5.0 V sentinel. Real
+  samples are clamped by the hub to **≥ −31129 (`0x8667`) = −4.7499 V** (ARITH); the board clamps per
+  channel too and does not rely on the hub's.
+- **Rising edges:** `0xA5` has several, so a frame meets the 0.5 ms obligation many times over.
+- **CRC failure or bad `n_ch` (board):** hold the last good value for at most one frame, then the
+  sentinel per channel until a good frame; count the errors for the CM5.
+
+### 8.4 The slow word
+One 16-bit word per frame; the sub-slot is `seq`'s 6-bit counter, so each of 64 sub-slots refreshes
+every 1.28 ms. **[call]** layout:
+
+| Sub-slot | Content |
+|---|---|
+| 0 | format version (high byte, `1`), firmware major (low byte) |
+| 1 | firmware minor, patch |
+| 2–3 | unit ID (32 bits) |
+| 4 | tick-to-sample delay of this unit, ns (`0xFFFF` = not yet measured) |
+| 5 | mic FIR group delay, units of 0.1 µs |
+| 6, 7 | bay A, bay B voltage, mV |
+| 8 | per bay: present, supplying, low, critical; USB power present |
+| 9 | bay A, bay B charge estimate, % (one byte each) |
+| 10 | hub temperature, 0.1 °C, signed |
+| 11, 12 | PD1, PD2 threshold in force (12 bits) + bit 15: 1 = hub default, 0 = set by command |
+| 13 | last command: opcode (bits 15..11), its check (10..6), result (5..4: 0 accepted, 1 bad check, 2 unknown opcode, 3 bad length), commands accepted mod 16 (3..0) |
+| 14–15 | ambient raw result: exponent (4 bits) and mantissa (20 bits) |
+| 16 | ambient conversion-time setting |
+| 17–18 | reserved, sent as `0x0000` |
+| 19 | per channel: not-measured flags (low byte), clip flags (high byte) |
+| 20, 21 | per channel not-measured reason, 4 bits each (§11) |
+| 22 | counts: lost or doubled ticks, command check failures (one byte each, wrapping) |
+| 23 | mic 1, mic 2 phantom current, 0.1 mA (one byte each) |
+| 24–63 | reserved, sent as `0x0000` (for later channels' metadata) |
+
+### 8.5 Commands
+- **[call] Framing by flag, replacing v0's.** v0 used chunk `0x3F` as "start" and `0x00` as "no
+  command", but both can occur inside a payload (a threshold of 4095 sends `0x3F 0x3F`; 64 sends
+  `0x01 0x00`), so a hub that lost its place could not tell where a command began. In v1 every chunk
+  of a command has bit 5 set, and its data rides in bits 4..0; idle chunks have bit 5 clear. **Start
+  and idle therefore cannot occur inside a command.**
+- **A command** is one unbroken run of flagged chunks, preceded and followed by at least one idle
+  chunk: opcode, then payload (a fixed number of chunks per opcode), then check = (opcode + payload
+  values) mod 32. Multi-chunk values are most significant first, padded with leading zero bits.
+- **v1.1 opcodes:** `1 PD_THRESH`, payload 5 chunks = 25 bits: one zero pad bit, then PD1 and PD2, 12
+  bits each (7 flagged chunks, 140 µs at 50 kHz frames, ARITH). `2 PING`, no payload: ack only, no
+  state change. (v1's HELLO is dropped: it clashed with sub-slots being chosen by `seq`'s counter,
+  and the identity sub-slots refresh every 1.28 ms anyway.)
+- **Acceptance:** a command takes effect at the frame boundary after its last chunk and is
+  acknowledged in sub-slot 13. A bad check, an unknown opcode or a wrong length is rejected, counted,
+  and acked with its reason; nothing changes.
+- **Recovery rule [call].** The hub tracks `frame_lo`; it must advance by exactly 1 (mod 4) per
+  tick, and the hub's own timer also requires a tick within 1.5 frames (four lost ticks would wrap
+  `frame_lo` unseen). On any break while a command is in progress, the hub **discards** it. After a
+  break, at power-up, or at link-up, the hub **ignores flagged chunks until it has seen an idle
+  chunk**, so it never starts reading a command partway. The sender learns of a lost command from the
+  ack (its count does not advance) and from the thresholds in force (sub-slots 11–12), and resends.
+- **PD_THRESH is wl-xcon's setting (Sync, 2026-12-19):** wl-xcon console → sync box CM5 → I²C →
+  board MCU → command chunks → hub. Threshold code t means t × 5.000 V / 4096 at the TIA output,
+  i.e. the waveform channel's code shifted right by 3, so wl-xcon sets it in the units it records.
+- **Safe local default:** until a command arrives the hub uses **t = 819 (1.00 V), half the nominal
+  2.0 V peak white [call]**, and flags it as default in sub-slots 11–12. The hub does not keep a
+  received threshold across power-up **[call]**, so after any restart the state is the known default
+  and visible as such; wl-xcon, the only sender, resends when it sees the default flag.
+
+### 8.6 Link states (hub side)
+- **Start:** after power-up the hub sends idle bytes; it starts sampling and framing after three
+  consecutive ticks with consistent `frame_lo` **[call]**.
+- **Ticks stop for 5 frames (100 µs):** the hub stops sampling and sends only the idle byte `0x55`,
+  one every 100 µs **[call]** (a rising edge inside each byte; `0xFF` would have none). The board
+  treats "idle and no frames" as link down; its hardware covers a dead hub.
+- **Ticks return:** as at start. Thresholds in force are kept (no power was lost).
+
+## 9. Power
+
+- **Decided (PI): "Two bays, hot swap."** Two NP-F slots; either pack runs the hub; a pack can be
+  swapped mid-session with no gap; the console shows each pack's charge and warns when low.
+- **[call] Ideal-diode OR** of the two bays (an ideal-diode controller per bay, no priority logic),
+  with bulk capacitance sized so pulling the supplying pack causes no reset and no missed frame.
+- **Load:** about 1.5–2 W (ARITH from assumed currents, unmeasured), about 20 h per large pack. The
+  fiber LEDs are a large share; the PD edge LEDs draw only while lit. Test P2 replaces the estimate.
+- **Rails [call]:** switching pre-regulators from the pack bus, then low-noise linear regulators for
+  the analog rails; switching frequencies well above the audio band, synchronized to a multiple of
+  the frame rate if the builder can, so ripple cannot beat into the mics.
+- **Reporting:** each bay's voltage measured by the MCU; charge estimated from a voltage table taken
+  from a bench discharge at the hub's load (test P2); presence and which bay supplies.
+- **Warnings [call], set from that discharge curve:** "low" near 15 % of a pack, "critical" near 5 %,
+  each per bay; the hub's own undervoltage lockout above the packs' protection cut-off. A pack the hub
+  cannot read (no voltage) is reported absent.
+
+## 10. Case and placement
+
+- **[call]** A metal (aluminum) case behind or under the screen, close to the photodiode patches so
+  their coax is short. **Its size is fixed after measuring the space behind and under rig 1's
+  screen.**
+- **[call] The wall crossing** is chosen at the first install: either continuous fiber through a
+  waveguide tube (no break in the run) or a bulkhead coupler at the wall (adds a coupler's loss).
+  Either way test L1 checks the link as installed. Connectors on one face: 2 × XLR female (mics), 5 × BNC (Shook, joystick X,
+  joystick Y, PD1, PD2), one locking connector for the ambient sensor cable, 2 Versatile Link ports,
+  2 ST ports; the two NP-F bays reachable without moving the box.
+- **No light toward the animal:** no indicator LEDs on faces the animal or the sensors can see; any
+  status light is on the rear and switchable off. The fiber transmitters are enclosed.
+- **Silent:** no fan; no audible coil whine (test B1 listens with the hub's own mics).
+- A covered USB-C port for firmware only. Its use during a session is reported (sub-slot 8) and
+  shown as a warning in the console.
+- **[call]** An expansion header carrying the ADC timing (CONVST), a data bus and power, so a later
+  front-end board can add channels 8–15 without a new main board.
+
+## 11. Grounding and failure behavior
+
+**Grounding.** The hub floats: batteries and fiber only. **[call]** One star point at the ADC's
+ground; every input's return (XLR pin 1, BNC shells, the ambient sensor's ground) and the case meet
+there. The Shook's analog ground becomes the hub's through its BNC shell, as wl-shook expects. A stud
+on the case allows one strap to the booth's grounding scheme; it is left open by default and decided
+on the rig by test B2 (neural recording noise with and without it).
+
+**Failure behavior**
+
+| Event | What the hub does | What the record shows |
+|---|---|---|
+| Clock fiber dark, board off | stops sampling, idles (§8.6) | all 8 channels −5.0 V, timed on the NI |
+| Hub dead or data fiber pulled | nothing | all 8 −5.0 V (board hardware, ≤ 5 ms); PD edge fibers dark = no light |
+| Ambient sensor absent, failing, or stale | `0x8000` on ch 7, reason code | AMB ≤ −4.90 V |
+| Mic absent (phantom current low) | `0x8000` on that mic, reason code | that mic ≤ −4.90 V |
+| ADC fault or self-check failure | `0x8000` on affected channels | those channels ≤ −4.90 V |
+| Shook unplugged | pull-down: 0 V | Shook 0 V = dead (its own contract, not "not measured") |
+| PD edge fiber dead or pulled | nothing (the waveform is still sent) | no onset (missing, never wrong); "edge line dead" from the board's cross-check (§5.4) |
+| One pack low or removed | continues on the other; warns | slow word; console warning |
+| Both packs critical | continues to lockout, then dies | as "hub dead", after the console's warnings |
+| CRC error | (board) hold ≤ 1 frame, then sentinel | count at the CM5 |
+
+Reason codes **[call]**: 1 sensor absent, 2 sensor fault, 3 stale reading, 4 ADC fault, 5 self-check,
+6 phantom fault; others reserved.
+
+## 12. What wl-xcon's console shows
+
+- **Per pack:** charge estimate and voltage, which bay supplies, low and critical warnings.
+- **Link:** up or down, CRC errors and lost ticks since session start, format and firmware version,
+  unit ID.
+- **PD thresholds** in force, in volts, marked "hub default" until wl-xcon's setting is acked.
+- Per-channel "not measured" with its reason; mic phantom current; USB-present and temperature
+  warnings. All are warnings, not refusals.
+
+## 13. Testing in stages
+
+Results go under the repository's `docs/measurements/`, each from a script in `tools/`.
+
+1. **Host simulation** (before hardware): frame builder, CRC, commands, slow word, link states and
+   battery logic in Rust tests against a simulated board.
+2. **Front ends on the bench**, read over the link from a stand-in board (an RP2350 dev board running
+   the board's decode):
+   - **A1 Mic noise (the PI's acceptance test).** Input terminated in 150 Ω **[call]**, A-weighted,
+     20 Hz–20 kHz, read from the link: input-referred noise ≤ **2.8 µV rms**, the M23 G2's own 23 dBA
+     self-noise (ARITH). Also reported end to end at the NI. A failure goes to the PI (it trades
+     against the ×34 gain he chose).
+   - **A2 Mic gain and band:** ×34 within ±2 %; 20 Hz–20 kHz flat within ±0.5 dB; tones 30–100 kHz
+     ≥ 60 dB down **[call]**; clean clipping at ±5 V.
+   - **A3 Shook DC accuracy.** A calibrated source at the BNC at 0.000, 0.125, 0.250, 1.000, 4.000 and
+     5.000 V: error ≤ 2 mV at the link, ≤ 5 mV at the NI; an open BNC reads ≤ 5 mV; the 0 / 0.125 /
+     ≥ 0.250 V levels classify correctly through the comparator thresholds.
+   - **A4 Photodiodes:** waveform scale; edge delay from an LED step to the board's receiver over
+     10⁴ steps, fixed part and spread reported; PD_THRESH round trip and ack; a pulled edge fiber
+     raises the board's "edge line dead" flag.
+   - **A5 Ambient sensor against the lamps (first unit):** in the dark booth, the reading with the
+     850 nm eye lamp and the 940 nm behavior lamps on, at session strength, against all lamps off.
+     Pass: a change of at most one resolution step at the conversion time in use, or 1 % of the
+     reading if larger **[call]**. A failure goes to the PI, since the OPT4001 was chosen on this
+     condition.
+3. **Link with the rev B board:**
+   - **L1 Link margin at 25 MBd** (Sync): scope the eye at both receivers' outputs on the fiber
+     lengths and wall crossing as installed; count CRC errors.
+     Pass: eye open across the PIO's sampling window with margin, and **zero CRC errors in an 8 h run** **[call]**. If marginal, set `LINK_BAUD` to 12.5 MBd at both
+     ends and repeat.
+   - **L2** tick-to-sample delay per unit (into sub-slot 4); jitter against the 10 ns TARGET.
+   - **L3** pull each fiber: sentinel on all 8 within 5 ms; recovery on reconnect.
+   - **L4 Joystick latency:** a step at the BNC to the board's DAC settled, ≥ 10⁴ steps; the 99.9th
+     percentile against 100 µs.
+4. **Power:** **P1** 100 hot swaps under load, no reset, no lost frame; **P2** a full discharge per
+   pack type: runtime and the voltage-to-charge table.
+5. **In the booth:** **B1** mic noise in situ, hub audible or not; **B2** grounding strap open versus
+   closed against the neural recording's noise; **B3** a full session's record read by wl-xpreproc.
+
+## 14. What other repositories must do
+
+- **wl-sync:** implement format v1.1 as written in §8 (its one source) in the board firmware,
+  including the CRC-16/CCITT check and the 8 ≤ n_ch ≤ 16 rule (anything else a bad frame), and relay
+  `PD_THRESH` and `PING` from the CM5's I²C and exposing the slow word
+  and link counters to the CM5. Add the photodiode waveform-against-edge cross-check on the U78 taps (§5.4). Carry the
+  joystick bound as a firmware TARGET. Fit the 2 Versatile Link and 2 ST spare positions already
+  agreed. Build the reconstruction of §3 to the bandwidths given there.
+- **wl-xcon:** a console setting for PD1 and PD2 thresholds (volts), sent at session open and whenever
+  the hub reports its default; the console items of §12; the hub's unit ID, firmware, delays and
+  thresholds in force written into the session record; and online, **any hub channel ≤ −4.90 V is
+  "not measured"**: a not-measured joystick must never read as full deflection, and a not-measured
+  photodiode or Shook channel must not read as dark or dead. The session-start flash check (XC-644)
+  covers dead edge fibers.
+- **wl-shook:** its owner rewrites the interface note for the hub (input load, pull-down, the −5.0 V
+  "not measured" case, distinct from 0 V dead).
+- **wl-xpreproc:** read ≤ −4.90 V as not measured per channel; apply the ambient log scale (§5.5);
+  take the per-unit delays from the record; optionally check each PD waveform against its edges
+  (§5.4).
+
+The link format itself is specified only in §8; this section lists work, not format.
+
+## 15. Open questions for the PI
+
+None. The two ambient-sensor questions were answered on 2026-12-19 (§5.5): the OPT4001's IR figure
+"is good enough", and 0.056 lux steps at 100 readings/s are "Fine".

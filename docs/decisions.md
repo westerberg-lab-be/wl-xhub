@@ -1,0 +1,29 @@
+# Decisions
+
+What the PI decided for wl-xhub, with the date and how it was asked. Quoted words are his choices in
+the question dialog, as the design quotes them. A later decision overrides an earlier one. The design
+(`docs/superpowers/specs/2026-12-19-wl-xhub-design.md`) holds the reasoning; its marks **[call]** are
+engineering choices, not his, and are not listed here.
+
+| Date | Decision | Asked as |
+|---|---|---|
+| 2026-12-14 | Every crossing of the booth wall except the Intan and Neuropixels cables is fiber, the microphones included (design §1) | A ruling, relayed by wl-xcon |
+| 2026-12-14 | The photodiodes are amplified in the hub; each waveform travels in the stream, and each photodiode's "light on" edge on its own ST fiber, not through the stream (§5.4) | A ruling, relayed by wl-xcon |
+| 2026-12-14 | Ambient light is read by a digital lux sensor, not a BNC input: calibrated lux from starlight to daylight, the 850 nm and 940 nm lamps not read as light, at the animal's head height facing as the animal faces, at least 40 readings/s and 100/s preferred (§5.5) | A ruling, relayed by wl-xcon |
+| 2026-12-19 | Eight channels, all at the full frame rate and sampled at one instant per frame: mic 1, mic 2, Shook, joystick X, joystick Y, photodiode 1 and 2 waveforms, ambient light. Four fibers: clock and commands in, data out, PD1 edge, PD2 edge (§2) | In the brainstorm |
+| 2026-12-19 | Not in the hub: the Juicer (its three lines stay separate fibers), the speakers (their own mains receiver), the eye box, the cameras. The hub carries no stimulus and no reward (§2) | In the brainstorm |
+| 2026-12-19 | The microphones are balanced XLR into the hub, with 12 V phantom power in the hub; so the microphones bought must be the Earthworks M23 G2, the only M23 its maker specifies at 12 V (§5.1) | "12 V phantom in hub" |
+| 2026-12-19 | A fixed microphone gain of ×34, so ±5 V clips near 114 dB SPL (§5.1) | "x34, clip ~114 dB" |
+| 2026-12-19 | Two NP-F battery bays, either running the hub, a pack swappable mid-session with no gap; the console shows each pack's charge and warns when low (§9) | "Two bays, hot swap" |
+| 2026-12-19 | The hub link moves from 5 MBd ST to the 50 MBd Versatile Link pair (Broadcom AFBR-1624Z and AFBR-2624Z) if wl-sync's board can take it; wl-sync made the swap (§4) | "Ask Sync, swap if it fits" |
+| 2026-12-19 | The hub link runs at 25 MBd rather than the 12.5 MBd wl-sync proposed, for headroom for later sensor channels in the same frame (§4) | "Hub link at 25 MBd" |
+| 2026-12-19 | Ambient light is measured in the hub (§5.5) | "ambient light in hub is fine" |
+| 2026-12-19 | The ambient sensor is TI's OPT4001, with no separate infrared channel, provided its data sheet shows negligible response at 850 nm and 940 nm (§5.5) | "OPT4001 if IR-blind" |
+| 2026-12-19 | The OPT4001 data sheet's infrared figure suffices; no figure is asked of TI. Test A5 still checks the first unit with the lamps on (§5.5) | "is good enough" |
+| 2026-12-19 | Ambient steps of 0.056 lux at 100 readings/s are acceptable (§5.5) | "Fine" |
+| 2026-12-19 | This repository is public: code and firmware Apache-2.0, board CERN-OHL-P (§3) | "wl-xhub, public" |
+
+## Approval
+The design was approved on 2026-12-19: "Approve, write the plan". That covers creating this public
+repository and writing the build plan. It orders nothing: boards follow the lab standard (PCBWay, 5
+boards with 1 assembled), and the PI chooses when and buys.
