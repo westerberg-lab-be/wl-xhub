@@ -87,5 +87,4 @@ keeping it or dropping it waits on test L1 (XH-008); the v1.2 golden set and the
 judged layout first, `unknown_inputs` per frame, the debounce's rules) are asked of wl-sync in
 `docs/asks/wl-sync.md`, Asked item 6, and the set stays provisional until it answers. At the merge ask,
 tell him the design's §8 gained §8.7, the details agreed with wl-sync (the CRC named in full as
-CRC-16/IBM-3740), and that the hub now speaks v1.2. The design's §14 still names the CRC
-"CRC-16/CCITT" (§8.7 names it in full); a one-word fix for the design's next edit.
+CRC-16/IBM-3740), and that the hub now speaks v1.2. The design now names it so throughout.

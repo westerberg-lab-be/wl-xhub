@@ -39,7 +39,7 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
 
 - **The CRC is CRC-16/IBM-3740** (Call 3): polynomial 0x1021, initial value 0xFFFF, not reflected in
   or out, no final XOR; check value 0x29B1 over ASCII `123456789`. Sent little-endian; the receiver
-  recomputes it over bytes 1 to the one before it and compares. ("CRC-16/CCITT", the name §8.3 used,
+  recomputes it over bytes 1 to the one before it and compares. ("CRC-16/CCITT", the name v1.1's §8.3 used,
   is an alias of CRC-16/KERMIT in the standard catalogue, a different CRC.)
 - **The command check** (Call 4): (opcode + the 5-bit data value of every payload chunk) mod 32.
 - **A command is judged on the idle chunk that closes its run** (Call 5) and takes effect at the next

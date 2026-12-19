@@ -394,7 +394,7 @@ after L1, XH-008). Every time below is a TARGET.
 | 3 … 2+2·n_ch | channels, 16-bit two's complement, little-endian, fixed order: 0 mic 1, 1 mic 2, 2 Shook, 3 joystick X, 4 joystick Y, 5 PD1 waveform, 6 PD2 waveform, 7 ambient, **8 lever position (v1.2, §5.6)** |
 | next 2 | the slow word (§8.4), little-endian |
 | next 2 | **v1.2:** the digital word (§8.8), little-endian |
-| last 2 | **CRC-16/CCITT** (polynomial 0x1021, init 0xFFFF), little-endian, over every byte from 1 to the one before it; in full, CRC-16/IBM-3740 (§8.7) |
+| last 2 | **CRC-16/IBM-3740** (also called CRC-16/CCITT-FALSE: polynomial 0x1021, init 0xFFFF; §8.7), little-endian, over every byte from 1 to the one before it |
 
 - **Size (v1.2):** 9 + 2·n_ch bytes; **27 bytes** with 9 channels (bytes 3–20 the channels, 21–22 the
   slow word, 23–24 the digital word, 25–26 the CRC). At 25 MBd, 8N1 is 10 bits a byte: 270 bits,
@@ -426,7 +426,8 @@ after L1, XH-008). Every time below is a TARGET.
 - **Why CRC-16** (wl-sync, 2026-12-19): by Koopman's CRC tables, CRC-8 0x07 keeps Hamming distance 4
   only up to about 119 data bits, and this frame's checked span is 176–304 bits in v1.2 (bytes 1 to
   22 with 8 channels, 1 to 24 with 9, 1 to 38 with 16; ARITH; 160–288 in v1.1). The RP2350's DMA
-  sniffer computes CRC-16/CCITT in hardware.
+  sniffer computes a CRC-16 with this polynomial (0x1021) in hardware; whether its mode gives
+  CRC-16/IBM-3740 exactly is UNVERIFIED, and the firmware computes it with a table (the plan's Call 3).
 - **Growth:** later channels are appended as 9, 10, …, in later format versions, up to **n_ch = 16**
   (v1.2: 41 bytes, 16.4 µs, 82 % at 25 MBd, ARITH); the digital word always follows the slow word. A
   rev B board writes channels 0–7 to its DACs and turns channel 8 into the lever's analog line
@@ -534,8 +535,8 @@ where they are more exact than the text above, they govern.
 
 - **The CRC is CRC-16/IBM-3740** (also called CRC-16/CCITT-FALSE): polynomial 0x1021, initial value
   0xFFFF, input and output not reflected, no final XOR (xorout 0x0000); check value **0x29B1** over
-  ASCII `123456789`. §8.3's "CRC-16/CCITT" means this CRC; in the standard catalogue of CRC
-  parameters that name is an alias of CRC-16/KERMIT (reflected, initial value 0, check 0x2189), a
+  ASCII `123456789`. v1.1's text of §8.3 called it "CRC-16/CCITT", which meant this CRC; in the
+  standard catalogue of CRC parameters that bare name is an alias of CRC-16/KERMIT (reflected, initial value 0, check 0x2189), a
   different CRC. It is sent little-endian; the receiver recomputes it over bytes 1 to the one before
   it and compares (no zero-residue check).
 - **The command check is the sum of the chunk values:** (opcode + the 5-bit data value of every
@@ -803,7 +804,7 @@ Results go under the repository's `docs/measurements/`, each from a script in `t
 ## 14. What other repositories must do
 
 - **wl-sync:** implement format v1.2 as written in §8 (its one source) in the board firmware,
-  including the CRC-16/CCITT check, the 8 ≤ n_ch ≤ 16 rule and the layout flag (anything else a bad
+  including the CRC-16/IBM-3740 check (§8.7), the 8 ≤ n_ch ≤ 16 rule and the layout flag (anything else a bad
   frame), and relay `PD_THRESH`, `LEVER_THRESH` and `PING` from the CM5's I²C, comparing the
   read-back of both thresholds and resending on a mismatch (§8.7), and exposing the slow word
   and link counters to the CM5. Add the photodiode waveform-against-edge cross-check on the U78 taps (§5.4). Carry the
