@@ -149,8 +149,10 @@ fn check_case(case: &Value) {
             }
         }
         "stream" => {
-            let got: Vec<Value> = receive(&mut FrameReceiver::new(), &data).iter().map(as_expect).collect();
+            let mut rx = FrameReceiver::new();
+            let got: Vec<Value> = receive(&mut rx, &data).iter().map(as_expect).collect();
             assert_eq!(Value::Array(got), e["results"]);
+            assert_eq!(rx.resync_candidates() as u64, e["resync_candidates"].as_u64().unwrap());
         }
         "command" => {
             // The hub's verdict on the run with idle chunks around it, from power-up.
@@ -287,7 +289,11 @@ fn test_receiver_resyncs_after_garbage() {
     for seed in 0..200 {
         let mut bytes = SplitMix(0xF4A3_0000 + seed).bytes(1000);
         bytes.extend_from_slice(&tail);
-        let got: Vec<Value> = receive(&mut FrameReceiver::new(), &bytes).iter().map(as_expect).collect();
+        let mut rx = FrameReceiver::new();
+        let results = receive(&mut rx, &bytes);
+        // resync_candidates counts every failed candidate the receiver gave, and nothing else.
+        assert_eq!(rx.resync_candidates() as usize, results.iter().filter(|r| r.is_err()).count(), "seed {seed}");
+        let got: Vec<Value> = results.iter().map(as_expect).collect();
         assert!(got.len() >= want.len(), "seed {seed}");
         assert_eq!(got[got.len() - want.len()..], want[..], "seed {seed}");
         let frames: Vec<Value> = got.into_iter().filter(|r| r["ok"] == true).collect();

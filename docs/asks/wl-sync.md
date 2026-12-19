@@ -64,13 +64,15 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
 4. **The sample instant** (Call 13): the hub raises CONVST at least 3 PIO cycles after the tick's start
    edge, once the start bit is confirmed at its middle, so a glitch shorter than half a bit samples
    nothing. The delay is a constant, measured per unit in test L2 and sent in sub-slot 4.
-5. **The receiver's resync rule, which the golden `stream` cases pin:** after a bad frame, the
-   receiver rescans the bytes after the false sync for the next `0xA5`, so a frame cut short never
-   swallows the good frame behind it; a bad `n_ch` is refused at the third byte; and every sync
-   candidate that fails counts as one bad frame, those met while rescanning included. The rule in
-   full is in `golden/link-v1.1/README.md`, and the golden files are provisional until you agree
-   it. Please say if the board's decoder cannot do this, or should count differently, before you
-   copy the folder.
+5. **Settled 2026-12-19. The receiver's resync rule, which the golden `stream` cases pin:** after a
+   failed candidate, the receiver rescans the bytes after the false sync for the next `0xA5`, so a
+   frame cut short never swallows the good frame behind it, and a bad `n_ch` is refused at the
+   third byte. wl-sync's answer settled the counting: the receiver's one count is
+   `resync_candidates`, every failed sync candidate (those met while rescanning included), and it
+   is purely diagnostic. The board's `bad_frames` is a different count, per tick and the board's
+   own: at most one per tick period, with a reason code for the last failure in it, and the
+   sentinel rule runs on the same per-tick clock (design §8.7). The rule in full is in
+   `golden/link-v1.1/README.md`.
 
 ## For information
 

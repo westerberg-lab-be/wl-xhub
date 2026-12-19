@@ -93,5 +93,5 @@ publishes:
       power-up. Written by
       tools/make_golden.py from tools/linkref.py, a Python reading of the
       design's §8 made without the Rust, never by hand; README.md there
-      gives the format and the receiver's resync rule, which wl-sync is
-      asked to agree. wl-sync's board copies the folder at a named commit.
+      gives the format and the receiver's resync rule, agreed with wl-sync
+      on 2026-12-19. wl-sync's board copies the folder at a named commit.

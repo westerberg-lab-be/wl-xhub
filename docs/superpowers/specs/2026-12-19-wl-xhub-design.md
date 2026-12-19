@@ -429,6 +429,15 @@ where they are more exact than the text above, they govern.
   because a setting of exactly 819 (1.00 V) equals the default's code: a compare of the code alone
   would never clear "hub default" after a hub restart. wl-xcon sends its setting at session open and
   on the default flag (§14) and runs no second compare.
+- **The board's bad-frame count is per tick, and the board's** (settled with wl-sync the same
+  day, after the rest). `bad_frames` counts at most one per tick period: a tick whose answering
+  frame (the one whose `seq` carries that tick's `frame_lo`) has not arrived valid before the next
+  tick. Each count carries a reason code for the last failure in that period: a CRC failure, an
+  `n_ch` outside 8–16, a framing or stop-bit error, a `frame_lo` mismatch, or no frame. §8.3's
+  sentinel rule (hold the last good value for at most one frame, then the sentinel) runs on the
+  same per-tick clock. A receiver's count of the sync candidates that fail while it hunts for
+  `0xA5` (`resync_candidates`, in `golden/link-v1.1/README.md` with the receiver's resync rule) is
+  a diagnostic only, never a bad-frame count.
 
 One hub-side pin goes with these, the hub's own **[call]** and not part of the agreement: the hub
 counts the link as Down (§8.6) when no tick has come for 5.5 frame periods (110 µs), five expected

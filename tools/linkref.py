@@ -10,7 +10,8 @@ What it covers:
 - `crc16`: CRC-16/IBM-3740, bit by bit from its parameters (§8.7).
 - `encode_tick`, `decode_tick`: the board's tick byte (§8.2).
 - `encode_frame`, `decode_frame`: the hub's data frame (§8.3).
-- `receive`: the reference receiver's rule over a byte stream (golden/link-v1.1/README.md).
+- `receive`: the reference receiver's rule over a byte stream, and its count of failed sync
+  candidates, `resync_candidates` (golden/link-v1.1/README.md).
 - `encode_command`: the flagged command chunks (§8.5; Calls 4, 5).
 - `judge_command`, `read_commands`: the hub's verdict on a run of chunks, and on a sequence of
   tick chunks from power-up (§8.5, §8.7).
@@ -107,7 +108,7 @@ def decode_frame(data: bytes) -> dict:
     - no byte at all: short;
     - a first byte other than 0xA5: no_sync;
     - fewer than 3 bytes (no n_ch yet): short;
-    - n_ch outside 8-16: bad_nch (§8.3: a bad frame, handled like a CRC failure);
+    - n_ch outside 8-16: bad_nch (§8.3: handled like a CRC failure);
     - fewer than 7 + 2 * n_ch bytes: short;
     - the CRC in the frame (`got`) differs from the CRC recomputed over bytes 1 to the one before
       it (`want`): bad_crc.
@@ -142,19 +143,25 @@ def decode_frame(data: bytes) -> dict:
     }
 
 
-def receive(stream: bytes) -> list[dict]:
-    """The reference receiver's rule: every result a byte stream gives, in order.
+def receive(stream: bytes) -> dict:
+    """The reference receiver's rule: every result a byte stream gives, in order, and how many
+    sync candidates failed.
 
     Hunting, every byte other than 0xA5 is skipped (the hub's idle 0x55 among them). A 0xA5 begins
-    a candidate frame. Its third byte, n_ch, is judged at once: outside 8-16 the candidate is a bad
-    frame (bad_nch). Otherwise the candidate ends 7 + 2 * n_ch bytes after its 0xA5 and is judged
-    by its CRC: a good frame, or a bad one (bad_crc). After a good frame, hunting resumes after its
-    last byte. After a bad frame, hunting resumes at the byte after the candidate's 0xA5: its other
-    bytes are scanned again, so a frame cut short never swallows a good frame behind it. Every
-    candidate that fails is one bad frame, those found while scanning again included. A candidate
-    still incomplete when the stream ends gives nothing.
+    a candidate frame. Its third byte, n_ch, is judged at once: outside 8-16 the candidate fails
+    (bad_nch). Otherwise the candidate ends 7 + 2 * n_ch bytes after its 0xA5 and is judged by its
+    CRC: a good frame, or a failed candidate (bad_crc). After a good frame, hunting resumes after
+    its last byte. After a failed candidate, hunting resumes at the byte after its 0xA5: its other
+    bytes are scanned again, so a frame cut short never swallows a good frame behind it. A
+    candidate still incomplete when the stream ends gives nothing.
+
+    `resync_candidates` counts every candidate that failed, those found while scanning again
+    included: a diagnostic of the receiver's hunting, agreed with wl-sync on 2026-12-19. It is not
+    the board's bad-frame count, which is per tick (§8.7) and is not the receiver's to give.
+    Returns {"results": [...], "resync_candidates": n}.
     """
     results = []
+    failed = 0
     i = 0
     while i < len(stream):
         if stream[i] != SYNC:
@@ -165,6 +172,7 @@ def receive(stream: bytes) -> list[dict]:
         n_ch = stream[i + 2]
         if not N_CH_MIN <= n_ch <= N_CH_MAX:
             results.append({"ok": False, "error": "bad_nch", "n_ch": n_ch})
+            failed += 1
             i += 1
             continue
         end = i + frame_length(n_ch)
@@ -172,8 +180,12 @@ def receive(stream: bytes) -> list[dict]:
             break
         result = decode_frame(stream[i:end])
         results.append(result)
-        i = end if result["ok"] else i + 1
-    return results
+        if result["ok"]:
+            i = end
+        else:
+            failed += 1
+            i += 1
+    return {"results": results, "resync_candidates": failed}
 
 
 # --- Commands (§8.5; Calls 4 and 5) ---------------------------------------------------------------

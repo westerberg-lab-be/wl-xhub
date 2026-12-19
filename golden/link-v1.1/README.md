@@ -6,10 +6,10 @@ v1.1, as the design's §8 defines it (`docs/superpowers/specs/2026-12-19-wl-xhub
 the hub's (`firmware/link/tests/frame.rs` here) and wl-sync's board's, which copies this folder
 at a named commit of this repository.
 
-**Stability: provisional** (`wl.yaml`, `hub-link-golden`). One rule the `stream` cases pin, the
-receiver's resync below, is asked of wl-sync and not yet agreed (`docs/asks/wl-sync.md`). Until
-wl-sync copies the folder, cases may be added, and the `stream` cases change if its answer changes
-that rule; once it has copied them, no case changes. A change to the format is a new version in
+**Stability: provisional** (`wl.yaml`, `hub-link-golden`). The receiver's resync rule and its one
+count, which the `stream` cases pin, were agreed with wl-sync on 2026-12-19
+(`docs/asks/wl-sync.md`, item 5). Until wl-sync copies the folder, cases may be added (the slow
+word's are still to come); once it has copied them, no case changes. A change to the format is a new version in
 §8, agreed with wl-sync, and a new folder (`golden/link-v1.2/`).
 
 ## How the file is made
@@ -72,22 +72,26 @@ a correct CRC: a hub never sends one, and the board must refuse each (§8.3).
 
 ### `stream`: a byte stream through the receiver
 
-`expect`: `{"results": [...]}`, every result the receiver gives for the stream, in order, each in
-the `frame` kind's form (only `bad_nch` and `bad_crc` occur). **The receiver's rule:**
+`expect`: `{"results": [...], "resync_candidates": n}`: every result the receiver gives for the
+stream, in order, each in the `frame` kind's form (only `bad_nch` and `bad_crc` occur), and its
+count of failed sync candidates. **The receiver's rule** (agreed with wl-sync, 2026-12-19):
 
 1. Hunting, every byte other than `0xA5` is skipped (the hub's idle `0x55` among them).
 2. A `0xA5` begins a candidate frame. Its third byte, `n_ch`, is judged at once: outside 8-16 the
-   candidate is a bad frame (`bad_nch`). Otherwise it ends 7 + 2·`n_ch` bytes after its `0xA5`
-   and is judged by its CRC: a good frame, or a bad one (`bad_crc`).
-3. After a good frame, hunting resumes after its last byte. After a bad frame, hunting resumes at
-   the byte after the candidate's `0xA5`: the candidate's other bytes are scanned again, so a frame
+   candidate fails (`bad_nch`). Otherwise it ends 7 + 2·`n_ch` bytes after its `0xA5` and is
+   judged by its CRC: a good frame, or a failed candidate (`bad_crc`).
+3. After a good frame, hunting resumes after its last byte. After a failed candidate, hunting
+   resumes at the byte after its `0xA5`: the candidate's other bytes are scanned again, so a frame
    cut short never swallows the good frame behind it.
-4. Every candidate that fails is one bad frame, those found while scanning bytes again included
-   (`stream_cut_frame_holding_a5_then_good` gives two bad frames, then the good one).
+4. **`resync_candidates`** counts every candidate that fails, those found while scanning bytes
+   again included (`stream_cut_frame_holding_a5_then_good` gives two, then the good frame). It is
+   purely diagnostic. It is **not** the board's bad-frame count: `bad_frames` is per tick, at most
+   one per tick period, with a reason code, and is defined in the design's §8.7. It needs the tick
+   clock, which a byte stream does not carry, so no golden case holds it.
 5. A candidate still incomplete when the stream ends gives nothing.
 
 The cases: idle bytes, two frames back to back, a frame cut short with no gap after it, and a good
-frame (good, good, bad, good); a frame whose bytes hold `0xA5` (one frame); a cut frame holding a
+frame (good, good, failed, good); a frame whose bytes hold `0xA5` (one frame); a cut frame holding a
 false sync; a frame with `n_ch` 17, then a good one; a stray `0xA5` right before a frame; frames of
 8, 16 and 8 channels back to back; a stream that ends mid-frame.
 

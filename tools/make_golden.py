@@ -43,7 +43,7 @@ def frame_case(name: str, data: bytes) -> dict:
 
 
 def stream_case(name: str, data: bytes) -> dict:
-    return case(name, "stream", data, {"results": ref.receive(data)})
+    return case(name, "stream", data, ref.receive(data))
 
 
 def crc_cases() -> list[dict]:
@@ -123,6 +123,8 @@ def stream_cases() -> list[dict]:
         stream_case("stream_ends_mid_frame", idle * 4 + frame(17) + frame(18)[:10]),
     ]
     oks = {c["name"]: [r["ok"] for r in c["expect"]["results"]] for c in cases}
+    for c in cases:  # every failed candidate is counted, and nothing else
+        assert c["expect"]["resync_candidates"] == oks[c["name"]].count(False), c["name"]
     assert oks["stream_idle_two_frames_cut_frame_good"] == [True, True, False, True]
     assert oks["stream_payload_holds_a5"] == [True]
     assert oks["stream_cut_frame_holding_a5_then_good"] == [False, False, True]

@@ -143,15 +143,18 @@ const WINDOW: usize = FRAME_MAX;
 ///
 /// - Hunting, it skips every byte other than `0xA5` (the hub's idle `0x55` among them).
 /// - A `0xA5` begins a candidate frame. Its third byte, `n_ch`, is judged at once: outside 8-16
-///   the candidate is a bad frame (`BadNch`). Otherwise it ends 7 + 2 · `n_ch` bytes after its
-///   `0xA5` and is judged by its CRC.
-/// - After a good frame, hunting resumes after its last byte. After a bad frame, it resumes at
-///   the byte after the candidate's `0xA5`: the candidate's other bytes are scanned again, so a
-///   frame cut short never swallows the good frame behind it. Every candidate that fails is one
-///   bad frame, those found while scanning again included.
+///   the candidate fails (`BadNch`). Otherwise it ends 7 + 2 · `n_ch` bytes after its `0xA5` and
+///   is judged by its CRC.
+/// - After a good frame, hunting resumes after its last byte. After a failed candidate, it
+///   resumes at the byte after the candidate's `0xA5`: the candidate's other bytes are scanned
+///   again, so a frame cut short never swallows the good frame behind it.
+/// - [`FrameReceiver::resync_candidates`] counts every candidate that fails, those found while
+///   scanning again included: a diagnostic of its hunting (agreed with wl-sync, 2026-12-19). It
+///   is not the board's bad-frame count, which is per tick (§8.7) and needs the tick clock this
+///   parser does not see; the simulated board (the plan's Task 8) keeps that one.
 ///
 /// `push` gives the first result the new byte completes, on the byte that completes it. A byte
-/// that ends a bad frame can also complete more (a good frame lying wholly within the bad one's
+/// that ends a failed candidate can also complete more (a good frame lying wholly within its
 /// bytes, or a false sync among them): [`FrameReceiver::poll`] gives those, in order, and the next
 /// `push` gives any still held before its own, so none is lost or reordered. Call `poll` until it
 /// gives `None` after each `push` to have every result as soon as it is known. In a clean stream
@@ -164,12 +167,20 @@ pub struct FrameReceiver {
     /// skipped what comes before it.
     win: [u8; WINDOW],
     len: usize,
+    /// Failed sync candidates so far, wrapping.
+    resync_candidates: u32,
 }
 
 impl FrameReceiver {
     /// A receiver hunting for a frame's `0xA5`.
     pub const fn new() -> Self {
-        FrameReceiver { win: [0; WINDOW], len: 0 }
+        FrameReceiver { win: [0; WINDOW], len: 0, resync_candidates: 0 }
+    }
+
+    /// Every sync candidate that has failed (`BadNch` or `BadCrc`) since `new`, wrapping at 2³².
+    /// A diagnostic only; see the type's description.
+    pub const fn resync_candidates(&self) -> u32 {
+        self.resync_candidates
     }
 
     /// Take one received byte; return the next result, if one is ready.
@@ -202,6 +213,7 @@ impl FrameReceiver {
         let n_ch = self.win[2];
         if !n_ch_ok(n_ch) {
             self.consume(1); // scan again from the byte after this 0xA5
+            self.resync_candidates = self.resync_candidates.wrapping_add(1);
             return Some(Err(FrameError::BadNch(n_ch)));
         }
         let len = frame_len(n_ch);
@@ -209,7 +221,12 @@ impl FrameReceiver {
             return None;
         }
         let result = decode_frame(&self.win[..len]);
-        self.consume(if result.is_ok() { len } else { 1 });
+        if result.is_ok() {
+            self.consume(len);
+        } else {
+            self.consume(1);
+            self.resync_candidates = self.resync_candidates.wrapping_add(1);
+        }
         Some(result)
     }
 

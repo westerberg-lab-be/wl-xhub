@@ -47,7 +47,7 @@ def check_case(case):
         if expect["ok"]:
             assert linkref.encode_frame(expect["counter"], expect["frame_lo"], expect["channels"], expect["slow"]) == data
     elif kind == "stream":
-        assert linkref.receive(data) == expect["results"]
+        assert linkref.receive(data) == expect
     elif kind == "command":
         assert linkref.judge_command(data) == expect
         # With idle chunks around it, from power-up, the run gives this one verdict.
@@ -114,6 +114,21 @@ def test_golden_holds_the_cases_the_plan_names():
     assert [r["ok"] for r in stream["expect"]["results"]] == [True, True, False, True]
     stray = cases["stream_stray_sync_before_frame"]["expect"]["results"]
     assert [r["ok"] for r in stray] == [False, True]
+    # The receiver's one count, resync_candidates, is every failed sync candidate (wl-sync,
+    # 2026-12-19): the cut frame holding a false sync gives two.
+    counts = {n: c["expect"]["resync_candidates"] for n, c in cases.items() if c["kind"] == "stream"}
+    assert counts == {
+        "stream_idle_two_frames_cut_frame_good": 1,
+        "stream_payload_holds_a5": 0,
+        "stream_cut_frame_holding_a5_then_good": 2,
+        "stream_n_ch_17_then_good": 1,
+        "stream_stray_sync_before_frame": 1,
+        "stream_n_ch_8_16_8": 0,
+        "stream_ends_mid_frame": 0,
+    }
+    for c in cases.values():
+        if c["kind"] == "stream":
+            assert set(c["expect"]) == {"results", "resync_candidates"}, c["name"]
     one = cases["stream_payload_holds_a5"]["expect"]["results"]
     assert len(one) == 1 and one[0]["ok"]
 
@@ -177,7 +192,7 @@ def test_reference_receiver_resyncs_after_garbage():
     want = stream["expect"]["results"]
     for seed in range(200):
         garbage = random.Random(seed).randbytes(1000)
-        got = linkref.receive(garbage + tail)
+        got = linkref.receive(garbage + tail)["results"]
         assert got[len(got) - len(want):] == want, seed
         frames = [r for r in got if r["ok"]]
         assert frames == [r for r in want if r["ok"]], seed

@@ -21,8 +21,10 @@ The sync box's rev B board, which receives this hub's link, is still being laid 
 - **The golden files** `golden/link-v1.1/` (`cases.json`, 308 cases; `README.md` gives the format, the
   receiver's rule and the command parser's) are written by `tools/make_golden.py` from `tools/linkref.py`,
   the independent Python reading of §8, and published as `hub-link-golden` (provisional). The Rust
-  reproduces every case. Their `stream` cases pin a resync rule wl-sync is asked to agree
-  (`docs/asks/wl-sync.md`, item 5). Kinds: `crc`, `tick`, `frame`, `stream`, `command`,
+  reproduces every case. Their `stream` cases pin the receiver's resync rule and its one count,
+  `resync_candidates` (every failed sync candidate, diagnostic), both agreed with wl-sync on 2026-12-19
+  (`docs/asks/wl-sync.md`, item 5). The board's `bad_frames` is per tick (§8.7) and is Task 8's to model
+  in `SimBoard`. Kinds: `crc`, `tick`, `frame`, `stream`, `command`,
   `command_stream`; the reference already has `slow_word`, whose `slow` cases are Task 4's (preflight
   F2a), and the Rust golden test fails on a kind it has no check for.
 - **A two-bit error can pass a command's check** (§8.7): the golden case
