@@ -27,3 +27,11 @@ engineering choices, not his, and are not listed here.
 The design was approved on 2026-12-19: "Approve, write the plan". That covers creating this public
 repository and writing the build plan. It orders nothing: boards follow the lab standard (PCBWay, 5
 boards with 1 assembled), and the PI chooses when and buys.
+
+## The build plan, 2026-12-19
+The PI approved the build plan on 2026-12-19: "Approve, with adapter", including the bench stand-in, a
+Raspberry Pi Pico 2 on an adapter board of ours, so the hub talks over fiber on the bench as in the booth
+(a third PCBWay order, 5 boards with 1 assembled).
+
+## Copyright, 2026-12-19
+The copyright line names the PI, like the sibling repositories: "My name, like siblings".
