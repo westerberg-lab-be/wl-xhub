@@ -2,6 +2,8 @@
 
 **Status:** APPROVED by the PI, 2026-12-19 ("Approve, write the plan"). Moved into this repository,
 wl-xhub, the same day; the build plan is `docs/superpowers/plans/2026-12-19-wl-xhub.md`.
+**Amended 2026-12-19:** two monkey inputs, a lever and a button (the PI's decision, relayed by
+wl-sync), and with them link format v1.2 (§5.6, §8.8), agreed with wl-sync the same day.
 **Sources:** the PI's decisions in the 2026-12-19 brainstorm, the link format v0 as checked by
 wl-sync's designer that day, the input requirements collected since 2026-12-14, Earthworks' M23 G2
 data sheet, TI's OPT4001 data sheet, and the booth-fiber survey of 2026-12-14.
@@ -44,6 +46,9 @@ out, clock from outside (Brain Products BrainAmp MR with its SyncBox; TDT PZ5. M
 - Eight channels, all at the full frame rate (50,000 frames/s), all sampled at one instant per frame:
   mic 1, mic 2, Shook, joystick X, joystick Y, photodiode 1 waveform, photodiode 2 waveform, ambient
   light (PI, 2026-12-19).
+- Two monkey inputs in the booth, a **lever** and a **button**, plain switches on a booth connector,
+  each sent as one bit per frame with its own "not measured" bit (PI, 2026-12-19, via wl-sync; §5.6,
+  §8.8). They are inputs only: the hub decides nothing from them.
 - Four fibers: clock and commands in, data out, PD1 "light on" edge, PD2 "light on" edge (PI).
 - A failure always reads as "not measured" at the sync box, never as a plausible wrong value or a
   wrong onset time.
@@ -84,6 +89,10 @@ out, clock from outside (Brain Products BrainAmp MR with its SyncBox; TDT PZ5. M
   | Ambient | ≤ 50 Hz |
   | PD waveforms | ~10 kHz |
   | Mics | 20 kHz |
+  | Lever, button | switch (one bit per frame in the digital word, §8.8; not a DAC channel) |
+
+  The lever and button reach the NIs as logic levels, not through the DACs: wl-sync's board drives
+  them (§8.8, "Downstream").
 - **Hardware link-lost obligation** (wl-sync): the hub must put a rising edge on the board's
   receiver at least every 0.5 ms, or the board's one-shot declares the link lost.
 - **Output polarity on three channels** (wl-sync): PD1, PD2 and ambient are unipolar positive
@@ -113,7 +122,9 @@ sensor channels fit in the same frame. Sync confirmed 25 MBd on the RP2354 the s
 hardware is unchanged: the rate is a firmware constant. The cost is bit timing: 6× PIO oversampling
 at 150 MHz gives a 40 ns bit with about 5 ns of margin at bit center (Sync's arithmetic), workable
 but tighter than 12.5 MBd's 12×. **The line rate is a named constant in both firmwares**, so falling
-back to 12.5 MBd is a one-line change at each end (§13, test L1).
+back to 12.5 MBd is a one-line change at each end (§13, test L1). **Format v1.2 strains that
+fallback:** its 25-byte frame takes 20.0 µs at 12.5 MBd, the whole frame period (ARITH, §8.3), so the
+fallback as written no longer fits. How to fall back with v1.2 is open with wl-sync (XH-008).
 
 ## 5. Inputs and front ends
 
@@ -218,6 +229,27 @@ should recreate (§8.3). Every analog input is protected against ±15 V and ESD 
   holds the last value; the raw result (exponent and mantissa) and the conversion time travel in the
   slow word. A reading older than three conversion periods makes the channel "not measured".
 
+### 5.6 Lever and button (booth connector)
+- **Decided (PI, 2026-12-19, via wl-sync):** the monkey's lever and button enter at the hub, as
+  plain switches on a booth connector, and travel in the frame's digital word (§8.8), one state bit
+  and one "not measured" bit each.
+- **The connector [call]:** one locking connector on the hub's face (§10) carrying, per input, the
+  switch contact, a return, and a **presence pin** that the plug shorts to the return inside its
+  shell. No plug, or a plug without that short, means **not measured**. A presence pin per input is
+  this document's [call], so a plug that carries one switch leaves the other not measured; a plug
+  that carries both shorts both.
+- **The input circuit [call], the builder's in the schematic task (plan Task 13):** each switch
+  input and each presence pin is a protected digital input: a pull-up to a rail supplied through a
+  current-limited switch with a fault output, a series resistor, and ESD protection at the
+  connector, so a shorted or wet cable cannot pull down a hub rail or reach the MCU's pins. A closed
+  contact reads as pressed. The switch's contacts and its cable are insulated from any metal the
+  animal touches, so the hub's ground does not reach the animal through them (§11, test B2).
+- **Not measured:** an input's not-measured bit is set while its presence pin reads open, or while
+  the input supply's fault output is active (both inputs then). While it is set, the input's state
+  bit is sent as 0.
+- **Sampling and debounce:** §8.8. Each input is read once per frame, at the frame's sample instant
+  **[call]**, so an onset is timed to the frame, as every analog channel is.
+
 ## 6. ADC and anti-aliasing
 
 - **[call] One 8-channel simultaneous-sampling SAR ADC: TI ADS8588S.** TI's product page (read
@@ -258,18 +290,22 @@ should recreate (§8.3). Every analog input is protected against ±15 V and ESD 
 - **Sim first:** the frame builder, command parser, slow-word multiplexer and battery logic are plain
   Rust modules tested on the host against a simulated link, before any hardware exists.
 
-## 8. The link, format v1.1 (accepted by wl-sync, 2026-12-19)
+## 8. The link, format v1.2 (agreed with wl-sync, 2026-12-19)
 
 **This section is the one source of the link format.** v0 went to wl-sync and was checked on
 2026-12-19; v1 folded in those corrections; v1.1 adds wl-sync's three review changes of the same day
 (CRC-16, PING in place of HELLO, the `n_ch` rule), and wl-sync accepted it. §8.7 records the
-details agreed with wl-sync later that day; they change no byte of a v1.1 frame.
+details agreed with wl-sync later that day; they change no byte of a v1.1 frame. **v1.2** is v1.1
+plus a 16-bit digital word for the lever and the button (§8.8), after the slow word and before the
+CRC, and the slow word's sub-slots 0 and 17 (§8.7); agreed with wl-sync the same day. **v1.1 stays
+frozen** as its golden set, `golden/link-v1.1/` (`hub-link-golden`, stable); v1.2's golden set is
+`golden/link-v1.2/`. The hub speaks v1.2 only.
 
 Physical (Sync, 2026-12-19): AFBR-1624Z transmitter on the board → AFBR-2624Z receiver in the hub
 (ticks and commands); AFBR-1624Z in the hub → AFBR-2624Z on the board (data). 1 mm plastic fiber,
 Versatile Link connectors, NRZ, UART framing 8N1 (start, 8 data bits LSB first, stop), **light =
 logic 1**, so an idle line is lit. **25 MBd both ways**, a named constant `LINK_BAUD` in both
-firmwares; 12.5 MBd is the fallback (§4). Every time below is a TARGET.
+firmwares; 12.5 MBd is the fallback (§4; with v1.2 open, XH-008). Every time below is a TARGET.
 
 ### 8.1 Frames
 - **F = 50,000 frames/s**, set by the board's crystal: one board→hub tick byte per frame.
@@ -288,20 +324,24 @@ firmwares; 12.5 MBd is the fallback (§4). Every time below is a TARGET.
 |---|---|
 | 0 | `0xA5` sync |
 | 1 | `seq`: bits 7..2 = hub's 6-bit frame counter (selects the slow-word sub-slot); bits 1..0 = `frame_lo` of the tick answered |
-| 2 | **`n_ch`**: number of 16-bit channel words that follow. **8 in v1.1;** the board accepts 8 ≤ n_ch ≤ 16 |
+| 2 | **`n_ch`**: number of 16-bit channel words that follow. **8 in v1.1 and v1.2;** the board accepts 8 ≤ n_ch ≤ 16 |
 | 3 … 2+2·n_ch | channels, 16-bit two's complement, little-endian, fixed order: 0 mic 1, 1 mic 2, 2 Shook, 3 joystick X, 4 joystick Y, 5 PD1 waveform, 6 PD2 waveform, 7 ambient |
 | next 2 | the slow word (§8.4), little-endian |
+| next 2 | **v1.2:** the digital word (§8.8), little-endian |
 | last 2 | **CRC-16/CCITT** (polynomial 0x1021, init 0xFFFF), little-endian, over every byte from 1 to the one before it; in full, CRC-16/IBM-3740 (§8.7) |
 
-- **Size:** 7 + 2·n_ch bytes; **23 bytes** with 8 channels. At 25 MBd: 9.2 µs on the wire, **46 % load**
-  (ARITH). At the 12.5 MBd fallback: 18.4 µs, 92 %, still inside the 20 µs frame.
+- **Size (v1.2):** 9 + 2·n_ch bytes; **25 bytes** with 8 channels (bytes 21–22 the digital word,
+  23–24 the CRC). At 25 MBd, 8N1 is 10 bits a byte: 250 bits, **10.0 µs** on the wire, **50 % load**
+  of the 20 µs frame (ARITH). At the 12.5 MBd fallback: 20.0 µs, 100 %, the whole frame, which does
+  not fit (§4, XH-008). (v1.1 was 7 + 2·n_ch bytes: 23 bytes, 9.2 µs, 46 %.)
 - **Why CRC-16** (wl-sync, 2026-12-19): by Koopman's CRC tables, CRC-8 0x07 keeps Hamming distance 4
-  only up to about 119 data bits, and this frame's checked span is 160–288 bits. The RP2350's DMA
-  sniffer computes CRC-16/CCITT in hardware.
+  only up to about 119 data bits, and this frame's checked span is 176–304 bits in v1.2 (bytes 1 to
+  22 with 8 channels, 1 to 38 with 16; ARITH; 160–288 in v1.1). The RP2350's DMA sniffer computes
+  CRC-16/CCITT in hardware.
 - **Growth:** later channels are appended as 8, 9, …, in later format versions, up to **n_ch = 16**
-  (39 bytes, 15.6 µs, 78 % at 25 MBd, ARITH). A rev B board writes channels 0–7 to its DACs, reads
+  (v1.2: 41 bytes, 16.4 µs, 82 % at 25 MBd, ARITH); the digital word always follows the slow word. A rev B board writes channels 0–7 to its DACs, reads
   past the rest, and counts them. **Any n_ch outside 8–16 is a bad frame**, counted and handled like a
-  CRC failure. At 12.5 MBd only n_ch = 8 fits.
+  CRC failure. At 12.5 MBd only n_ch = 8 fit in v1.1, and no v1.2 frame fits (XH-008).
 - **Scaling:** code c means c × 5.000 V / 32768 at the board's DAC output, and is the voltage the hub
   measured at its input (mics: after ×34; photodiodes: at the TIA output; ambient: §5.5).
 - **Board-side mapping (Sync, 2026-12-19):** the DAC81404 is straight binary, so the board flips the
@@ -320,7 +360,7 @@ every 1.28 ms. **[call]** layout:
 
 | Sub-slot | Content |
 |---|---|
-| 0 | format version (high byte, `1`), firmware major (low byte) |
+| 0 | format version (high byte: `0x12` = 1.2 in v1.2, §8.8; `1` in v1.1), firmware major (low byte) |
 | 1 | firmware minor, patch |
 | 2–3 | unit ID (32 bits) |
 | 4 | tick-to-sample delay of this unit, ns (`0xFFFF` = not yet measured) |
@@ -333,7 +373,8 @@ every 1.28 ms. **[call]** layout:
 | 13 | last command: opcode (bits 15..11), its check (10..6), result (5..4: 0 accepted, 1 bad check, 2 unknown opcode, 3 bad length), commands accepted mod 16 (3..0) |
 | 14–15 | ambient raw result: exponent (4 bits) and mantissa (20 bits) |
 | 16 | ambient conversion-time setting |
-| 17–18 | reserved, sent as `0x0000` |
+| 17 | **v1.2:** booth-input lockout in force, units of 0.1 ms (§8.8) |
+| 18 | reserved, sent as `0x0000` |
 | 19 | per channel: not-measured flags (low byte), clip flags (high byte) |
 | 20, 21 | per channel not-measured reason, 4 bits each (§11) |
 | 22 | counts: lost or doubled ticks, command check failures (one byte each, wrapping); the second counts rejected commands of any reason (§8.7) |
@@ -349,7 +390,7 @@ every 1.28 ms. **[call]** layout:
 - **A command** is one unbroken run of flagged chunks, preceded and followed by at least one idle
   chunk: opcode, then payload (a fixed number of chunks per opcode), then check = (opcode + payload
   values) mod 32. Multi-chunk values are most significant first, padded with leading zero bits.
-- **v1.1 opcodes:** `1 PD_THRESH`, payload 5 chunks = 25 bits: one zero pad bit, then PD1 and PD2, 12
+- **v1.1 opcodes** (unchanged in v1.2): `1 PD_THRESH`, payload 5 chunks = 25 bits: one zero pad bit, then PD1 and PD2, 12
   bits each (7 flagged chunks, 140 µs at 50 kHz frames, ARITH). `2 PING`, no payload: ack only, no
   state change. (v1's HELLO is dropped: it clashed with sub-slots being chosen by `seq`'s counter,
   and the identity sub-slots refresh every 1.28 ms anyway.)
@@ -401,7 +442,7 @@ where they are more exact than the text above, they govern.
 
   | Sub | Bits |
   |---|---|
-  | 0 | 15..8 format version `1`; 7..0 firmware major |
+  | 0 | 15..8 format version: `0x12` in v1.2 (bits 15..12 major 1, 11..8 minor 2, §8.8), `1` in v1.1; 7..0 firmware major |
   | 1 | 15..8 firmware minor; 7..0 patch |
   | 2, 3 | unit ID bits 15..0, 31..16; `0xFFFF_FFFF` = no valid unit block |
   | 4 | tick-to-sample delay, ns; `0xFFFF` = not yet measured |
@@ -419,7 +460,8 @@ where they are more exact than the text above, they govern.
   | 20, 21 | 4-bit reason of channels 0–3 and 4–7, channel k (mod 4) in bits 4k+3..4k: the latest reason since last sent, 0 if none |
   | 22 | 7..0 lost or doubled ticks; 15..8 rejected commands of any reason; both wrapping |
   | 23 | 7..0 mic 1 phantom current, 15..8 mic 2, 0.1 mA, saturating at 255 |
-  | 17, 18, 24–63 | `0x0000` |
+  | 17 | **v1.2:** the booth-input lockout in force (§8.8), units of 0.1 ms; `0x0000` in v1.1 |
+  | 18, 24–63 | `0x0000` |
 - **The threshold read-back is the board's job.** The board compares sub-slots 11–12 with the
   PD_THRESH it last sent, **bit 15 included**, and watches the accepted-command count in sub-slot
   13; on a mismatch, or a count that did not advance, it resends. The mod-32 check passes some
@@ -438,11 +480,70 @@ where they are more exact than the text above, they govern.
   same per-tick clock. A receiver's count of the sync candidates that fail while it hunts for
   `0xA5` (`resync_candidates`, in `golden/link-v1.1/README.md` with the receiver's resync rule) is
   a diagnostic only, never a bad-frame count.
+- **Format v1.2** (agreed with wl-sync the same day, after the rest; the hub owner's ruling on the
+  PI's lever-and-button decision). Unlike the details above, it changes the frame, so it is a new
+  version: the digital word after the slow word (§8.8), sub-slot 0's version `0x12` and sub-slot 17's
+  lockout (the table above), and the receiver's `unknown_inputs` count (§8.8). Every other rule of
+  this section holds for v1.2 unchanged.
 
 One hub-side pin goes with these, the hub's own **[call]** and not part of the agreement: the hub
 counts the link as Down (§8.6) when no tick has come for 5.5 frame periods (110 µs), five expected
 ticks missed with the same half-frame tolerance as the 1.5-frame break timer of §8.5. Four lost
 ticks are a break; five are Down.
+
+### 8.8 The digital word (v1.2)
+The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and button enter at the hub
+(§5.6). The word below is the hub owner's ruling, agreed with wl-sync the same day.
+
+- **Place:** two bytes in every frame, after the slow word and before the CRC, little-endian, inside
+  the CRC's span (§8.3).
+- **Bits:**
+
+  | Bit | Meaning |
+  |---|---|
+  | 0 | lever: 1 = pressed |
+  | 1 | button: 1 = pressed |
+  | 2–7 | reserved, sent as 0 |
+  | 8 | lever not measured |
+  | 9 | button not measured |
+  | 10–15 | reserved, sent as 0 |
+
+  Input k's state is bit k and its not-measured bit is bit k + 8, so a later input takes the next
+  pair.
+- **Not measured** (§5.6): set while the input's presence pin reads open, or while the hub's input
+  supply reports a fault (both inputs then). While it is set, the input's state bit is sent as 0, and
+  a receiver reads a state bit as not measured whenever its not-measured bit is set, whatever its
+  value. **[call]** The bit sets in the frame the cause is seen and clears only after the presence
+  pin and the supply have read good for one whole lockout (below), so a plug being pushed home does
+  not flicker between measured and not. When it clears, the state bit takes the input's level in that
+  frame and a lockout starts, as after a transition.
+- **Debounce, leading edge (the hub's).** Each input is read once per frame, at the sample instant
+  (§5.6). A reading that differs from the reported state is a **transition, reported in the frame it
+  was sampled in**, so an onset keeps the frame's resolution (20 µs). Further transitions on that input
+  are then ignored for the **lockout**: after a transition reported in frame k, frames k + 1 to
+  k + N − 1 do not read the input, and frame k + N does; if it differs from the reported state, that
+  is a transition again, reported then, with a new lockout **[call]**. A bounce never reads as a
+  second press; a press shorter than the lockout reads as one press released at the lockout's end.
+  The two inputs debounce independently.
+- **The lockout** is a unit-block constant **[call]** in units of 0.1 ms: 0 in the block means the
+  default, **5.0 ms** (N = 250 frames, ARITH: 5.0 ms / 20 µs); the hub accepts 1 to 1000 (0.1 ms to
+  100 ms), and a block holding another value is not valid, as with implausible Shook points (plan
+  Task 8). The lockout in force goes out in **slow-word sub-slot 17** (§8.4, §8.7), the first free
+  sub-slot, in the same units, never 0.
+- **A reserved bit received set** is ignored, and the frame is otherwise used: it is **never a bad
+  frame**. The receiver counts it in **`unknown_inputs`**, a per-tick diagnostic: at most one count per
+  tick, for a valid answering frame with any reserved bit set. This is forward compatibility, as
+  `n_ch` gives for channels: a later hub can add an input without breaking a v1.2 board.
+- **Strict versioning:** the format version is sub-slot 0's high byte, **`0x12`** for 1.2 **[call]**
+  (the major version in bits 15..12, the minor in 11..8; v1.1 sent `1` there, before this split). A
+  v1.2 receiver accepts a hub only when it states 1.2 there; what the board does on another version
+  is wl-sync's. The frames differ in length too (25 bytes against 23 with 8 channels), so a v1.1
+  frame read as v1.2 fails the CRC except by chance.
+- **Downstream** (wl-sync's, recorded here, not specified): the board turns the bits into logic
+  levels on the task PC NI's A_MISC2 and A_MISC3 and on the recording NI's A_MISC2_NI and A_MISC3_NI,
+  with a distinct not-measured level while a not-measured bit is set, the hub link is down or the
+  board's MCU is off (PI, 2026-12-19, via wl-sync). The board's MCU also logs the edges to the sync
+  box as a cross-check.
 
 ## 9. Power
 
@@ -469,7 +570,8 @@ ticks are a break; five are Down.
 - **[call] The wall crossing** is chosen at the first install: either continuous fiber through a
   waveguide tube (no break in the run) or a bulkhead coupler at the wall (adds a coupler's loss).
   Either way test L1 checks the link as installed. Connectors on one face: 2 × XLR female (mics), 5 × BNC (Shook, joystick X,
-  joystick Y, PD1, PD2), one locking connector for the ambient sensor cable, 2 Versatile Link ports,
+  joystick Y, PD1, PD2), one locking connector for the ambient sensor cable, one locking booth
+  connector for the lever and button (§5.6), 2 Versatile Link ports,
   2 ST ports; the two NP-F bays reachable without moving the box.
 - **No light toward the animal:** no indicator LEDs on faces the animal or the sensors can see; any
   status light is on the rear and switchable off. The fiber transmitters are enclosed.
@@ -501,6 +603,8 @@ on the rig by test B2 (neural recording noise with and without it).
 | One pack low or removed | continues on the other; warns | slow word; console warning |
 | Both packs critical | continues to lockout, then dies | as "hub dead", after the console's warnings |
 | CRC error | (board) hold ≤ 1 frame, then sentinel | count at the CM5 |
+| Lever or button unplugged | its not-measured bit, state bit 0 (§8.8) | that input's not-measured level (wl-sync) |
+| Booth input supply fault | both not-measured bits (§8.8) | both inputs' not-measured level |
 
 Reason codes **[call]**: 1 sensor absent, 2 sensor fault, 3 stale reading, 4 ADC fault, 5 self-check,
 6 phantom fault; others reserved.
@@ -518,8 +622,8 @@ Reason codes **[call]**: 1 sensor absent, 2 sensor fault, 3 stale reading, 4 ADC
 
 Results go under the repository's `docs/measurements/`, each from a script in `tools/`.
 
-1. **Host simulation** (before hardware): frame builder, CRC, commands, slow word, link states and
-   battery logic in Rust tests against a simulated board.
+1. **Host simulation** (before hardware): frame builder, CRC, commands, slow word, the digital word
+   and its debounce, link states and battery logic in Rust tests against a simulated board.
 2. **Front ends on the bench**, read over the link from a stand-in board (an RP2350 dev board running
    the board's decode):
    - **A1 Mic noise (the PI's acceptance test).** Input terminated in 150 Ω **[call]**, A-weighted,
@@ -539,11 +643,17 @@ Results go under the repository's `docs/measurements/`, each from a script in `t
      Pass: a change of at most one resolution step at the conversion time in use, or 1 % of the
      reading if larger **[call]**. A failure goes to the PI, since the OPT4001 was chosen on this
      condition.
+   - **A6 Lever and button (booth inputs):** read from the link's digital word. Each input closed
+     and opened by a switch: its state bit follows, each onset reported in the frame it was sampled
+     in; a contact made to bounce within the lockout gives one transition; a press shorter than the
+     lockout reads as one press ending at the lockout's end; a plug pulled sets that input's
+     not-measured bit with its state bit 0; the input supply shorted sets both; sub-slot 17 states
+     the lockout in force.
 3. **Link with the rev B board:**
    - **L1 Link margin at 25 MBd** (Sync): scope the eye at both receivers' outputs on the fiber
      lengths and wall crossing as installed; count CRC errors.
      Pass: eye open across the PIO's sampling window with margin, and **zero CRC errors in an 8 h run** **[call]**. If marginal, set `LINK_BAUD` to 12.5 MBd at both
-     ends and repeat.
+     ends and repeat (with v1.2, open: XH-008).
    - **L2** tick-to-sample delay per unit (into sub-slot 4); jitter against the 10 ns TARGET.
    - **L3** pull each fiber: sentinel on all 8 within 5 ms; recovery on reconnect.
    - **L4 Joystick latency:** a step at the BNC to the board's DAC settled, ≥ 10⁴ steps; the 99.9th
@@ -555,17 +665,21 @@ Results go under the repository's `docs/measurements/`, each from a script in `t
 
 ## 14. What other repositories must do
 
-- **wl-sync:** implement format v1.1 as written in §8 (its one source) in the board firmware,
+- **wl-sync:** implement format v1.2 as written in §8 (its one source) in the board firmware,
   including the CRC-16/CCITT check and the 8 ≤ n_ch ≤ 16 rule (anything else a bad frame), and relay
   `PD_THRESH` and `PING` from the CM5's I²C and exposing the slow word
   and link counters to the CM5. Add the photodiode waveform-against-edge cross-check on the U78 taps (§5.4). Carry the
-  joystick bound as a firmware TARGET. Fit the 2 Versatile Link and 2 ST spare positions already
+  joystick bound as a firmware TARGET. Read the digital word (§8.8): reserved bits ignored and
+  counted in `unknown_inputs`, never a bad frame; the lever and button as logic levels on A_MISC2,
+  A_MISC3, A_MISC2_NI and A_MISC3_NI, with the distinct not-measured level, and their edges logged
+  to the sync box (its own design). Fit the 2 Versatile Link and 2 ST spare positions already
   agreed. Build the reconstruction of §3 to the bandwidths given there.
 - **wl-xcon:** a console setting for PD1 and PD2 thresholds (volts), sent at session open and whenever
   the hub reports its default; the console items of §12; the hub's unit ID, firmware, delays and
   thresholds in force written into the session record; and online, **any hub channel ≤ −4.90 V is
   "not measured"**: a not-measured joystick must never read as full deflection, and a not-measured
-  photodiode or Shook channel must not read as dark or dead. The session-start flash check (XC-644)
+  photodiode or Shook channel must not read as dark or dead; a lever or button at its not-measured
+  level must not read as released. The session-start flash check (XC-644)
   covers dead edge fibers.
 - **wl-shook:** its owner rewrites the interface note for the hub (input load, pull-down, the −5.0 V
   "not measured" case, distinct from 0 V dead).

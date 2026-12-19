@@ -4,12 +4,15 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-19)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 5 of 23 are done. Nothing is ordered.** The link format v1.1 (design §8) is accepted by wl-sync, whose
+to 5 of 24 are done. Nothing is ordered.** The link format v1.1 (design §8) is accepted by wl-sync, whose
 board firmware is not written yet; the details agreed with wl-sync the same day are in the design's §8.7.
+**Amended the same day for the PI's lever and button:** link format **v1.2** = v1.1 plus a 16-bit digital
+word after the slow word (design §5.6, §8.8; agreed with wl-sync), 25 bytes a frame; the plan gained
+Task 5b and additions to Tasks 8, 9, 11, 13, 15, 16, 20 and 22. The code is still v1.1 until Task 5b.
 The sync box's rev B board, which receives this hub's link, is still being laid out in wl-sync.
 
 - The design: `docs/superpowers/specs/2026-12-19-wl-xhub-design.md`. The plan:
-  `docs/superpowers/plans/2026-12-19-wl-xhub.md` (23 tasks: 11 firmware on the host, 6 for the boards, 6 HARDWARE).
+  `docs/superpowers/plans/2026-12-19-wl-xhub.md` (24 tasks: 12 firmware on the host, 6 for the boards, 6 HARDWARE).
   The PI's decisions: `docs/decisions.md`. Licenses: `LICENSES.md`. What we need of neighbors: `docs/asks/`.
   Dependencies and their licenses: `docs/dependencies.md`.
 - **Built so far:** the Rust workspace; its first crate, `firmware/link` (`xhub-link`, `no_std`): the link's
@@ -59,11 +62,13 @@ The sync box's rev B board, which receives this hub's link, is still being laid 
   The plan's Global Constraints add the target build once a target crate exists (Task 10).
 
 ## What is next
-1. Task 6: mic decimation, in `firmware/core` (preflight F5a: `Decimator::input_clipped` and a `clip_in`
+1. Task 5b: link v1.2 (`firmware/link/src/digital.rs`, the debounce, `golden/link-v1.2/`, `unknown_inputs`,
+   `hub-link-golden-v1.2` provisional; `golden/link-v1.1/` stays frozen).
+2. Task 6: mic decimation, in `firmware/core` (preflight F5a: `Decimator::input_clipped` and a `clip_in`
    argument to `Hub::on_tick`).
-2. Tasks 7 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
-3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
+3. Tasks 7 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
+4. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI
-Nothing waits on him now. At the merge ask, tell him the design's §8 gained §8.7, the details agreed with
+Nothing waits on him now. Open with wl-sync: how to fall back to 12.5 MBd with v1.2 (XH-008). At the merge ask, tell him the design's §8 gained §8.7, the details agreed with
 wl-sync (the CRC named in full as CRC-16/IBM-3740), with no version change.

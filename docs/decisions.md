@@ -21,6 +21,7 @@ engineering choices, not his, and are not listed here.
 | 2026-12-19 | The ambient sensor is TI's OPT4001, with no separate infrared channel, provided its data sheet shows negligible response at 850 nm and 940 nm (§5.5) | "OPT4001 if IR-blind" |
 | 2026-12-19 | The OPT4001 data sheet's infrared figure suffices; no figure is asked of TI. Test A5 still checks the first unit with the lamps on (§5.5) | "is good enough" |
 | 2026-12-19 | Ambient steps of 0.056 lux at 100 readings/s are acceptable (§5.5) | "Fine" |
+| 2026-12-19 | Two monkey inputs, a lever and a button, as time-stamped digital inputs; they enter at the hub and travel in its frame, and wl-sync's board gives them to the task PC NI (A_MISC2, A_MISC3) and the recording NI (A_MISC2_NI, A_MISC3_NI) as logic levels, with a distinct not-measured level (§5.6, §8.8). The link format that carries them, v1.2, is the hub owner's ruling agreed with wl-sync, not the PI's | "Yes, lever and button" (the lever line of wl-xcon's S6 §9); the routing to the NIs given in wl-sync's session |
 | 2026-12-19 | This repository is public: code and firmware Apache-2.0, board CERN-OHL-P (§3) | "wl-xhub, public" |
 
 ## Approval

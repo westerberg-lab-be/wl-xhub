@@ -79,14 +79,16 @@ publishes:
     at: docs/superpowers/specs/2026-12-19-wl-xhub-design.md
     stability: provisional
     what: >-
-      The fiber link between the hub and wl-sync's board, format v1.1, in the
+      The fiber link between the hub and wl-sync's board, format v1.2, in the
       design's §8 and nowhere else: the board's tick byte (frame_lo and one
       command chunk), the hub's data frame (sync byte, seq, n_ch, 16-bit
-      channels where 0x8000 means not measured, the slow word, CRC-16/IBM-3740),
-      the 64 slow-word sub-slots, the flagged command chunks (PD_THRESH, PING)
-      and the hub's link states. Accepted by wl-sync on 2026-12-19. The hub's
-      side is being built in firmware/link (docs/CHECKPOINT.md); wl-sync's
-      board has none yet.
+      channels where 0x8000 means not measured, the slow word, the digital
+      word of the lever and button, CRC-16/IBM-3740), the 64 slow-word
+      sub-slots, the flagged command chunks (PD_THRESH, PING) and the hub's
+      link states. v1.1 was accepted by wl-sync on 2026-12-19; v1.2, which
+      adds the digital word (§8.8), was agreed with wl-sync the same day.
+      The hub's side is being built in firmware/link, at v1.1 until the
+      plan's Task 5b (docs/CHECKPOINT.md); wl-sync's board has none yet.
   - name: hub-link-golden
     kind: test-fixture
     at: golden/link-v1.1/
