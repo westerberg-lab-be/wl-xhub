@@ -65,16 +65,21 @@ third_party:
       own. Compiled into the firmware: pure Rust, no dependencies of its
       own, MIT (docs/dependencies.md).
   - name: numpy
+    constraint: "==2.3.5"
     why: >-
       Tools and tests only, never on the hub: tools/design_fir.py designs
       the mic decimation FIR (design §6) with it, and
       tests/test_fir_design.py recomputes the committed taps' response by
-      FFT. BSD-3-Clause (docs/dependencies.md).
+      FFT. Pinned to the version that wrote fir_coeffs.rs (2026-12-19), so
+      a newer release cannot move a tap across a rounding boundary and fail
+      the byte check on its own. BSD-3-Clause (docs/dependencies.md).
   - name: scipy
+    constraint: "==1.16.3"
     why: >-
       tools/design_fir.py only, never on the hub: scipy.signal.firls designs
       the mic decimation FIR (design §6) whose quantized taps are committed
-      as firmware/core/src/fir_coeffs.rs. BSD-3-Clause
+      as firmware/core/src/fir_coeffs.rs. Pinned to the version that wrote
+      them (2026-12-19), for the same reason as numpy. BSD-3-Clause
       (docs/dependencies.md).
   - name: pytest
     why: >-
