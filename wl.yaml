@@ -18,7 +18,8 @@ summary: >-
 
 status:
   phase: >-
-    Design approved 2026-12-19; nothing is built and nothing is ordered.
+    Design and build plan approved 2026-12-19; the build is under way on
+    branch build-1, the firmware on the host first; nothing is ordered.
     Where the build is lives in docs/CHECKPOINT.md.
   next: >-
     See docs/CHECKPOINT.md and docs/backlog.md; this file does not track them.
@@ -29,7 +30,28 @@ status:
 runs_on: []
 builds_on: [dws]
 
-third_party: []
+third_party:
+  - name: rust
+    constraint: "==1.100.0"
+    why: >-
+      The firmware is Rust (the lab's rule for real-time code), and its
+      link and core crates are tested on the host. One compiler for CI, every
+      builder and the firmware image, so a frame's bytes and a test's verdict
+      never depend on whose machine built them. Pinned in rust-toolchain.toml
+      with the RP2350's target, thumbv8m.main-none-eabihf: the stable release
+      the build began on (2026-12-19). Moving it is a commit that runs every
+      suite.
+  - name: python
+    constraint: ">=3.11"
+    why: >-
+      Tools, the link format's independent reference and the tests; nothing
+      Python runs on the hub. The floor wl-sync and wl-shook declare, so one
+      developer machine serves all three.
+  - name: pytest
+    why: >-
+      Runs the Python tests (pyproject.toml's dev extra), among them the check
+      of the Rust CRC-16 against Python's binascii and the scan that keeps this
+      public repository free of home paths and e-mail addresses.
 
 requires: []
 
@@ -44,7 +66,7 @@ publishes:
       The fiber link between the hub and wl-sync's board, format v1.1, in the
       design's §8 and nowhere else: the board's tick byte (frame_lo and one
       command chunk), the hub's data frame (sync byte, seq, n_ch, 16-bit
-      channels where 0x8000 means not measured, the slow word, CRC-16/CCITT),
+      channels where 0x8000 means not measured, the slow word, CRC-16/IBM-3740),
       the 64 slow-word sub-slots, the flagged command chunks (PD_THRESH, PING)
       and the hub's link states. Accepted by wl-sync on 2026-12-19; nothing
       implements it yet.

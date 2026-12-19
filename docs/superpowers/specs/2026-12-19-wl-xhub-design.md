@@ -262,7 +262,8 @@ should recreate (§8.3). Every analog input is protected against ±15 V and ESD 
 
 **This section is the one source of the link format.** v0 went to wl-sync and was checked on
 2026-12-19; v1 folded in those corrections; v1.1 adds wl-sync's three review changes of the same day
-(CRC-16, PING in place of HELLO, the `n_ch` rule), and wl-sync accepted it.
+(CRC-16, PING in place of HELLO, the `n_ch` rule), and wl-sync accepted it. §8.7 records the
+details agreed with wl-sync later that day; they change no byte of a v1.1 frame.
 
 Physical (Sync, 2026-12-19): AFBR-1624Z transmitter on the board → AFBR-2624Z receiver in the hub
 (ticks and commands); AFBR-1624Z in the hub → AFBR-2624Z on the board (data). 1 mm plastic fiber,
@@ -279,7 +280,7 @@ firmwares; 12.5 MBd is the fallback (§4). Every time below is a TARGET.
 - Bits 7..6: `frame_lo`, the low 2 bits of the board's frame counter (the hub detects a lost or
   doubled tick).
 - Bits 5..0: one command chunk (§8.5): bit 5 = **command flag**, bits 4..0 = 5 data bits. A chunk
-  with the flag clear (`0b0_00000`) is idle.
+  with the flag clear (`0b0_00000`) is idle, whatever its data bits (§8.7).
 - Tick byte on the wire: 0.4 µs (ARITH).
 
 ### 8.3 Hub → board: the data frame
@@ -290,7 +291,7 @@ firmwares; 12.5 MBd is the fallback (§4). Every time below is a TARGET.
 | 2 | **`n_ch`**: number of 16-bit channel words that follow. **8 in v1.1;** the board accepts 8 ≤ n_ch ≤ 16 |
 | 3 … 2+2·n_ch | channels, 16-bit two's complement, little-endian, fixed order: 0 mic 1, 1 mic 2, 2 Shook, 3 joystick X, 4 joystick Y, 5 PD1 waveform, 6 PD2 waveform, 7 ambient |
 | next 2 | the slow word (§8.4), little-endian |
-| last 2 | **CRC-16/CCITT** (polynomial 0x1021, init 0xFFFF), little-endian, over every byte from 1 to the one before it |
+| last 2 | **CRC-16/CCITT** (polynomial 0x1021, init 0xFFFF), little-endian, over every byte from 1 to the one before it; in full, CRC-16/IBM-3740 (§8.7) |
 
 - **Size:** 7 + 2·n_ch bytes; **23 bytes** with 8 channels. At 25 MBd: 9.2 µs on the wire, **46 % load**
   (ARITH). At the 12.5 MBd fallback: 18.4 µs, 92 %, still inside the 20 µs frame.
@@ -335,7 +336,7 @@ every 1.28 ms. **[call]** layout:
 | 17–18 | reserved, sent as `0x0000` |
 | 19 | per channel: not-measured flags (low byte), clip flags (high byte) |
 | 20, 21 | per channel not-measured reason, 4 bits each (§11) |
-| 22 | counts: lost or doubled ticks, command check failures (one byte each, wrapping) |
+| 22 | counts: lost or doubled ticks, command check failures (one byte each, wrapping); the second counts rejected commands of any reason (§8.7) |
 | 23 | mic 1, mic 2 phantom current, 0.1 mA (one byte each) |
 | 24–63 | reserved, sent as `0x0000` (for later channels' metadata) |
 
@@ -376,6 +377,63 @@ every 1.28 ms. **[call]** layout:
   one every 100 µs **[call]** (a rising edge inside each byte; `0xFF` would have none). The board
   treats "idle and no frames" as link down; its hardware covers a dead hub.
 - **Ticks return:** as at start. Thresholds in force are kept (no power was lost).
+
+### 8.7 Details agreed with wl-sync (2026-12-19)
+wl-sync agreed these details on 2026-12-19, after accepting v1.1. They pin what §8.2–§8.5 leave
+open (the build plan's Calls 3–6) and change no byte of a v1.1 frame, so the version stays 1.1;
+where they are more exact than the text above, they govern.
+
+- **The CRC is CRC-16/IBM-3740** (also called CRC-16/CCITT-FALSE): polynomial 0x1021, initial value
+  0xFFFF, input and output not reflected, no final XOR (xorout 0x0000); check value **0x29B1** over
+  ASCII `123456789`. §8.3's "CRC-16/CCITT" means this CRC; in the standard catalogue of CRC
+  parameters that name is an alias of CRC-16/KERMIT (reflected, initial value 0, check 0x2189), a
+  different CRC. It is sent little-endian; the receiver recomputes it over bytes 1 to the one before
+  it and compares (no zero-residue check).
+- **The command check is the sum of the chunk values:** (opcode + the 5-bit data value of every
+  payload chunk) mod 32.
+- **A command is judged when the idle chunk that closes its run arrives**, the first point at which
+  its length is known, and takes effect at the next frame boundary. Rejections, first match wins:
+  an opcode other than 1 or 2 (0 included) → result 2, unknown opcode; a run length other than 2 +
+  the opcode's payload chunks → 3, bad length; a wrong check, or a PD_THRESH pad bit not zero → 1,
+  bad check.
+- **Any chunk with bit 5 clear is idle**, whatever its data bits.
+- **The slow word, bit by bit.** Multi-byte values low part first.
+
+  | Sub | Bits |
+  |---|---|
+  | 0 | 15..8 format version `1`; 7..0 firmware major |
+  | 1 | 15..8 firmware minor; 7..0 patch |
+  | 2, 3 | unit ID bits 15..0, 31..16; `0xFFFF_FFFF` = no valid unit block |
+  | 4 | tick-to-sample delay, ns; `0xFFFF` = not yet measured |
+  | 5 | mic FIR group delay, 0.1 µs |
+  | 6, 7 | bay A, bay B voltage, mV; 0 = absent |
+  | 8 | bits 0–3 bay A present, supplying, low, critical; bits 4–7 bay B the same; bit 8 USB power present; rest 0 |
+  | 9 | 7..0 bay A charge %, 15..8 bay B; `0xFF` = unknown |
+  | 10 | hub temperature, 0.1 °C, two's complement |
+  | 11, 12 | 11..0 PD1, PD2 threshold in force; 14..12 zero; 15 = 1 hub default |
+  | 13 | as §8.4; all zero before the first command (opcode 0 is never a command) |
+  | 14 | ambient mantissa bits 15..0 |
+  | 15 | 3..0 ambient mantissa bits 19..16; 7..4 exponent; 15..8 zero |
+  | 16 | 3..0 the OPT4001's conversion-time field as written to it; rest 0 |
+  | 19 | 7..0 not-measured flags, 15..8 clip flags, bit k = channel k; latched since sub-slot 19 last went out |
+  | 20, 21 | 4-bit reason of channels 0–3 and 4–7, channel k (mod 4) in bits 4k+3..4k: the latest reason since last sent, 0 if none |
+  | 22 | 7..0 lost or doubled ticks; 15..8 rejected commands of any reason; both wrapping |
+  | 23 | 7..0 mic 1 phantom current, 15..8 mic 2, 0.1 mA, saturating at 255 |
+  | 17, 18, 24–63 | `0x0000` |
+- **The threshold read-back is the board's job.** The board compares sub-slots 11–12 with the
+  PD_THRESH it last sent, **bit 15 included**, and watches the accepted-command count in sub-slot
+  13; on a mismatch, or a count that did not advance, it resends. The mod-32 check passes some
+  two-bit errors: PD_THRESH(819, 2048) is sent as `21 23 26 2e 20 20 38`, and with bit 0 of its
+  second and fifth chunks flipped, `21 22 26 2e 21 20 38` passes the check and sets 563 and 2080
+  (ARITH), so this compare is what keeps a wrong threshold from staying in force. Bit 15 is in it
+  because a setting of exactly 819 (1.00 V) equals the default's code: a compare of the code alone
+  would never clear "hub default" after a hub restart. wl-xcon sends its setting at session open and
+  on the default flag (§14) and runs no second compare.
+
+One hub-side pin goes with these, the hub's own **[call]** and not part of the agreement: the hub
+counts the link as Down (§8.6) when no tick has come for 5.5 frame periods (110 µs), five expected
+ticks missed with the same half-frame tolerance as the 1.5-frame break timer of §8.5. Four lost
+ticks are a break; five are Down.
 
 ## 9. Power
 

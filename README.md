@@ -9,9 +9,9 @@ own. No copper crosses the booth wall, and the whole record keeps one clock: the
 The repository holds the board (KiCad), its firmware for an RP2354A (Rust), and the link format the sync
 box decodes.
 
-**Status:** design approved 2026-12-19; nothing is built and nothing is ordered. Where the build is lives
-in `docs/CHECKPOINT.md`. The design is `docs/superpowers/specs/2026-12-19-wl-xhub-design.md`; its §8 is
-the one source of the link format.
+**Status:** design and build plan approved 2026-12-19; the build is under way, the firmware on the
+host first; nothing is ordered. Where the build is lives in `docs/CHECKPOINT.md`. The design is
+`docs/superpowers/specs/2026-12-19-wl-xhub-design.md`; its §8 is the one source of the link format.
 
 License: code and firmware Apache-2.0 (`LICENSE`), board files CERN-OHL-P-2.0 (`LICENSE-HARDWARE`).
 `LICENSES.md` says which applies where.

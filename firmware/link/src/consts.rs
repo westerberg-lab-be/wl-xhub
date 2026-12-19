@@ -1,0 +1,33 @@
+//! The link's constants, each from the design's §8 (format v1.1).
+
+/// Line rate both ways, in baud (§8, the PI's choice of 2026-12-19). The 12.5 MBd fallback is a
+/// change to this one line at each end (§4, the plan's Call 11), never a second format.
+pub const LINK_BAUD: u32 = 25_000_000;
+
+/// Frames per second, set by the board's crystal: one tick byte and one data frame each (§8.1).
+pub const FRAME_RATE_HZ: u32 = 50_000;
+
+/// The data frame's first byte (§8.3).
+pub const SYNC: u8 = 0xA5;
+
+/// The idle byte the hub sends while the link is starting or down (§8.6): it holds a rising edge.
+pub const IDLE: u8 = 0x55;
+
+/// Channels the hub sends in v1.1 (§8.3).
+pub const N_CH: usize = 8;
+
+/// The most channels a frame may carry; a frame outside 8..=16 is a bad frame (§8.3).
+pub const N_CH_MAX: usize = 16;
+
+/// "Not measured" for one channel in one frame (`0x8000`, §8.3). Never sent for a real sample.
+pub const NOT_MEASURED: i16 = i16::MIN;
+
+/// The lowest code a real sample may take (`0x8667`, −4.7499 V at the board's DAC, §8.3).
+/// A real sample below it, the ADC's −32768 included, is sent as this value with its clip flag.
+pub const CLAMP_MIN: i16 = -31129;
+
+/// The format version sent in the slow word's sub-slot 0 (§8.4).
+pub const FORMAT_VERSION: u8 = 1;
+
+/// The longest data frame in bytes: 7 + 2 · `N_CH_MAX` (§8.3).
+pub const FRAME_MAX: usize = 39;

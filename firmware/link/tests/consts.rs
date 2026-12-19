@@ -1,0 +1,28 @@
+//! The link's constants against the design's §8, value by value.
+
+use xhub_link::consts::*;
+
+#[test]
+fn test_constants_are_section_8s() {
+    assert_eq!(LINK_BAUD, 25_000_000);
+    assert_eq!(FRAME_RATE_HZ, 50_000);
+    assert_eq!(SYNC, 0xA5);
+    assert_eq!(IDLE, 0x55);
+    assert_eq!(N_CH, 8);
+    assert_eq!(N_CH_MAX, 16);
+    assert_eq!(FORMAT_VERSION, 1);
+    // The sentinel and the clamp, as the 16-bit words that go on the wire.
+    assert_eq!(NOT_MEASURED as u16, 0x8000);
+    assert_eq!(CLAMP_MIN as u16, 0x8667);
+    assert!(CLAMP_MIN > NOT_MEASURED);
+    // −31129 × 5.000 V / 32768 = −4.7499 V: above the board's −4.75 V clamp, and above −4.90 V,
+    // so a clamped real sample never reads as "not measured".
+    let volts = CLAMP_MIN as f64 * 5.0 / 32768.0;
+    assert!((volts - -4.7499).abs() < 0.0001 && volts >= -4.75, "{volts}");
+    // Frame sizes: 7 + 2 · n_ch bytes, so 23 for 8 channels and 39 for 16.
+    assert_eq!(FRAME_MAX, 7 + 2 * N_CH_MAX);
+    assert_eq!(FRAME_MAX, 39);
+    assert_eq!(7 + 2 * N_CH, 23);
+    // A data frame and a tick both fit a frame period at 25 MBd: 10 bits a byte (8N1).
+    assert!((FRAME_MAX as u32) * 10 * FRAME_RATE_HZ < LINK_BAUD);
+}

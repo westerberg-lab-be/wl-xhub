@@ -1,0 +1,11 @@
+[package]
+name = "xhub-link"
+version = "0.1.0"
+description = "The hub link's format, design section 8: constants and CRC-16 (more modules follow in later tasks)"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No dependencies: this crate is no_std and is compiled into the hub's firmware, the stand-in's
+# firmware and the host tests alike.
+[dependencies]
