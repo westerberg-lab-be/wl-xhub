@@ -16,6 +16,10 @@ pub const IDLE: u8 = 0x55;
 /// Channels the hub sends in v1.1 (§8.3).
 pub const N_CH: usize = 8;
 
+/// The fewest channels a frame may carry: the board accepts 8 ≤ n_ch ≤ 16 (§8.3). It stays 8
+/// when later format versions append channels, so it is not `N_CH`.
+pub const N_CH_MIN: usize = 8;
+
 /// The most channels a frame may carry; a frame outside 8..=16 is a bad frame (§8.3).
 pub const N_CH_MAX: usize = 16;
 

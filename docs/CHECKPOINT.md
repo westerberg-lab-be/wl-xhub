@@ -3,27 +3,33 @@
 Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-19)
-**The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Task 1 of 23
-is done. Nothing is ordered.** The link format v1.1 (design §8) is accepted by wl-sync, whose board
-firmware is not written yet; the details agreed with wl-sync the same day are in the design's §8.7. The
-sync box's rev B board, which receives this hub's link, is still being laid out in wl-sync.
+**The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
+and 2 of 23 are done. Nothing is ordered.** The link format v1.1 (design §8) is accepted by wl-sync, whose
+board firmware is not written yet; the details agreed with wl-sync the same day are in the design's §8.7.
+The sync box's rev B board, which receives this hub's link, is still being laid out in wl-sync.
 
 - The design: `docs/superpowers/specs/2026-12-19-wl-xhub-design.md`. The plan:
   `docs/superpowers/plans/2026-12-19-wl-xhub.md` (23 tasks: 11 firmware on the host, 6 for the boards, 6 HARDWARE).
   The PI's decisions: `docs/decisions.md`. Licenses: `LICENSES.md`. What we need of neighbors: `docs/asks/`.
   Dependencies and their licenses: `docs/dependencies.md`.
-- **Task 1 built:** the Rust workspace (one crate so far, `firmware/link`, `xhub-link`: the link's constants
-  and its CRC-16/IBM-3740), the Python test setup (`pyproject.toml`; `conftest.py` with the `kicad` and
-  `ngspice` markers), CI (`.github/workflows/ci.yml`), the public-repository scan (`tests/test_public.py`),
-  and the four asks. Rust 1.100.0 is pinned in `rust-toolchain.toml`.
+- **Built so far:** the Rust workspace with one crate, `firmware/link` (`xhub-link`, `no_std`): the link's
+  constants, its CRC-16/IBM-3740, and (Task 2) the tick byte, the data frame's encoder and decoder, and
+  `FrameReceiver`, the board side's byte-stream parser. The Python test setup, CI, the public-repository
+  scan, the four asks.
+- **The golden files** `golden/link-v1.1/` (`cases.json`, 280 cases; `README.md` gives the format and the
+  receiver's rule) are written by `tools/make_golden.py` from `tools/linkref.py`, the independent Python
+  reading of §8, and published as `hub-link-golden` (provisional). The Rust reproduces every case. Their
+  `stream` cases pin a resync rule wl-sync is asked to agree (`docs/asks/wl-sync.md`, item 5). The
+  reference already has `encode_command` and `slow_word`; their golden cases are Tasks 3 and 4's
+  (preflight F2a), and the Rust golden test fails on a kind it has no check for.
 - The checks, from the repository's root, in one chain before every commit:
   `set -o pipefail; cargo test 2>&1 | tail -3 && XHUB_REQUIRE_TOOLS=1 pytest -q 2>&1 | tail -5 && wl-check .`
   The plan's Global Constraints add the target build once a target crate exists (Task 10).
 
 ## What is next
-1. Task 2: the tick byte, the data frame, the Python reference and the golden files. Read the plan's header,
-   Global Constraints, Calls and Task 2, and the design's §8 with §8.7.
-2. Tasks 3 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
+1. Task 3: command chunks. It adds `command` cases to `make_golden.py` and a check for them to
+   `firmware/link/tests/frame.rs`'s golden test.
+2. Tasks 4 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI

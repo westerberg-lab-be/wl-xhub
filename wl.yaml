@@ -47,6 +47,13 @@ third_party:
       Tools, the link format's independent reference and the tests; nothing
       Python runs on the hub. The floor wl-sync and wl-shook declare, so one
       developer machine serves all three.
+  - name: serde_json
+    constraint: "1"
+    why: >-
+      Tests only (a dev-dependency of firmware/link, never in a firmware
+      image): the Rust test reads golden/link-v1.1/cases.json to hold the
+      link's codec to the Python reference's cases. With it come itoa,
+      memchr, serde_core and zmij (docs/dependencies.md).
   - name: pytest
     why: >-
       Runs the Python tests (pyproject.toml's dev extra), among them the check
@@ -68,5 +75,20 @@ publishes:
       command chunk), the hub's data frame (sync byte, seq, n_ch, 16-bit
       channels where 0x8000 means not measured, the slow word, CRC-16/IBM-3740),
       the 64 slow-word sub-slots, the flagged command chunks (PD_THRESH, PING)
-      and the hub's link states. Accepted by wl-sync on 2026-12-19; nothing
-      implements it yet.
+      and the hub's link states. Accepted by wl-sync on 2026-12-19. The hub's
+      side is being built in firmware/link (docs/CHECKPOINT.md); wl-sync's
+      board has none yet.
+  - name: hub-link-golden
+    kind: test-fixture
+    at: golden/link-v1.1/
+    stability: provisional
+    what: >-
+      Byte-exact cases of the link, format v1.1, for both firmwares to
+      reproduce: the CRC-16, all 256 tick bytes, good and bad data frames
+      (n_ch 16, n_ch 0, 7, 17 and 255, a flipped CRC bit, a payload holding
+      0xA5) and byte streams through the receiver (idle bytes, frames back
+      to back, a frame cut short, false syncs). Written by
+      tools/make_golden.py from tools/linkref.py, a Python reading of the
+      design's §8 made without the Rust, never by hand; README.md there
+      gives the format and the receiver's resync rule, which wl-sync is
+      asked to agree. wl-sync's board copies the folder at a named commit.

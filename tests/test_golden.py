@@ -1,0 +1,228 @@
+"""The link's golden files (golden/link-v1.1/) and the Python reference that makes them.
+
+`tools/linkref.py` is written from the design's §8 and the plan's Calls alone, never from the Rust;
+`tools/make_golden.py` writes `cases.json` from it. The Rust side reproduces every case in
+`firmware/link/tests/frame.rs`. Here: the reference reproduces every case, rerunning the maker
+changes no byte, and the reference agrees with facts written down outside it (the plan's frame of
+Task 1, its pinned command encodings, §8.7's two-bit example, Python's own CRC).
+"""
+
+import binascii
+import json
+import random
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+GOLDEN = ROOT / "golden" / "link-v1.1" / "cases.json"
+sys.path.insert(0, str(ROOT / "tools"))
+
+import linkref  # noqa: E402
+import make_golden  # noqa: E402
+
+# The plan's Task 1 frame, written out there by hand: counter 5, frame_lo 3, CRC 0x9FA9.
+TASK_1_FRAME = bytes.fromhex("a5170800000100ffffff7f6786008064009cff0001a99f")
+
+
+def golden_cases():
+    return json.loads(GOLDEN.read_text(encoding="utf-8"))
+
+
+def check_case(case):
+    """Assert the reference reproduces one golden case: encode gives the hex, decode the expect."""
+    data = bytes.fromhex(case["hex"])
+    expect = case["expect"]
+    kind = case["kind"]
+    if kind == "crc":
+        assert linkref.crc16(data) == expect["crc"]
+    elif kind == "tick":
+        assert len(data) == 1
+        assert linkref.decode_tick(data[0]) == expect
+        assert linkref.encode_tick(expect["frame_lo"], expect["chunk"]) == data[0]
+    elif kind == "frame":
+        assert linkref.decode_frame(data) == expect
+        if expect["ok"]:
+            assert linkref.encode_frame(expect["counter"], expect["frame_lo"], expect["channels"], expect["slow"]) == data
+    elif kind == "stream":
+        assert linkref.receive(data) == expect["results"]
+    elif kind == "command":
+        assert linkref.encode_command(expect) == data
+    else:
+        raise AssertionError(f"unknown kind {kind!r}")
+
+
+def test_reference_reproduces_every_golden_case():
+    cases = golden_cases()
+    assert cases, "no golden cases"
+    names = [c["name"] for c in cases]
+    assert len(names) == len(set(names)), "golden case names must be unique"
+    for case in cases:
+        assert set(case) == {"name", "kind", "hex", "expect"}, case["name"]
+        try:
+            check_case(case)
+        except AssertionError as e:
+            raise AssertionError(f"golden case {case['name']!r}: {e}") from e
+
+
+def test_golden_files_are_current():
+    """Rerunning make_golden.py changes no byte of cases.json."""
+    assert make_golden.render() == GOLDEN.read_text(encoding="utf-8")
+    # And the script itself, run as the README says, writes the same bytes and reports no change.
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "tools" / "make_golden.py"), "--check"],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_golden_holds_the_cases_the_plan_names():
+    cases = {c["name"]: c for c in golden_cases()}
+    kinds = {c["kind"] for c in cases.values()}
+    assert {"crc", "tick", "frame", "stream"} <= kinds
+
+    task1 = cases["frame_task_1"]
+    assert bytes.fromhex(task1["hex"]) == TASK_1_FRAME
+    assert task1["expect"] == {
+        "ok": True,
+        "counter": 5,
+        "frame_lo": 3,
+        "n_ch": 8,
+        "channels": [0, 1, -1, 32767, -31129, -32768, 100, -100],
+        "not_measured": [5],
+        "slow": 0x0100,
+    }
+    assert cases["frame_all_not_measured"]["expect"]["not_measured"] == list(range(8))
+    assert len(bytes.fromhex(cases["frame_n_ch_16"]["hex"])) == 39
+    assert cases["frame_n_ch_16"]["expect"]["ok"]
+    assert cases["frame_n_ch_7"]["expect"] == {"ok": False, "error": "bad_nch", "n_ch": 7}
+    assert cases["frame_n_ch_17"]["expect"] == {"ok": False, "error": "bad_nch", "n_ch": 17}
+    assert cases["frame_crc_bit_flipped"]["expect"]["error"] == "bad_crc"
+    assert b"\xa5" in bytes.fromhex(cases["frame_payload_holds_a5"]["hex"])[1:]
+
+    stream = cases["stream_idle_two_frames_cut_frame_good"]
+    assert [r["ok"] for r in stream["expect"]["results"]] == [True, True, False, True]
+    stray = cases["stream_stray_sync_before_frame"]["expect"]["results"]
+    assert [r["ok"] for r in stray] == [False, True]
+    one = cases["stream_payload_holds_a5"]["expect"]["results"]
+    assert len(one) == 1 and one[0]["ok"]
+
+    # Every tick byte for frame_lo 0-3 with chunks 0x00, 0x1F and 0x20-0x3F, at least.
+    ticks = {bytes.fromhex(c["hex"])[0] for c in cases.values() if c["kind"] == "tick"}
+    for frame_lo in range(4):
+        for chunk in [0x00, 0x1F, *range(0x20, 0x40)]:
+            assert frame_lo << 6 | chunk in ticks
+
+
+def test_reference_crc_is_ibm_3740():
+    assert linkref.crc16(b"123456789") == 0x29B1
+    assert linkref.crc16(b"") == 0xFFFF
+    rng = random.Random(0x60D)
+    for _ in range(500):
+        data = rng.randbytes(rng.randint(0, 64))
+        assert linkref.crc16(data) == binascii.crc_hqx(data, 0xFFFF)
+
+
+def test_reference_decodes_the_plans_task_1_frame():
+    got = linkref.decode_frame(TASK_1_FRAME)
+    assert got["ok"] and got["counter"] == 5 and got["frame_lo"] == 3 and got["slow"] == 0x0100
+    assert got["channels"] == [0, 1, -1, 32767, -31129, -32768, 100, -100]
+    assert linkref.encode_frame(5, 3, got["channels"], 0x0100) == TASK_1_FRAME
+
+
+@pytest.mark.parametrize("n_ch", range(0, 40))
+def test_reference_frame_is_7_plus_2_n_ch_bytes_and_8_to_16_are_good(n_ch):
+    frame = linkref.encode_frame(1, 2, [7] * n_ch, 0x1234)
+    assert len(frame) == 7 + 2 * n_ch
+    got = linkref.decode_frame(frame)
+    if 8 <= n_ch <= 16:
+        assert got["ok"] and got["n_ch"] == n_ch
+    else:
+        assert got == {"ok": False, "error": "bad_nch", "n_ch": n_ch}
+
+
+def test_reference_receiver_resyncs_after_garbage():
+    """1000 random bytes, then a golden stream: the stream's results come out whole, in order."""
+    cases = {c["name"]: c for c in golden_cases()}
+    stream = cases["stream_idle_two_frames_cut_frame_good"]
+    tail = bytes.fromhex(stream["hex"])
+    want = stream["expect"]["results"]
+    for seed in range(200):
+        garbage = random.Random(seed).randbytes(1000)
+        got = linkref.receive(garbage + tail)
+        assert got[len(got) - len(want):] == want, seed
+        frames = [r for r in got if r["ok"]]
+        assert frames == [r for r in want if r["ok"]], seed
+
+
+def test_reference_command_encodings_are_the_plans():
+    """The plan's Task 3 pins these four; §8.7 gives the PD_THRESH(819, 2048) chunks."""
+    pinned = {
+        "21 2f 3f 3f 3f 3f 2c": {"op": "PD_THRESH", "pd1": 4095, "pd2": 4095},
+        "21 23 26 2c 39 33 22": {"op": "PD_THRESH", "pd1": 819, "pd2": 819},
+        "21 20 28 20 20 20 29": {"op": "PD_THRESH", "pd1": 64, "pd2": 0},
+        "22 22": {"op": "PING"},
+        "21 23 26 2e 20 20 38": {"op": "PD_THRESH", "pd1": 819, "pd2": 2048},
+    }
+    for hexs, cmd in pinned.items():
+        assert linkref.encode_command(cmd) == bytes.fromhex(hexs), cmd
+    # Every chunk of a command is flagged (bit 5 set), so none can look idle.
+    for pd1 in range(4096):
+        chunks = linkref.encode_command({"op": "PD_THRESH", "pd1": pd1, "pd2": 4095 - pd1})
+        assert len(chunks) == 7 and all(c & 0x20 for c in chunks)
+        assert (sum(c & 0x1F for c in chunks[:-1]) - (chunks[-1] & 0x1F)) % 32 == 0
+
+
+def test_reference_slow_word_is_call_6():
+    """A state with a distinct value in every field, and the words Call 6 gives for it."""
+    s = linkref.SlowState(
+        fw=(2, 3, 4),
+        unit_id=0x89AB_CDEF,
+        tick_to_sample_ns=0x0123,
+        fir_delay_100ns=0x0045,
+        bay_mv=(7400, 7210),
+        power_bits=0x1A5,
+        charge_pct=(81, 0xFF),
+        temp_decic=-125,
+        thresholds=((819, True), (2048, False)),
+        ack={"opcode": 1, "check": 24, "result": 0, "accepted": 9},
+        amb_exponent=0xB,
+        amb_mantissa=0xC_D0E1,
+        amb_conv=0x7,
+        nm_flags=0x21,
+        clip_flags=0x80,
+        reasons=(1, 0, 6, 2, 0, 3, 4, 5),
+        lost_ticks=17,
+        rejected=200,
+        phantom_100ua=(48, 300),
+    )
+    want = {
+        0: 0x0102,
+        1: 0x0304,
+        2: 0xCDEF,
+        3: 0x89AB,
+        4: 0x0123,
+        5: 0x0045,
+        6: 7400,
+        7: 7210,
+        8: 0x01A5,
+        9: 0xFF51,
+        10: 0xFF83,
+        11: 0x8333,
+        12: 0x0800,
+        13: (1 << 11) | (24 << 6) | (0 << 4) | 9,
+        14: 0xD0E1,
+        15: 0x00BC,
+        16: 0x0007,
+        19: 0x8021,
+        20: 0x2601,
+        21: 0x5430,
+        22: (200 << 8) | 17,
+        23: (255 << 8) | 48,
+    }
+    for sub in range(64):
+        assert linkref.slow_word(s, sub) == want.get(sub, 0x0000), sub

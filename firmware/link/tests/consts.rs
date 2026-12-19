@@ -9,6 +9,7 @@ fn test_constants_are_section_8s() {
     assert_eq!(SYNC, 0xA5);
     assert_eq!(IDLE, 0x55);
     assert_eq!(N_CH, 8);
+    assert_eq!(N_CH_MIN, 8);
     assert_eq!(N_CH_MAX, 16);
     assert_eq!(FORMAT_VERSION, 1);
     // The sentinel and the clamp, as the 16-bit words that go on the wire.
