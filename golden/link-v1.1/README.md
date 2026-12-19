@@ -25,8 +25,8 @@ current. Never edit `cases.json` by hand.
 A JSON list, one case a line. Each case is `{"name", "kind", "hex", "expect"}`:
 
 - `name`: unique, stable; say it when reporting a failure.
-- `kind`: `crc`, `tick`, `frame` or `stream` (below). Later tasks of the build add `command`
-  (the flagged command chunks, §8.5) and `slow` (the slow word's sub-slots, §8.4).
+- `kind`: `crc`, `tick`, `frame`, `stream`, `command` or `command_stream` (below). A later task
+  of the build adds `slow` (the slow word's sub-slots, §8.4).
 - `hex`: the bytes, lowercase hex, two digits a byte, no spaces; `""` is no bytes.
 - `expect`: what those bytes mean. Numbers are JSON integers (decimal): a CRC of `0x29B1` is
   `10673`, a slow word of `0x0100` is `256`, and channel values are signed (`-32768` is `0x8000`,
@@ -90,6 +90,44 @@ The cases: idle bytes, two frames back to back, a frame cut short with no gap af
 frame (good, good, bad, good); a frame whose bytes hold `0xA5` (one frame); a cut frame holding a
 false sync; a frame with `n_ch` 17, then a good one; a stray `0xA5` right before a frame; frames of
 8, 16 and 8 channels back to back; a stream that ends mid-frame.
+
+### `command`: one command run (§8.5, §8.7)
+
+`hex` is one run of flagged chunks exactly as the board sends them, one chunk a byte (bits 5..0
+of the tick byte; bits 7..6, `frame_lo`, are zero here), without the idle chunks around it.
+`expect` is the hub's verdict on the run when an idle chunk precedes and follows it:
+
+```json
+{"verdict": "accepted", "op": "PD_THRESH", "pd1": 819, "pd2": 819, "opcode": 1, "check": 2, "result": 0}
+{"verdict": "accepted", "op": "PING", "opcode": 2, "check": 2, "result": 0}
+{"verdict": "rejected", "why": "bad_length", "opcode": 2, "check": 2, "result": 3}
+```
+
+`opcode` and `check` are the data bits (4..0) of the run's first and last chunks (for a run of one
+chunk, both are that chunk's), and `result` is the code sub-slot 13 acknowledges: 0 accepted,
+1 `bad_check`, 2 `unknown_opcode`, 3 `bad_length`. Rejections are judged in this order, the first
+match wins (§8.7): an opcode other than 1 or 2 (0 included) is `unknown_opcode`, whatever the run's
+length or check; a run length other than 2 + the opcode's payload chunks (PD_THRESH 5, PING 0) is
+`bad_length`; a check other than (opcode + every payload chunk's data value) mod 32, or a PD_THRESH
+pad bit not zero, is `bad_check`. **For an accepted case, encoding the command must give the hex
+exactly**: that is the board's side. The rest are the hub's, and show what the board will read in
+sub-slot 13.
+
+One accepted case is a fault on purpose: `command_pd_thresh_819_2048_two_bits_flipped_passes` is
+§8.7's example, PD_THRESH(819, 2048) with bit 0 of its second and fifth chunks flipped, which passes
+the mod-32 check and sets 563 and 2080. No hub can refuse it; the board's read-back of sub-slots
+11-12 (§8.7) is what corrects it.
+
+### `command_stream`: tick chunks from power-up
+
+`hex` is a sequence of chunks, one a byte, idle ones (bit 5 clear, any data bits) among them, fed
+to a hub from power-up. `expect`: `{"verdicts": [...]}`, every verdict in order, each in the
+`command` kind's form. **The hub's rule:** until it has seen an idle chunk it ignores flagged
+chunks, so a hub started partway through a command (or at its first chunk) never reads it; after
+that, a run of flagged chunks is judged when the idle chunk closing it arrives, and a run the
+sequence ends inside gives nothing. One idle chunk between two commands is enough. (A break in the
+ticks also discards a command and waits for an idle chunk; a break is not a chunk, so these cases
+cannot hold one, and the hub's tests cover it.)
 
 ## What the hub's tests add
 

@@ -1,7 +1,10 @@
 //! The tick byte and the data frame (§8.2, §8.3), held to the golden files that the Python
 //! reference (`tools/linkref.py`, written from §8 alone) made: `golden/link-v1.1/cases.json`.
+//! The golden test here also holds the command chunks (§8.5) to their cases; their other tests are
+//! in `tests/command.rs`.
 
 use serde_json::{Value, json};
+use xhub_link::command::{Command, CommandParser, Reject, Verdict, encode_command};
 use xhub_link::consts::{FRAME_MAX, N_CH, N_CH_MAX, NOT_MEASURED, SYNC};
 use xhub_link::crc::crc16;
 use xhub_link::frame::{DataFrame, FrameError, FrameReceiver, Tick, decode_frame, encode_frame};
@@ -88,6 +91,42 @@ fn frame_from_expect(e: &Value) -> DataFrame {
     }
 }
 
+/// A verdict in the golden files' shape (golden/link-v1.1/README.md).
+fn verdict_as_expect(v: &Verdict) -> Value {
+    match *v {
+        Verdict::Accepted { cmd: Command::PdThresh { pd1, pd2 }, check } => json!({"verdict": "accepted",
+            "op": "PD_THRESH", "pd1": pd1, "pd2": pd2, "opcode": 1, "check": check, "result": 0}),
+        Verdict::Accepted { cmd: Command::Ping, check } => {
+            json!({"verdict": "accepted", "op": "PING", "opcode": 2, "check": check, "result": 0})
+        }
+        Verdict::Rejected { opcode, check, why } => {
+            let name = match why {
+                Reject::BadCheck => "bad_check",
+                Reject::UnknownOpcode => "unknown_opcode",
+                Reject::BadLength => "bad_length",
+            };
+            json!({"verdict": "rejected", "why": name, "opcode": opcode, "check": check, "result": why as u8})
+        }
+    }
+}
+
+/// Every verdict a parser from power-up gives for these chunks, in the golden files' shape.
+fn read_commands(chunks: &[u8]) -> Vec<Value> {
+    let mut p = CommandParser::new();
+    chunks.iter().filter_map(|&c| p.on_chunk(c)).map(|v| verdict_as_expect(&v)).collect()
+}
+
+fn command_from_expect(e: &Value) -> Command {
+    match e["op"].as_str().unwrap() {
+        "PD_THRESH" => Command::PdThresh {
+            pd1: e["pd1"].as_u64().unwrap() as u16,
+            pd2: e["pd2"].as_u64().unwrap() as u16,
+        },
+        "PING" => Command::Ping,
+        op => panic!("no command {op:?}"),
+    }
+}
+
 fn check_case(case: &Value) {
     let data = unhex(case["hex"].as_str().unwrap());
     let e = &case["expect"];
@@ -113,8 +152,21 @@ fn check_case(case: &Value) {
             let got: Vec<Value> = receive(&mut FrameReceiver::new(), &data).iter().map(as_expect).collect();
             assert_eq!(Value::Array(got), e["results"]);
         }
-        // Command cases join in Task 3 and slow-word cases in Task 4 (preflight F2a), each with its
-        // check here; until then a case of another kind fails rather than passing unread.
+        "command" => {
+            // The hub's verdict on the run with idle chunks around it, from power-up.
+            let mut seq = vec![0x00];
+            seq.extend_from_slice(&data);
+            seq.push(0x00);
+            assert_eq!(Value::Array(read_commands(&seq)), json!([e]));
+            if e["verdict"] == "accepted" {
+                let mut out = [0u8; 8];
+                let n = encode_command(command_from_expect(e), &mut out);
+                assert_eq!(hex(&out[..n]), hex(&data));
+            }
+        }
+        "command_stream" => assert_eq!(Value::Array(read_commands(&data)), e["verdicts"]),
+        // Slow-word cases join in Task 4 (preflight F2a) with their check here; until then a case
+        // of another kind fails rather than passing unread.
         other => panic!("no Rust check for golden kind {other:?}"),
     }
 }

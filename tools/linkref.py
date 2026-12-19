@@ -12,6 +12,8 @@ What it covers:
 - `encode_frame`, `decode_frame`: the hub's data frame (§8.3).
 - `receive`: the reference receiver's rule over a byte stream (golden/link-v1.1/README.md).
 - `encode_command`: the flagged command chunks (§8.5; Calls 4, 5).
+- `judge_command`, `read_commands`: the hub's verdict on a run of chunks, and on a sequence of
+  tick chunks from power-up (§8.5, §8.7).
 - `SlowState`, `slow_word`: the 64 slow-word sub-slots (§8.4; Call 6).
 """
 
@@ -201,6 +203,75 @@ def encode_command(command: dict) -> bytes:
     opcode = OPCODES[op]
     check = (opcode + sum(payload)) % 32
     return bytes(FLAG | value for value in [opcode, *payload, check])
+
+
+PAYLOAD_CHUNKS = {1: 5, 2: 0}  # opcode -> payload chunks (§8.5): PD_THRESH 5, PING none
+RESULTS = {"accepted": 0, "bad_check": 1, "unknown_opcode": 2, "bad_length": 3}  # sub-slot 13's codes
+
+
+def judge_command(run: bytes) -> dict:
+    """The hub's verdict on one run of flagged chunks, judged when the idle chunk closing it
+    arrives (§8.7). `run` holds the chunks as sent (bit 5 set; bits 7..6, a tick's frame_lo, are
+    not part of a chunk and must be zero here).
+
+    The first chunk's data bits are the opcode; the last chunk's are the check reported in the ack
+    (for a run of one chunk, the opcode chunk is also its last). Rejections, first match wins
+    (§8.7): an opcode other than 1 or 2 -> unknown_opcode; a run length other than 2 + the
+    opcode's payload chunks -> bad_length; a check other than (opcode + every payload chunk's data
+    value) mod 32, or a PD_THRESH pad bit not zero -> bad_check. Otherwise the command is accepted.
+    """
+    if not run:
+        raise ValueError("a run holds at least one flagged chunk")
+    for chunk in run:
+        if not FLAG <= chunk <= 0x3F:
+            raise ValueError(f"chunk {chunk:#x} is not a flagged 6-bit chunk")
+    values = [chunk & 0x1F for chunk in run]
+    opcode, check = values[0], values[-1]
+
+    def rejected(why: str) -> dict:
+        return {"verdict": "rejected", "why": why, "opcode": opcode, "check": check, "result": RESULTS[why]}
+
+    if opcode not in PAYLOAD_CHUNKS:
+        return rejected("unknown_opcode")
+    if len(values) != 2 + PAYLOAD_CHUNKS[opcode]:
+        return rejected("bad_length")
+    payload = values[1:-1]
+    if (opcode + sum(payload)) % 32 != check:
+        return rejected("bad_check")
+    ack = {"opcode": opcode, "check": check, "result": RESULTS["accepted"]}
+    if opcode == 2:
+        return {"verdict": "accepted", "op": "PING", **ack}
+    bits = 0
+    for value in payload:  # most significant first
+        bits = bits << 5 | value
+    if bits >> 24:  # the one pad bit ahead of PD1 and PD2
+        return rejected("bad_check")
+    return {"verdict": "accepted", "op": "PD_THRESH", "pd1": bits >> 12, "pd2": bits & 0xFFF, **ack}
+
+
+def read_commands(chunks: bytes) -> list[dict]:
+    """Every verdict a hub gives for a sequence of tick chunks, from power-up (§8.5, §8.7).
+
+    A chunk with bit 5 clear is idle, whatever its data bits. Until it has seen an idle chunk the
+    hub ignores flagged chunks, so it never starts reading a command partway. After that, a run of
+    flagged chunks is a command, judged (`judge_command`) when the idle chunk that closes it
+    arrives; a run the sequence ends inside gives nothing. (A break in the ticks, which also
+    discards and waits for idle, is not a chunk and has no place in this sequence.)
+    """
+    verdicts = []
+    seen_idle = False
+    run = bytearray()
+    for chunk in chunks:
+        if not 0 <= chunk <= 0x3F:
+            raise ValueError(f"chunk {chunk:#x} is not 6 bits")
+        if not chunk & FLAG:
+            if run:
+                verdicts.append(judge_command(bytes(run)))
+                run.clear()
+            seen_idle = True
+        elif seen_idle:
+            run.append(chunk)
+    return verdicts
 
 
 # --- The slow word (§8.4; Call 6) -----------------------------------------------------------------

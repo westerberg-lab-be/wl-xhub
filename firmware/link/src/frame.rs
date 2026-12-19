@@ -5,12 +5,8 @@
 //!
 //! Hot path: nothing here allocates, logs, or loops past a frame's length.
 
-use crate::consts::{FRAME_MAX, N_CH_MAX, N_CH_MIN, SYNC};
+use crate::consts::{CHUNK_FLAG as FLAG, FRAME_MAX, N_CH_MAX, N_CH_MIN, SYNC};
 use crate::crc::crc16;
-
-/// A chunk's command flag, bit 5 (§8.2, §8.5). A chunk with it clear is idle, whatever its data
-/// bits (§8.7).
-const FLAG: u8 = 0x20;
 
 /// One board → hub tick byte (§8.2): bits 7..6 `frame_lo`, the low 2 bits of the board's frame
 /// counter; bits 5..0 one command chunk (bit 5 the command flag, bits 4..0 five data bits).

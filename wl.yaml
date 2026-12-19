@@ -87,7 +87,10 @@ publishes:
       reproduce: the CRC-16, all 256 tick bytes, good and bad data frames
       (n_ch 16, n_ch 0, 7, 17 and 255, a flipped CRC bit, a payload holding
       0xA5) and byte streams through the receiver (idle bytes, frames back
-      to back, a frame cut short, false syncs). Written by
+      to back, a frame cut short, false syncs), the command chunks with the
+      hub's verdict on each (the pinned encodings, every rejection, and
+      §8.7's two-bit error that passes the check), and chunk sequences from
+      power-up. Written by
       tools/make_golden.py from tools/linkref.py, a Python reading of the
       design's §8 made without the Rust, never by hand; README.md there
       gives the format and the receiver's resync rule, which wl-sync is

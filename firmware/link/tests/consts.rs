@@ -12,6 +12,7 @@ fn test_constants_are_section_8s() {
     assert_eq!(N_CH_MIN, 8);
     assert_eq!(N_CH_MAX, 16);
     assert_eq!(FORMAT_VERSION, 1);
+    assert_eq!(CHUNK_FLAG, 0b10_0000); // bit 5 of a tick's 6-bit chunk
     // The sentinel and the clamp, as the 16-bit words that go on the wire.
     assert_eq!(NOT_MEASURED as u16, 0x8000);
     assert_eq!(CLAMP_MIN as u16, 0x8667);

@@ -13,6 +13,10 @@ pub const SYNC: u8 = 0xA5;
 /// The idle byte the hub sends while the link is starting or down (§8.6): it holds a rising edge.
 pub const IDLE: u8 = 0x55;
 
+/// A tick chunk's command flag, bit 5 (§8.2, §8.5). A chunk with it clear is idle, whatever its
+/// data bits (§8.7); every chunk of a command has it set.
+pub const CHUNK_FLAG: u8 = 0x20;
+
 /// Channels the hub sends in v1.1 (§8.3).
 pub const N_CH: usize = 8;
 

@@ -49,7 +49,13 @@ def check_case(case):
     elif kind == "stream":
         assert linkref.receive(data) == expect["results"]
     elif kind == "command":
-        assert linkref.encode_command(expect) == data
+        assert linkref.judge_command(data) == expect
+        # With idle chunks around it, from power-up, the run gives this one verdict.
+        assert linkref.read_commands(b"\x00" + data + b"\x00") == [expect]
+        if expect["verdict"] == "accepted":
+            assert linkref.encode_command(expect) == data
+    elif kind == "command_stream":
+        assert linkref.read_commands(data) == expect["verdicts"]
     else:
         raise AssertionError(f"unknown kind {kind!r}")
 
@@ -83,7 +89,7 @@ def test_golden_files_are_current():
 def test_golden_holds_the_cases_the_plan_names():
     cases = {c["name"]: c for c in golden_cases()}
     kinds = {c["kind"] for c in cases.values()}
-    assert {"crc", "tick", "frame", "stream"} <= kinds
+    assert kinds == {"crc", "tick", "frame", "stream", "command", "command_stream"}
 
     task1 = cases["frame_task_1"]
     assert bytes.fromhex(task1["hex"]) == TASK_1_FRAME
@@ -110,6 +116,24 @@ def test_golden_holds_the_cases_the_plan_names():
     assert [r["ok"] for r in stray] == [False, True]
     one = cases["stream_payload_holds_a5"]["expect"]["results"]
     assert len(one) == 1 and one[0]["ok"]
+
+    # The plan's four pinned encodings, §8.7's PD_THRESH(819, 2048), and its two-bit error that
+    # passes the check (preflight F3): the board's read-back is what catches that one.
+    pinned = {
+        "command_pd_thresh_4095_4095": ("212f3f3f3f3f2c", 4095, 4095),
+        "command_pd_thresh_819_819": ("2123262c393322", 819, 819),
+        "command_pd_thresh_64_0": ("21202820202029", 64, 0),
+        "command_pd_thresh_819_2048": ("2123262e202038", 819, 2048),
+        "command_pd_thresh_819_2048_two_bits_flipped_passes": ("2122262e212038", 563, 2080),
+    }
+    for name, (hexs, pd1, pd2) in pinned.items():
+        assert cases[name]["hex"] == hexs, name
+        e = cases[name]["expect"]
+        assert (e["verdict"], e["op"], e["pd1"], e["pd2"]) == ("accepted", "PD_THRESH", pd1, pd2), name
+    assert cases["command_ping"]["hex"] == "2222"
+    assert cases["command_ping"]["expect"]["op"] == "PING"
+    whys = {c["expect"].get("why") for c in cases.values() if c["kind"] == "command"}
+    assert whys == {None, "unknown_opcode", "bad_length", "bad_check"}
 
     # Every tick byte for frame_lo 0-3 with chunks 0x00, 0x1F and 0x20-0x3F, at least.
     ticks = {bytes.fromhex(c["hex"])[0] for c in cases.values() if c["kind"] == "tick"}
@@ -226,3 +250,17 @@ def test_reference_slow_word_is_call_6():
     }
     for sub in range(64):
         assert linkref.slow_word(s, sub) == want.get(sub, 0x0000), sub
+
+
+def test_reference_no_single_bit_error_applies_a_different_threshold():
+    """PD_THRESH(819, 2048) amid idle chunks, each bit of each chunk flipped in turn: no verdict
+    accepts a PD_THRESH with other values. (Two bits can: §8.7's example, a golden case.)"""
+    good = bytes(3) + linkref.encode_command({"op": "PD_THRESH", "pd1": 819, "pd2": 2048}) + bytes(3)
+    assert len(good) == 13
+    for k in range(13):
+        for bit in range(6):
+            chunks = bytearray(good)
+            chunks[k] ^= 1 << bit
+            for v in linkref.read_commands(bytes(chunks)):
+                if v["verdict"] == "accepted" and v["op"] == "PD_THRESH":
+                    assert (v["pd1"], v["pd2"]) == (819, 2048), (k, bit, v)

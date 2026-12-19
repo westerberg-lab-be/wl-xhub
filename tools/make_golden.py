@@ -133,8 +133,100 @@ def stream_cases() -> list[dict]:
     return cases
 
 
+def command_case(name: str, run: bytes) -> dict:
+    return case(name, "command", run, ref.judge_command(run))
+
+
+def flagged(*values: int) -> bytes:
+    """A run of flagged chunks with these 5-bit data values."""
+    return bytes(ref.FLAG | v for v in values)
+
+
+def command_cases() -> list[dict]:
+    """One run of flagged chunks each, with the hub's verdict when idle chunks surround it."""
+    pd = lambda pd1, pd2: ref.encode_command({"op": "PD_THRESH", "pd1": pd1, "pd2": pd2})  # noqa: E731
+    ping = ref.encode_command({"op": "PING"})
+
+    # §8.7's example: PD_THRESH(819, 2048) with bit 0 of its second and fifth chunks flipped
+    # passes the mod-32 check and sets 563 and 2080. The board's read-back is what catches it.
+    two_bits = bytearray(pd(819, 2048))
+    two_bits[1] ^= 0x01
+    two_bits[4] ^= 0x01
+
+    pd_819 = pd(819, 819)
+    wrong_check = pd_819[:-1] + bytes([pd_819[-1] ^ 0x01])
+    # The pad bit is bit 4 of the first payload chunk; the check is recomputed so only the pad is wrong.
+    pad_values = [pd_819[0] & 0x1F, (pd_819[1] & 0x1F) | 0x10, *(c & 0x1F for c in pd_819[2:-1])]
+    pad_set = flagged(*pad_values, sum(pad_values) % 32)
+
+    cases = [
+        command_case("command_pd_thresh_4095_4095", pd(4095, 4095)),
+        command_case("command_pd_thresh_819_819", pd_819),
+        command_case("command_pd_thresh_64_0", pd(64, 0)),
+        command_case("command_ping", ping),
+        command_case("command_pd_thresh_819_2048", pd(819, 2048)),
+        command_case("command_pd_thresh_0_0", pd(0, 0)),
+        command_case("command_pd_thresh_4095_0", pd(4095, 0)),
+        command_case("command_pd_thresh_819_2048_two_bits_flipped_passes", bytes(two_bits)),
+        # Unknown opcodes, whatever the run's length or check.
+        command_case("command_opcode_0", flagged(0, 0)),
+        command_case("command_opcode_0_pd_thresh_length", flagged(0, 1, 2, 3, 4, 5, 15)),
+        command_case("command_opcode_3", flagged(3, 3)),
+        command_case("command_opcode_31", flagged(31, 31)),
+        command_case("command_opcode_5_run_of_40", flagged(5, *(k % 32 for k in range(38)), 9)),
+        # Wrong lengths of known opcodes.
+        command_case("command_ping_alone", flagged(2)),
+        command_case("command_ping_with_a_payload_chunk", flagged(2, 0, 2)),
+        command_case("command_pd_thresh_alone", flagged(1)),
+        command_case("command_pd_thresh_4_payload_chunks", flagged(1, 3, 6, 12, 25, 15)),
+        command_case("command_pd_thresh_6_payload_chunks", flagged(1, 3, 6, 12, 25, 19, 0, 2)),
+        # 263 chunks: a length counted in a byte that wraps would read 7 and might pass.
+        command_case("command_pd_thresh_run_of_263", pd_819[:1] + flagged(*([0] * 261)) + pd_819[-1:]),
+        # Wrong checks.
+        command_case("command_ping_wrong_check", flagged(2, 3)),
+        command_case("command_pd_thresh_wrong_check", wrong_check),
+        command_case("command_pd_thresh_pad_bit_set", pad_set),
+    ]
+    whys = {c["name"]: c["expect"].get("why", c["expect"]["verdict"]) for c in cases}
+    assert cases[7]["expect"] == {"verdict": "accepted", "op": "PD_THRESH", "pd1": 563, "pd2": 2080,
+                                  "opcode": 1, "check": 24, "result": 0}
+    assert bytes(two_bits).hex() == "2122262e212038"
+    assert [whys[c["name"]] for c in cases[8:13]] == ["unknown_opcode"] * 5
+    assert [whys[c["name"]] for c in cases[13:19]] == ["bad_length"] * 6
+    assert [whys[c["name"]] for c in cases[19:]] == ["bad_check"] * 3
+    return cases
+
+
+def command_stream_case(name: str, chunks: bytes) -> dict:
+    return case(name, "command_stream", chunks, {"verdicts": ref.read_commands(chunks)})
+
+
+def command_stream_cases() -> list[dict]:
+    """Tick chunks from power-up (a fresh parser), with every verdict the hub gives."""
+    pd_819 = ref.encode_command({"op": "PD_THRESH", "pd1": 819, "pd2": 819})
+    ping = ref.encode_command({"op": "PING"})
+    pd_64 = ref.encode_command({"op": "PD_THRESH", "pd1": 64, "pd2": 0})
+    cases = [
+        # Started partway through a command: its tail is ignored until an idle chunk.
+        command_stream_case("command_stream_starts_mid_command", pd_819[2:] + b"\x00" + ping + b"\x00"),
+        # Started at a command's first chunk: still no idle before it, so it is ignored too.
+        command_stream_case("command_stream_starts_at_a_command", pd_819 + b"\x00\x00" + ping + b"\x00"),
+        # Idle chunks with any data bits; one idle chunk between commands is enough.
+        command_stream_case("command_stream_idle_data_bits_ignored",
+                            b"\x1f" + pd_819 + b"\x15" + ping + b"\x0a" + pd_64 + b"\x1f"),
+        # A rejected command does not stop the next.
+        command_stream_case("command_stream_rejection_then_command", b"\x00" + flagged(3, 3) + b"\x00" + ping + b"\x00"),
+        # A run the sequence ends inside gives nothing.
+        command_stream_case("command_stream_ends_inside_a_run", b"\x00" + ping + b"\x00" + pd_819),
+        command_stream_case("command_stream_all_idle", bytes(range(0x20)) * 2),
+    ]
+    counts = [len(c["expect"]["verdicts"]) for c in cases]
+    assert counts == [1, 1, 3, 2, 1, 0], counts
+    return cases
+
+
 def all_cases() -> list[dict]:
-    return crc_cases() + tick_cases() + frame_cases() + stream_cases()
+    return crc_cases() + tick_cases() + frame_cases() + stream_cases() + command_cases() + command_stream_cases()
 
 
 def render() -> str:
