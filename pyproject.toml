@@ -10,6 +10,8 @@ dependencies = []
 [project.optional-dependencies]
 dev = [
     "pytest",  # runs the Python tests, and through tests/test_crc.py the Rust CRC against Python's
+    "numpy",  # tools/design_fir.py designs the mic FIR; tests/test_fir_design.py checks its taps
+    "scipy",  # tools/design_fir.py only: scipy.signal.firls
 ]
 
 [tool.pytest.ini_options]

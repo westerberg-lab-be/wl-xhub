@@ -4,7 +4,7 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-19)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 5 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
+to 6 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
 LEVER_THRESH (opcode 3) and slow-word sub-slots 17 and 24-28 (design §5.6, §8.3-§8.5, §8.8). **The code
@@ -39,11 +39,22 @@ written yet, and its rev B board is still being laid out.
   flash included, is `DEFAULT`, unit `0xFFFF_FFFF`, via `UnitBlock::from_flash`). `tools/unit_block.py`
   writes and reads the block for Tasks 18, 20 and 22 (preflight F8); `tests/fixtures/unit-block.json` holds
   blocks it wrote, which the Rust reproduces.
+- **(Task 6) `core::fir`, the mic decimator (design §6):** `Decimator<RATIO>` (`new`, `push([i16; RATIO]) ->
+  Sample`, `input_clipped`), `R` (**provisional 3**: Task 12 chooses it, preflight F2d), `group_delay_100ns(r)`
+  for sub-slot 5 and `delay_100ns`. The taps are `fir_coeffs.rs`, written by `tools/design_fir.py` (scipy
+  `firls`, Q15 rounded, centre tap set so they sum to 32768, shortest design meeting ±0.05 dB and 66 dB, inside
+  §6's ±0.1 dB and 60 dB); its header records the command, which `tests/test_fir_design.py` reruns. Computed
+  from the quantized taps: R = 2: 37 taps, +0.015/−0.047 dB, 66.98 dB down, 180.0 µs; R = 3: 59 taps,
+  +0.012/−0.039 dB, 66.44 dB, 193.3 µs; R = 4: 75 taps, +0.013/−0.040 dB, 66.79 dB, 185.0 µs. The passband stays
+  0-20 kHz. `--analog <csv>` equalizes an analog filter's droop (Call 15, for Task 14; XH-009).
 - **What `core` leaves to its callers:** Task 8's `Hub` takes the clip flag from `to_wire` (Shook through
   `ShookCal::apply` first) and the ambient raw result from `Ambient::raw()`; Task 16 reads the block with
   `UnitBlock::from_flash`, makes the `Ambient` with `conversion_time_ns(DEFAULT_CONVERSION_FIELD)`, maps an
   I²C NACK to `SensorError::NoAck` and a bad CRC or bus error to `Fault`, and ships libm's MIT notice
   (XH-007).
+- **What `fir` leaves to its callers:** Task 8's `Hub::on_tick` takes a `clip_in` per channel and ORs
+  `Decimator::input_clipped()` into the latched clip flags (preflight F5a), and sends `group_delay_100ns(R)` in
+  sub-slot 5; Task 16 runs one `Decimator<R>` per mic on core 0 (no timing on the RP2350 is claimed yet).
 - **What `digital` leaves to its callers (Task 8's `Hub`):** calling `Debounce::step` once per tick with
   that tick's `BoothRaw`, putting its word in the frame, sending channel 8 as `0x8000` with reason 1, 2 or
   4 (`Absent`, `SupplyFault`, `NoReading`) exactly when `lever_not_measured()` says so, applying an accepted
@@ -76,9 +87,8 @@ written yet, and its rev B board is still being laid out.
   The plan's Global Constraints add the target build once a target crate exists (Task 10).
 
 ## What is next
-1. Task 6: mic decimation, in `firmware/core` (preflight F5a: `Decimator::input_clipped` and a `clip_in`
-   argument to `Hub::on_tick`).
-2. Tasks 7 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
+1. Task 7: battery logic, in `firmware/core`.
+2. Tasks 8 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI

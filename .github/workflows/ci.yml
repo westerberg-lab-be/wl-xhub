@@ -32,7 +32,7 @@ jobs:
 
       # pyproject.toml's dev extra, by name: the repository is not an installable package.
       - name: Python test dependencies
-        run: pip install pytest
+        run: pip install pytest numpy scipy
 
       - name: pytest
         env:

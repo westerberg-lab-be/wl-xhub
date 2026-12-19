@@ -64,6 +64,18 @@ third_party:
       §5.5) in firmware/core, which is no_std and so has no f32 log10 of its
       own. Compiled into the firmware: pure Rust, no dependencies of its
       own, MIT (docs/dependencies.md).
+  - name: numpy
+    why: >-
+      Tools and tests only, never on the hub: tools/design_fir.py designs
+      the mic decimation FIR (design §6) with it, and
+      tests/test_fir_design.py recomputes the committed taps' response by
+      FFT. BSD-3-Clause (docs/dependencies.md).
+  - name: scipy
+    why: >-
+      tools/design_fir.py only, never on the hub: scipy.signal.firls designs
+      the mic decimation FIR (design §6) whose quantized taps are committed
+      as firmware/core/src/fir_coeffs.rs. BSD-3-Clause
+      (docs/dependencies.md).
   - name: pytest
     why: >-
       Runs the Python tests (pyproject.toml's dev extra), among them the check

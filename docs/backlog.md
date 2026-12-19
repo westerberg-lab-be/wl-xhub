@@ -3,7 +3,7 @@
 What is open, one line each: `- **XH-NNN** <title> — <date>, <link> — waits on: <what, or nothing>`.
 Closing one removes its line in the commit that does the work.
 
-**Next free ID: XH-009.**
+**Next free ID: XH-010.**
 
 ## Waiting on another repository
 - **XH-001** Register wl-xhub in wl-orchestrator's registry (`scaffolded`, public), as wl-xcamacq is. — 2026-12-19, [wl.yaml](../wl.yaml) — waits on: the repository's creation on GitHub
@@ -14,6 +14,7 @@ Closing one removes its line in the commit that does the work.
 - **XH-004** The P12 phantom feed resistors from IEC 61938 itself (design §5.1 says 680 Ω per leg, UNVERIFIED). — 2026-12-19, [the design](superpowers/specs/2026-12-19-wl-xhub-design.md) — waits on: access to the standard (the plan's Task 13)
 
 ## Waiting on a later task
+- **XH-009** If Task 14 equalizes the mic's analog filter with `tools/design_fir.py --analog <csv>` (Call 15), the FIR alone is no longer flat: `firmware/core/tests/fir.rs`'s tones must then be judged on the FIR times the analog response, as `tests/test_fir_design.py` already is, and the CSV must be committed under a path relative to the repository. — 2026-12-19, [fir.rs](../firmware/core/src/fir.rs) — waits on: the plan's Task 14
 - **XH-007** Ship libm's MIT notice with the hub's firmware image whenever one is distributed (libm is compiled into it; `docs/dependencies.md`). — 2026-12-19, [dependencies](dependencies.md) — waits on: the plan's Task 16
 
 ## Waiting on the rig
