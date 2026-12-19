@@ -115,6 +115,14 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
   async framework; its PIO programs are `.pio` files assembled by `pio-proc`, so the firmware and the
   host's interpreter load the same words. Since the board's firmware is not written yet, the two
   could share PIO code (§7).
+- **The hub's PIO programs** (Task 9, `firmware/pio/`): `tick_rx.pio` resyncs on every start bit, as
+  your link-margin model assumes: it waits for the start edge, confirms the start bit at its middle (a
+  glitch under half a bit samples nothing), raises CONVST 4 PIO cycles after it first sees the edge,
+  reads each data bit and the stop bit at their middles, and waits for light after a framing error.
+  They are tested on your `tests/piosim.py`, copied unchanged at `74fe837b`; what we added (several
+  state machines, IRQ flags, delays, side-set, WAIT, PULL, OUT, dividers, the input synchronizers) is
+  `tests/pio_block.py`, which imports it, should it help your board's programs. Nothing in your file
+  needed a fix.
 - **The 12.5 MBd fallback** (Call 11): on the hub it is the PIO clock divider of the tick receiver and
   the transmitter (2 instead of 1), from `LINK_BAUD`; nothing else about the format changes.
 - **Down, on the hub's side:** the hub counts the link as Down when no tick has come for 5.5 frame

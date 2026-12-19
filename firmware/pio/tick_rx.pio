@@ -1,0 +1,50 @@
+; The hub's tick receiver (design §6, §8.1, §8.2; plan Call 13). One state machine.
+;
+; The board sends one tick byte per frame, UART 8N1, LSB first, light = 1, so an idle line is lit.
+; The sample instant is the falling edge (light -> dark) of the tick's start bit. This program
+; times everything from that edge, byte by byte: it resyncs on every start bit and never runs a
+; free bit clock, as wl-sync's link-margin model assumes.
+;
+; Configuration (the firmware's, xhub_pio's doc comments name each field):
+;   clock divider  pio_divider(LINK_BAUD): 6 state-machine cycles a bit at either rate;
+;   IN base        the receiver's GPIO (wait/in use pin 0 of the IN mapping);
+;   JMP pin        the same GPIO;
+;   side-set base  CONVST, as an output (side-set is optional: only CONVST's two
+;                  instructions drive it, so sample_timer can drive the same pin);
+;   shift          ISR shifts right (LSB first), no autopush;
+;   IRQ flag 0     raised for sample_timer; never enabled to a system interrupt (a WAIT 1 IRQ
+;                  on a flag the interrupt controller sees races its handler: RP2350 data sheet
+;                  §11.4.3, p. 805).
+;
+; Each RX FIFO word: bits 7..0 the byte, bit 8 = 1 on a framing error (stop bit dark).
+;
+; Cycle by cycle, counted from the cycle in which the state machine first sees the start bit (c0,
+; two cycles after the pad, behind the input synchronizer):
+;   c0 + 3        the start bit's middle: still dark, or it was a glitch and nothing happens;
+;   c0 + 4        CONVST rises, with IRQ 0 (CONVST_DELAY_CYCLES = 4), and stays high 4 cycles;
+;   c0 + 9 + 6k   data bit k, at its middle (k = 0..7);
+;   c0 + 57       the stop bit's middle.
+
+.program tick_rx
+.side_set 1 opt
+
+entry:
+    wait 1 pin 0                ; a lit line first: dark at start-up or after an error is no start bit
+.wrap_target
+start:
+    wait 0 pin 0 [2]            ; the start edge; then on to the start bit's middle
+    jmp pin start               ; lit at the middle: a glitch shorter than half a bit, no sample
+    irq set 0       side 1 [3]  ; CONVST, and sample_timer's cue
+    set x, 7        side 0      ; CONVST low; eight data bits
+bitloop:
+    in pins, 1                  ; each data bit at its middle
+    jmp x-- bitloop [4]         ; six cycles a bit; x ends at 0xFFFFFFFF
+    jmp pin good                ; the stop bit, at its middle
+    in x, 1                     ; dark: a framing error, so a one goes above the byte (bit 8)
+    in null, 23
+    push noblock                ; never stalls: a full FIFO loses the byte, never a CONVST
+    jmp entry                   ; wait for light before the next start bit
+good:
+    in null, 24                 ; the byte to bits 7..0
+    push noblock
+.wrap

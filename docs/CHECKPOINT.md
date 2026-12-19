@@ -4,7 +4,7 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-19)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 8 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
+to 9 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
 LEVER_THRESH (opcode 3) and slow-word sub-slots 17 and 24-28 (design §5.6, §8.3-§8.5, §8.8). **The code
@@ -78,6 +78,33 @@ written yet, and its rev B board is still being laid out.
   absences, mic bursts, 1000 PD_THRESH and 100 LEVER_THRESH and a booth script: no output the board showed was
   a plausible wrong value (7.7 s in a debug build on the build machine; the sim proves logic, not the RP2350's
   speed). An independent `DebounceModel` checks the hub's digital word.
+- **(Task 9) `firmware/pio` (`xhub-pio`, `no_std`, with `pio` 0.4): the hub's PIO programs**, each a `.pio`
+  file assembled at compile time by `pio_file!`, so the firmware loads the words the tests run. `tick_rx`
+  (14 words): waits for light, then for the start edge; confirms the start bit at its middle (a glitch under
+  half a bit samples nothing); raises CONVST and IRQ 0 `CONVST_DELAY_CYCLES` = 4 cycles after it first sees
+  the edge (plus the pin's 2-cycle synchronizer), high `CONVST_HIGH_CYCLES` = 4; samples the 8 bits at their
+  middles; pushes the byte, bit 8 set (`FRAMING_ERROR`) if the stop bit is dark, then waits for light; resyncs
+  on every start bit; `push noblock`, so a full FIFO loses a byte, never a CONVST. `sample_timer` (9 words,
+  divider 1 at either rate, preflight F6c): on IRQ 0, R − 1 more CONVSTs 3000 / R system cycles apart, from the
+  two words `sample_timer_config(R)` the firmware writes once. `link_tx` (4 words): 8N1, LSB first, light = 1,
+  lit while its FIFO is empty, 60 cycles a byte back to back. `CYCLES_PER_BIT` = 6, `pio_divider(baud)`
+  (25 MBd → 1, 12.5 MBd → 2) and `LINK_DIVIDER`. The binary `pio_words` prints the programs as JSON, and
+  `--config` the constants. **The interpreter:** `tests/piosim.py` is wl-sync's at `74fe837b`, unchanged below
+  a header (declared under `tools:`, `forked_from`); `tests/pio_block.py` imports it and models what these
+  programs use (several machines, IRQ flags, delays, optional side-set, WAIT, PULL, SET, OUT, integer
+  dividers, the synchronizers), each from the RP2350 data sheet's PIO chapter by page, and raises
+  `Unmodelled` for the rest. `tests/test_pio.py` runs every byte at six phases and at clock offsets up to
+  ±165 ppm (the hub's ±100 and the board's ±65, design §7), the CONVST delay over 1000 bytes, glitches,
+  framing errors, R = 2, 3, 4 spacing (1500, 1000, 750), the transmitter's waveform, a 27-byte frame in 1620
+  cycles and the fallback at divider 2 (a 25-byte frame in 3000 system cycles). Two facts the interpreter
+  cannot settle: the flag's one-cycle latency between machines (XH-012) and the ADC's CONVST timing (XH-013).
+- **What the PIO programs leave to Task 16:** load `tick_rx` and `sample_timer` in one PIO block (they share
+  IRQ 0 and the CONVST pin; 23 of its 32 words), `link_tx` anywhere; configure each as its `.pio` header says
+  (IN base and JMP pin the receiver; side-set base CONVST or the transmitter; shifts right; no autopush or
+  autopull; IRQ 0 never enabled to a system interrupt); `tick_rx` and `link_tx` at `LINK_DIVIDER`,
+  `sample_timer` at 1; write `sample_timer_config(R)` before the first tick; and treat a tick word with
+  `FRAMING_ERROR` as a bad tick (its CONVST was raised all the same). Task 10's stand-in programs go in
+  `firmware/pio` too, and its tests in `tests/test_pio.py`, which then needs a second clock domain.
 - **What `Hub` leaves to its callers (Task 16):** calling `on_tick` from the tick's interrupt with that tick's
   samples, `clip_in` from each `Decimator::input_clipped()`, the booth's raw reading and core 1's latest
   `Housekeeping` (the battery report, the temperature, `Ambient::raw()`, the phantom currents saturated at
@@ -109,8 +136,8 @@ written yet, and its rev B board is still being laid out.
   The plan's Global Constraints add the target build once a target crate exists (Task 10).
 
 ## What is next
-1. Task 9: the PIO programs on an interpreter.
-2. Tasks 10 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
+1. Task 10: the stand-in's firmware.
+2. Tasks 11 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI

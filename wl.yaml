@@ -64,6 +64,21 @@ third_party:
       §5.5) in firmware/core, which is no_std and so has no f32 log10 of its
       own. Compiled into the firmware: pure Rust, no dependencies of its
       own, MIT (docs/dependencies.md).
+  - name: pio
+    constraint: "0.4"
+    why: >-
+      firmware/pio (xhub-pio) assembles the hub's PIO programs, the tick
+      receiver, the sample timer and the link transmitter (design §6, §7,
+      §8), from their .pio files at compile time (the plan's Call 2), so
+      the firmware loads exactly the words the host interpreter's tests
+      run. Its pio-core part (with arrayvec and num_enum) is compiled into
+      the firmware: MIT (docs/dependencies.md).
+  - name: pio-proc
+    constraint: "0.4"
+    why: >-
+      pio's proc-macro (pio_file!), pulled in by pio at the same version:
+      it runs only in the compiler, with pio-parser and lalrpop, and
+      nothing of it reaches the firmware. MIT (docs/dependencies.md).
   - name: numpy
     constraint: "==2.3.5"
     why: >-
@@ -150,3 +165,19 @@ publishes:
       there gives the format and every rule the cases pin. Provisional
       until wl-sync has read the cases and agrees them
       (docs/asks/wl-sync.md).
+
+tools:
+  - name: piosim
+    at: tests/piosim.py
+    topics: [pio, testing]
+    what: >-
+      wl-sync's cycle-accurate interpreter of PIO instruction words, copied
+      unchanged below a header that names its origin (preflight F6a). The
+      hub's extensions, several state machines in one block with their IRQ
+      flags, delays, optional side-set, WAIT, PULL, SET, OUT, clock dividers
+      and the input synchronizers, live in tests/pio_block.py, which imports
+      it; tests/test_pio.py runs firmware/pio's assembled words on them.
+    forked_from:
+      package: wl-sync
+      at: tests/piosim.py
+      commit: 74fe837b48c7a4b7d8275c12f0ea6a79eea1f907

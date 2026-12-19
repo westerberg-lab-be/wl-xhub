@@ -1,0 +1,21 @@
+; The hub's link transmitter (design §8: UART 8N1, start bit, 8 data bits LSB first, stop bit;
+; light = 1, so an idle line is lit). One state machine.
+;
+; Configuration: clock divider pio_divider(LINK_BAUD), 6 state-machine cycles a bit; OUT base and
+; side-set base the transmitter's GPIO, as an output; OSR shifts right (LSB first), no autopull.
+; Each TX FIFO word carries one byte in bits 7..0.
+;
+; With bytes queued back to back every byte takes 60 cycles, so a 27-byte frame takes 1620. With
+; the FIFO empty the pull stalls with its side-set applied, so the line stays lit (the stop bit
+; lasts until the next byte): this program makes no filler of its own (plan Call 12).
+
+.program link_tx
+.side_set 1 opt
+
+.wrap_target
+    pull block      side 1 [5]  ; the stop bit, or lit for as long as the FIFO is empty
+    set x, 7        side 0 [5]  ; the start bit
+bitloop:
+    out pins, 1                 ; a data bit, LSB first
+    jmp x-- bitloop [4]         ; six cycles a bit
+.wrap

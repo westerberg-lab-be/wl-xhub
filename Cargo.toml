@@ -1,13 +1,13 @@
 # The wl-xhub firmware workspace (the plan's Call 1).
 #
 # Crates join `members` in the task that creates them: Cargo refuses a workspace that names a
-# member which does not exist. The host crates (xhub-link, xhub-core and xhub-sim now; xhub-pio
-# later) also join `default-members`, so a plain `cargo test` never builds a target crate; the
+# member which does not exist. The host crates (xhub-link, xhub-core, xhub-sim and xhub-pio) also
+# join `default-members`, so a plain `cargo test` never builds a target crate; the
 # target crates (xhub-fw, xhub-standin) join `members` only and are built with `--target`.
 [workspace]
 resolver = "3"
-members = ["firmware/link", "firmware/core", "firmware/sim"]
-default-members = ["firmware/link", "firmware/core", "firmware/sim"]
+members = ["firmware/link", "firmware/core", "firmware/sim", "firmware/pio"]
+default-members = ["firmware/link", "firmware/core", "firmware/sim", "firmware/pio"]
 
 [workspace.package]
 edition = "2024"

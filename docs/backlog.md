@@ -3,7 +3,7 @@
 What is open, one line each: `- **XH-NNN** <title> — <date>, <link> — waits on: <what, or nothing>`.
 Closing one removes its line in the commit that does the work.
 
-**Next free ID: XH-012.**
+**Next free ID: XH-014.**
 
 ## Waiting on another repository
 - **XH-001** Register wl-xhub in wl-orchestrator's registry (`scaffolded`, public), as wl-xcamacq is. — 2026-12-19, [wl.yaml](../wl.yaml) — waits on: the repository's creation on GitHub
@@ -18,7 +18,10 @@ Closing one removes its line in the commit that does the work.
 
 ## Waiting on a later task
 - **XH-009** If Task 14 equalizes the mic's analog filter with `tools/design_fir.py --analog <csv>` (Call 15), the FIR alone is no longer flat: `firmware/core/tests/fir.rs`'s tones must then be judged on the FIR times the analog response, as `tests/test_fir_design.py` already is, and the CSV must be committed under a path relative to the repository. — 2026-12-19, [fir.rs](../firmware/core/src/fir.rs) — waits on: the plan's Task 14
-- **XH-007** Ship libm's MIT notice with the hub's firmware image whenever one is distributed (libm is compiled into it; `docs/dependencies.md`). — 2026-12-19, [dependencies](dependencies.md) — waits on: the plan's Task 16
+- **XH-007** Ship the notices of what is compiled into the hub's firmware image whenever one is distributed: libm (MIT), and from Task 9 pio-core (MIT), arrayvec (MIT OR Apache-2.0) and num_enum (BSD-3-Clause OR MIT OR Apache-2.0) (`docs/dependencies.md`). — 2026-12-19, [dependencies](dependencies.md) — waits on: the plan's Task 16
+
+- **XH-012** The interpreter assumes a PIO flag raised in cycle T is first seen by another state machine's WAIT in cycle T + 1 (`tests/pio_block.py`); the RP2350 data sheet promises cycle-accurate synchronisation (§11.2.8, p. 798) but states no latency (UNVERIFIED). `sample_timer`'s first gap after `tick_rx`'s CONVST rests on it: if silicon sees the flag in cycle T, that gap is one system cycle short (6.7 ns, ARITH) and `sample_timer_config` drops one cycle. Measure the CONVST spacing on the scope in L2. — 2026-12-19, [pio_block.py](../tests/pio_block.py) — waits on: test L2 (the plan's Task 22)
+- **XH-013** CONVST stays high 4 PIO cycles from either program (`CONVST_HIGH_CYCLES`; 26.7 ns at 150 MHz and 25 MBd, 53.3 ns from `tick_rx` at 12.5 MBd, ARITH). Read the ADS8588S's minimum CONVST high and low times and its conversion time from TI's data sheet and check them against this and against 3000 / R (design §6, UNVERIFIED). — 2026-12-19, [firmware/pio](../firmware/pio/src/lib.rs) — waits on: nothing (the plan's Tasks 12 and 16)
 
 ## Waiting on the rig
 - **XH-005** Fix the case's size after measuring the space behind and under rig 1's screen (design §10). — 2026-12-19, [the design](superpowers/specs/2026-12-19-wl-xhub-design.md) — waits on: a measurement at rig 1
