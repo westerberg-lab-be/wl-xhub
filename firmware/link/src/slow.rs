@@ -1,33 +1,38 @@
 //! The slow word (§8.4): one 16-bit word per data frame, its sub-slot chosen by the hub's 6-bit
 //! frame counter (`seq` bits 7..2), so each of the 64 sub-slots refreshes every 64 frames.
 //!
-//! The layout bit by bit is §8.7's table (the plan's Call 6, agreed with wl-sync on 2026-12-19).
-//! Multi-byte values go low part first. Sub-slots 17, 18 and 24-63 are reserved and sent as
-//! `0x0000`.
+//! The layout bit by bit is §8.7's table (the plan's Call 6, agreed with wl-sync on 2026-12-19),
+//! format v1.2: sub-slot 0's high byte is `0x12`; v1.2 adds the booth inputs' lockout (17), the
+//! lever's threshold and hysteresis in force (24, 25), and channels 8-15's flags and reasons
+//! (26-28), laid out as channels 0-7's are in 19-21. Multi-byte values go low part first.
+//! Sub-slots 18 and 29-63 are reserved and sent as `0x0000`.
 //!
 //! [`slow_word`] sends only each field's own bits: a value wider than its sub-slot is masked to
 //! it, never spilled into a neighbour's bits. The fields that are narrower than their Rust type
 //! are the power bits (9 bits), the threshold codes (12), the ack's opcode, check, result and
-//! count (5, 5, 2, 4), the ambient exponent (4) and mantissa (20), the conversion-time field (4)
-//! and each not-measured reason (4). The phantom currents are bytes already; whoever fills them
+//! count (5, 5, 2, 4), the ambient exponent (4) and mantissa (20), the conversion-time field (4),
+//! each not-measured reason (4) and the lever's threshold and hysteresis (15). The phantom currents are bytes already; whoever fills them
 //! saturates a larger current at 255, as Call 6 says. [`read_slow`] is the board's reading of the
 //! 64 words, and gives back exactly a state whose every field fits its width.
 //!
-//! The golden `slow` cases (`golden/link-v1.1/cases.json`, made by the independent Python
+//! The golden `slow` cases (`golden/link-v1.2/cases.json`, made by the independent Python
 //! reference `tools/linkref.py`) pin the layout; `tests/frame.rs` reproduces each and
 //! `tests/slow.rs` tests the rest.
 //!
 //! Hot path: nothing here allocates or logs, and each call does a fixed amount of work.
 
-use crate::command::{Command, Verdict};
+use crate::command::Verdict;
 use crate::consts::FORMAT_VERSION;
 
-/// The hub's default in sub-slots 11 and 12: bit 15 set means the hub's own threshold, not one
-/// set by command.
+/// The hub's default in sub-slots 11, 12 and 24: bit 15 set means the hub's own threshold, not
+/// one set by command.
 const DEFAULT_BIT: u16 = 0x8000;
 
 /// A threshold code's 12 bits (§8.5).
 const THRESH_BITS: u16 = 0xFFF;
+
+/// A lever value's 15 bits (§8.5).
+const LEVER_BITS: u16 = 0x7FFF;
 
 /// Sub-slot 8's used bits: 0-3 bay A, 4-7 bay B, 8 USB power present.
 const POWER_BITS: u16 = 0x1FF;
@@ -54,6 +59,18 @@ pub struct Threshold {
     pub default: bool,
 }
 
+/// The lever's threshold and hysteresis in force (sub-slots 24, 25; §5.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LeverThreshold {
+    /// In channel 8's codes, 15 bits.
+    pub threshold: u16,
+    /// In channel 8's codes, 15 bits.
+    pub hysteresis: u16,
+    /// True while it is the hub's default (the unit block's, or 16384 and 1638), false once set
+    /// by LEVER_THRESH. Sent in sub-slot 24's bit 15.
+    pub default: bool,
+}
+
 /// The last command's acknowledgement (sub-slot 13). All zero before the first command: opcode 0
 /// is never a command.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -75,10 +92,7 @@ impl Ack {
     pub fn record(&mut self, v: &Verdict) {
         match *v {
             Verdict::Accepted { cmd, check } => {
-                self.opcode = match cmd {
-                    Command::PdThresh { .. } => 1,
-                    Command::Ping => 2,
-                };
+                self.opcode = cmd.opcode();
                 self.check = check;
                 self.result = 0;
                 self.accepted = self.accepted.wrapping_add(1) & NIBBLE;
@@ -121,19 +135,24 @@ pub struct SlowState {
     pub amb_mantissa: u32,
     /// The OPT4001's conversion-time field as written to it (16).
     pub amb_conv: u8,
-    /// Bit k = channel k not measured, latched since sub-slot 19 last went out (19, low byte).
-    /// The latching is the caller's.
-    pub nm_flags: u8,
-    /// Bit k = channel k clipped, latched the same way (19, high byte).
-    pub clip_flags: u8,
-    /// Per channel, the latest not-measured reason since last sent, 0 if none (20, 21; §11).
-    pub reasons: [u8; 8],
+    /// The booth inputs' lockout in force, 0.1 ms, never 0 from a running hub (17; §8.8).
+    pub booth_lockout_100us: u16,
+    /// Bit k = channel k not measured, latched since its sub-slot last went out (19's low byte
+    /// for channels 0-7, 26's for 8-15). The latching is the caller's.
+    pub nm_flags: u16,
+    /// Bit k = channel k clipped, latched the same way (19's high byte, 26's).
+    pub clip_flags: u16,
+    /// Per channel, the latest not-measured reason since last sent, 0 if none (20, 21 for
+    /// channels 0-7; 27, 28 for 8-15; §11).
+    pub reasons: [u8; 16],
     /// Lost or doubled ticks, wrapping (22, low byte).
     pub lost_ticks: u8,
     /// Rejected commands of any reason, wrapping (22, high byte).
     pub rejected: u8,
     /// Mic 1, mic 2 phantom current, 0.1 mA, saturated at 255 (23).
     pub phantom_100ua: [u8; 2],
+    /// The lever's threshold and hysteresis in force (24, 25).
+    pub lever: LeverThreshold,
 }
 
 /// Two bytes as one word, low byte first.
@@ -170,19 +189,28 @@ pub fn slow_word(s: &SlowState, sub: u8) -> u16 {
         14 => s.amb_mantissa as u16,
         15 => ((s.amb_mantissa >> 16) as u16 & NIBBLE as u16) | ((s.amb_exponent & NIBBLE) as u16) << 4,
         16 => (s.amb_conv & NIBBLE) as u16,
-        19 => lo_hi(s.nm_flags, s.clip_flags),
-        k @ (20 | 21) => {
-            let base = 4 * (k as usize - 20);
-            let mut word = 0;
-            for j in 0..4 {
-                word |= ((s.reasons[base + j] & NIBBLE) as u16) << (4 * j);
-            }
-            word
-        }
+        17 => s.booth_lockout_100us,
+        19 => lo_hi(s.nm_flags as u8, s.clip_flags as u8),
+        20 => reasons(s, 0),
+        21 => reasons(s, 4),
         22 => lo_hi(s.lost_ticks, s.rejected),
         23 => lo_hi(s.phantom_100ua[0], s.phantom_100ua[1]),
-        _ => 0x0000, // 17, 18, 24-63: reserved
+        24 => s.lever.threshold & LEVER_BITS | if s.lever.default { DEFAULT_BIT } else { 0 },
+        25 => s.lever.hysteresis & LEVER_BITS,
+        26 => lo_hi((s.nm_flags >> 8) as u8, (s.clip_flags >> 8) as u8),
+        27 => reasons(s, 8),
+        28 => reasons(s, 12),
+        _ => 0x0000, // 18, 29-63: reserved
     }
+}
+
+/// Four channels' reasons from channel `first` on, channel first + j in bits 4j+3..4j.
+fn reasons(s: &SlowState, first: usize) -> u16 {
+    let mut word = 0;
+    for j in 0..4 {
+        word |= ((s.reasons[first + j] & NIBBLE) as u16) << (4 * j);
+    }
+    word
 }
 
 /// The board's reading of the 64 sub-slots, `words[k]` being sub-slot k: the state they report,
@@ -213,11 +241,21 @@ pub fn read_slow(words: &[u16; 64]) -> SlowState {
         amb_exponent: (words[15] >> 4) as u8 & NIBBLE,
         amb_mantissa: ((words[15] as u32) << 16 | words[14] as u32) & MANTISSA_BITS,
         amb_conv: words[16] as u8 & NIBBLE,
-        nm_flags: lo(words[19]),
-        clip_flags: hi(words[19]),
-        reasons: core::array::from_fn(|k| (words[20 + k / 4] >> (4 * (k % 4))) as u8 & NIBBLE),
+        booth_lockout_100us: words[17],
+        nm_flags: (lo(words[26]) as u16) << 8 | lo(words[19]) as u16,
+        clip_flags: (hi(words[26]) as u16) << 8 | hi(words[19]) as u16,
+        // Channels 0-7 in sub-slots 20-21, 8-15 in 27-28.
+        reasons: core::array::from_fn(|k| {
+            let sub = if k < 8 { 20 + k / 4 } else { 27 + (k - 8) / 4 };
+            (words[sub] >> (4 * (k % 4))) as u8 & NIBBLE
+        }),
         lost_ticks: lo(words[22]),
         rejected: hi(words[22]),
         phantom_100ua: [lo(words[23]), hi(words[23])],
+        lever: LeverThreshold {
+            threshold: words[24] & LEVER_BITS,
+            hysteresis: words[25] & LEVER_BITS,
+            default: words[24] & DEFAULT_BIT != 0,
+        },
     }
 }

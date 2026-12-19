@@ -12,6 +12,9 @@ with wl-sync on 2026-12-19, the receiver's resync rule and its one count among t
 (`docs/asks/wl-sync.md`, item 5). No case changes and none is added. A change to the format is a
 new version in §8, agreed with wl-sync, and a new folder (`golden/link-v1.2/`).
 
+**Superseded by v1.2** (`golden/link-v1.2/`, which the hub's firmware now speaks): this folder
+stays, byte for byte, as the record of v1.1.
+
 ## How the file is made
 
 `python3 tools/make_golden.py` writes `cases.json` from `tools/linkref.py`, a plain Python reading

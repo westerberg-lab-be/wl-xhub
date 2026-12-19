@@ -1,20 +1,23 @@
 # What wl-xhub needs of wl-sync
 
 wl-sync's breakout rev B board decodes the hub's link and relays its commands. The link format is the
-design's §8 (format v1.1), its one source; this file lists work and agreements, not format. Nothing
+design's §8 (format v1.2; v1.1 is frozen as its golden set), its one source; this file lists work and
+agreements, not format. Nothing
 here changes wl-sync: it records what we need, for wl-sync's own planning. Each item is marked
 **Agreed** (with its date), **Asked** (for wl-sync's answer) or **For information**.
 
 Written 2026-12-19, at the build plan's Task 1 (`docs/superpowers/plans/2026-12-19-wl-xhub.md`; its
-Calls are numbered there).
+Calls are numbered there); format v1.2 added at Task 5b, the same day.
 
 ## The work (design §14)
 
-1. Implement format v1.1 as §8 writes it in the board's firmware, including the CRC-16/IBM-3740
-   check and the 8 ≤ `n_ch` ≤ 16 rule (any other `n_ch` is a bad frame, counted and handled as a CRC
-   failure, §8.3).
-2. Relay `PD_THRESH` and `PING` from the CM5's I²C as command chunks in the tick byte (§8.5), and
-   expose the slow word and the link counters to the CM5.
+1. Implement format v1.2 as §8 writes it in the board's firmware, including the CRC-16/IBM-3740
+   check, the 8 ≤ `n_ch` ≤ 16 rule and the layout flag in byte 2 (bits 7..6 `00` both words, `10`
+   slow word only, `11` digital word only; `01`, or bit 5 set, is a bad frame; any other `n_ch` is a
+   bad frame too, counted and handled as a CRC failure, §8.3). The hub sends 9 channels, 27 bytes a
+   frame; channel 8 is the lever's position (§5.6).
+2. Relay `PD_THRESH`, `LEVER_THRESH` (opcode 3, §8.5) and `PING` from the CM5's I²C as command chunks
+   in the tick byte, and expose the slow word and the link counters to the CM5.
 3. The photodiode waveform-against-edge cross-check on the U78 taps: a clear step in a PD waveform
    above the threshold in force with no edge within 1 ms sets "edge line dead" for that photodiode
    in the board's status to the CM5 (§5.4).
@@ -22,6 +25,13 @@ Calls are numbered there).
    the 99.9th percentile (§5.3).
 5. Fit the 2 Versatile Link and 2 ST spare positions already agreed.
 6. Build the reconstruction of §3 to the bandwidths given there.
+7. **Read the digital word** (§8.8): bit 0 lever pressed, bit 1 button pressed, bits 8 and 9 their
+   not-measured bits, which win over the state bits. A set reserved bit (2–7, 10–15) is ignored and
+   counted in `unknown_inputs` (one per good frame), **never a bad frame**: that is what lets a later
+   minor version add an input. Downstream as §8.8 records it: the lever's position to the task PC
+   NI's AI6, the button's three-level signal to its AI9, both to the recording NI's J45 AI16 and
+   AI17, and the lever-pressed, button and barcode edges logged by the board's MCU.
+8. **Carry the lever position's bound** as a firmware TARGET, the joystick's (item 4).
 
 ## Agreed, 2026-12-19
 
@@ -33,7 +43,7 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
   is an alias of CRC-16/KERMIT in the standard catalogue, a different CRC.)
 - **The command check** (Call 4): (opcode + the 5-bit data value of every payload chunk) mod 32.
 - **A command is judged on the idle chunk that closes its run** (Call 5) and takes effect at the next
-  frame boundary; rejections, first match wins: opcode not 1 or 2 → 2; wrong run length → 3; wrong
+  frame boundary; rejections, first match wins: opcode not 1 or 2 (in v1.2, not 1, 2 or 3) → 2; wrong run length → 3; wrong
   check or a nonzero PD_THRESH pad bit → 1. **Any chunk with bit 5 clear is idle**, whatever its data
   bits.
 - **The slow word, bit by bit, as the plan's Call 6 lists it** (§8.7's table). Sub-slot 22's high
@@ -42,12 +52,22 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
   values, written by the plan's Task 2 from a Python reference made from §8 alone, never from the
   Rust). wl-sync copies them at a named commit; both firmwares reproduce them byte for byte. They
   change only with a new format version.
+- **Format v1.2** (design §8, §8.8): channel 8 the lever's position, the digital word after the
+  slow word, the layout flag for the 12.5 MBd fallback, `LEVER_THRESH` (opcode 3, 6 payload
+  chunks, the defaults 16384 and 1638 sent as `23 30 20 20 21 33 26 2d`), sub-slot 0's format
+  version `0x12`, and sub-slots 17 (the booth inputs' lockout, 0.1 ms), 24–25 (the lever's threshold
+  and hysteresis in force, bit 15 of 24 = hub default) and 26–28 (channels 8–15's flags and
+  reasons, as 19–21). `LEVER_THRESH` shares sub-slot 13's acknowledgement and accepted count.
 - **The threshold read-back is the board's job.** The board compares sub-slots 11–12 with the
   PD_THRESH it last sent, **bit 15 (hub default) included**, watches the accepted-command count in
   sub-slot 13, and resends on a mismatch or a count that did not advance. The mod-32 check passes
   some two-bit errors (§8.7 gives one that sets 563 and 2080 for 819 and 2048), so this compare is
   the safeguard. Bit 15 is in it because a setting of exactly 819 equals the default's code. wl-xcon
-  sends its setting at session open and on the default flag and runs no second compare.
+  sends its setting at session open and on the default flag and runs no second compare. **v1.2:**
+  the same for `LEVER_THRESH`: compare sub-slots 24–25 with the pair last sent, sub-slot 24's bit 15
+  included, watch the same count, resend on a mismatch. A two-bit error passes its check too
+  (`LEVER_THRESH{16384, 1638}` with bit 0 of its second and fifth chunks flipped sets 17408 and
+  614; it is a golden case).
 
 ## Asked
 
@@ -73,6 +93,21 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
    own: at most one per tick period, with a reason code for the last failure in it, and the
    sentinel rule runs on the same per-tick clock (design §8.7). The rule in full is in
    `golden/link-v1.1/README.md`.
+6. **Format v1.2's golden set** (Task 5b): `golden/link-v1.2/` (`cases.json`, 394 cases, and a
+   README.md that stands alone), `hub-link-golden-v1.2`, **provisional** until you have read it and
+   agree it; `golden/link-v1.1/` is unchanged and final. Please confirm these readings, which the
+   cases pin and which §8 leaves to the implementer:
+   - **Byte 2 is judged at the third byte, the layout flag before `n_ch`**: a `bad_layout` failure
+     carries the whole byte; then `bad_nch`; only then the length.
+   - **`unknown_inputs`** counts good frames with a reserved digital bit set, one per frame however
+     many bits; a frame failing its CRC counts nothing.
+   - **The debounce** (the `debounce` kind, rules in that README): a transition is reported in the
+     frame it is read in and starts a lockout of N = 5 frames per 0.1 ms; an input not measured (its
+     plug's presence pin open, or the booth supply faulty) stays so until both have read good for N
+     frames, and the frame it is measured again starts a lockout as a transition does; a hub just
+     started is held as if a cause had been seen the frame before its first. The lever is also not
+     measured in a frame with no reading on channel 8, that frame alone, and channel 8's reason is
+     then 4. The debounce of the 12.5 MBd fallback is not in the set yet (the hub's Task 8/9).
 
 ## For information
 

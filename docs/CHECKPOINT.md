@@ -4,17 +4,12 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-19)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 5 of 24 are done. Nothing is ordered.** The link format v1.1 (design §8) is accepted by wl-sync, whose
-board firmware is not written yet; the details agreed with wl-sync the same day are in the design's §8.7.
-**Amended the same day for the PI's lever and button:** link format **v1.2** = v1.1 plus a 16-bit digital
-word after the slow word (design §5.6, §8.8; agreed with wl-sync); the plan gained Task 5b and additions
-to Tasks 8, 9, 11, 13, 15, 16, 20 and 22. **Amended again, before v1.2 was built, for the PI's "Position +
-pressed bit":** the lever's position is channel 8 (n_ch 9, 27 bytes a frame, 54 % at 25 MBd), its pressed
-bit comes from that position through a threshold and hysteresis, which the new command LEVER_THRESH
-(opcode 3) sets and sub-slots 24-25 read back; sub-slots 26-28 carry channels 8-15's flags and reasons;
-byte 2's bits 7..6 are the layout flag for the 12.5 MBd fallback (design §5.6, §8.3-§8.5, §8.8). Task 5b
-grew to match; Tasks 8, 9, 11-14, 16, 20 and 22 gained lines. The code is still v1.1 until Task 5b.
-The sync box's rev B board, which receives this hub's link, is still being laid out in wl-sync.
+to 5 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
+wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
+digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
+LEVER_THRESH (opcode 3) and slow-word sub-slots 17 and 24-28 (design §5.6, §8.3-§8.5, §8.8). **The code
+speaks v1.2 only** (Task 5b); v1.1 survives only as its frozen golden set. wl-sync's board firmware is not
+written yet, and its rev B board is still being laid out.
 
 - The design: `docs/superpowers/specs/2026-12-19-wl-xhub-design.md`. The plan:
   `docs/superpowers/plans/2026-12-19-wl-xhub.md` (24 tasks: 12 firmware on the host, 6 for the boards, 6 HARDWARE).
@@ -27,7 +22,12 @@ The sync box's rev B board, which receives this hub's link, is still being laid 
   after `on_break` or power-up ignores flagged chunks until an idle one, and (Task 4) `slow`: `SlowState`,
   `slow_word` (§8.7's table; each field masked to its bits; the sub-slot read from the counter's 6 bits),
   `read_slow` (the board's reading), and `Ack::record` for sub-slot 13. The Python test setup, CI, the
-  public-repository scan, the four asks.
+  public-repository scan, the four asks. (Task 5b) v1.2 throughout `firmware/link`: `frame::Layout` and
+  `DataFrame::{layout, digital}`, `FrameError::BadLayout(byte_2)` judged at the third byte before `n_ch`,
+  `FrameReceiver::unknown_inputs`; `Command::LeverThresh`; `SlowState::{booth_lockout_100us, lever}` and
+  16 channels' flags and reasons; and `digital`: the word's bits, `read_inputs`, the lever's `Comparator`,
+  and `Debounce` (leading edge, lockout N = 5 frames per 0.1 ms, default 250 frames; the not-measured hold;
+  channel 8's cause in `lever_not_measured`).
 - **(Task 5) `firmware/core` (`xhub-core`, `no_std`, with `libm`):** `to_wire` (Call 7: below −31129, the
   ADC's −32768 included, leaves as −31129 with its clip flag; 32767 clips too; only `NotMeasured(reason)` is
   `0x8000`), `Reason` 1-6 (§11); `ambient` (the OPT4001's lux from SBOS993A eq. 6, p. 19; the §5.5 scale,
@@ -44,22 +44,31 @@ The sync box's rev B board, which receives this hub's link, is still being laid 
   `UnitBlock::from_flash`, makes the `Ambient` with `conversion_time_ns(DEFAULT_CONVERSION_FIELD)`, maps an
   I²C NACK to `SensorError::NoAck` and a bad CRC or bus error to `Fault`, and ships libm's MIT notice
   (XH-007).
+- **What `digital` leaves to its callers (Task 8's `Hub`):** calling `Debounce::step` once per tick with
+  that tick's `BoothRaw`, putting its word in the frame, sending channel 8 as `0x8000` with reason 1, 2 or
+  4 (`Absent`, `SupplyFault`, `NoReading`) exactly when `lever_not_measured()` says so, applying an accepted
+  LEVER_THRESH with `set_lever` at the next boundary and clearing sub-slot 24's default bit, and
+  sending `lockout_100us()` in sub-slot 17. The 12.5 MBd fallback's debounce (a word every other frame)
+  is Task 8/9's.
 - **What `slow` leaves to its callers (Task 8's `Hub`):** latching the not-measured and clip flags until
-  sub-slot 19 goes out, keeping the latest reason per channel, counting rejected commands (sub-slot 22;
+  sub-slots 19 and 26 go out, keeping the latest reason per channel, counting rejected commands (sub-slot 22;
   `Ack::record` counts only accepted ones, mod 16), and saturating the phantom currents at 255 before they
   enter `phantom_100ua` (a byte).
-- **The golden files** `golden/link-v1.1/` (`cases.json`, 314 cases; `README.md` gives the format, the
-  receiver's rule, the command parser's and the slow word's fields) are written by `tools/make_golden.py`
-  from `tools/linkref.py`, the independent Python reading of §8, and the Rust reproduces every case.
-  Kinds: `crc`, `tick`, `frame`, `stream`, `command`, `command_stream`, `slow`; the Rust golden test fails
-  on a kind it has no check for. **The set is complete for v1.1 and published as `hub-link-golden`,
-  stable** (Task 4): wl-sync may copy the folder at the commit that merges this build. The `stream` cases
-  pin the receiver's resync rule and its one count, `resync_candidates` (diagnostic), agreed with wl-sync
-  (`docs/asks/wl-sync.md`, item 5); the board's `bad_frames` is per tick (§8.7) and is Task 8's to model
-  in `SimBoard`.
+- **The golden files**, both written by `tools/make_golden.py` from `tools/linkref.py`, the independent
+  Python reading of §8 (every format-dependent function takes the version, no default):
+  `golden/link-v1.2/` (`cases.json`, 394 cases; its `README.md` stands alone and gives every rule the
+  cases pin, the debounce's included), which the Rust reproduces, published as `hub-link-golden-v1.2`,
+  **provisional** until wl-sync agrees the cases (`docs/asks/wl-sync.md`, Asked item 6); and
+  `golden/link-v1.1/` (314 cases), `hub-link-golden`, stable, **frozen byte for byte** (its SHA-256 is in
+  `tests/test_golden.py`), held by the Python reference only. Kinds: `crc`, `tick`, `frame`, `stream`,
+  `command`, `command_stream`, `slow`, and in v1.2 `debounce`; the Rust golden test fails on a kind it has
+  no check for. The `stream` cases pin the receiver's resync rule, `resync_candidates` (diagnostic) and in
+  v1.2 `unknown_inputs`; the board's `bad_frames` is per tick (§8.7) and is Task 8's to model in
+  `SimBoard`.
 - **A two-bit error can pass a command's check** (§8.7): the golden case
   `command_pd_thresh_819_2048_two_bits_flipped_passes` and `test_a_two_bit_error_can_pass_the_check` pin
-  it. The guard is the board's read-back of sub-slots 11-12, bit 15 included (the golden
+  it, and `command_lever_thresh_16384_1638_two_bits_flipped_passes` the same for LEVER_THRESH. The guard is
+  the board's read-back of sub-slots 11-12 and 24-25, bit 15 included (the golden
   `slow_threshold_819_set_by_command` shows why); Task 8's `SimBoard` models it (preflight F3).
 - The checks, from the repository's root, in one chain before every commit (with rustup's `cargo` on
   `PATH`; `tests/test_crc.py` runs it too):
@@ -67,17 +76,16 @@ The sync box's rev B board, which receives this hub's link, is still being laid 
   The plan's Global Constraints add the target build once a target crate exists (Task 10).
 
 ## What is next
-1. Task 5b: link v1.2 (channel 8, the layout flag, `firmware/link/src/digital.rs` with the lever's comparator
-   and the debounce, LEVER_THRESH, sub-slots 24-28, `golden/link-v1.2/`, `unknown_inputs`,
-   `hub-link-golden-v1.2` provisional; `golden/link-v1.1/` stays frozen).
-2. Task 6: mic decimation, in `firmware/core` (preflight F5a: `Decimator::input_clipped` and a `clip_in`
+1. Task 6: mic decimation, in `firmware/core` (preflight F5a: `Decimator::input_clipped` and a `clip_in`
    argument to `Hub::on_tick`).
-3. Tasks 7 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
-4. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
+2. Tasks 7 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
+3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI
 Nothing waits on him now. With wl-sync: the fallback's alternate-frame layout is recorded in v1.2, and
-keeping it or dropping it waits on test L1 (XH-008); the layout flag's place (byte 2, bits 7..6) and "a
-frame with n_ch = 8 leaves channel 8 not measured" are ours, to be told to wl-sync with this commit. At
-the merge ask, tell him the design's §8 gained §8.7, the details agreed with wl-sync (the CRC named in
-full as CRC-16/IBM-3740), with no version change.
+keeping it or dropping it waits on test L1 (XH-008); the v1.2 golden set and the readings it pins (byte 2
+judged layout first, `unknown_inputs` per frame, the debounce's rules) are asked of wl-sync in
+`docs/asks/wl-sync.md`, Asked item 6, and the set stays provisional until it answers. At the merge ask,
+tell him the design's §8 gained §8.7, the details agreed with wl-sync (the CRC named in full as
+CRC-16/IBM-3740), and that the hub now speaks v1.2. The design's §14 still names the CRC
+"CRC-16/CCITT" (§8.7 names it in full); a one-word fix for the design's next edit.

@@ -11,6 +11,6 @@ publish.workspace = true
 [dependencies]
 
 # Tests only, never in the firmware: tests/frame.rs reads the golden files' JSON
-# (golden/link-v1.1/cases.json) to hold the Rust to the Python reference's cases.
+# (golden/link-v1.2/cases.json) to hold the Rust to the Python reference's cases.
 [dev-dependencies]
 serde_json = "1"

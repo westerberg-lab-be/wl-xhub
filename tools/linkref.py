@@ -1,35 +1,68 @@
-"""The hub link's independent reference, format v1.1, in plain Python.
+"""The hub link's independent reference, formats v1.1 and v1.2, in plain Python.
 
-Written from the design's §8 (with §8.7, the details agreed with wl-sync on 2026-12-19) and the
-build plan's Calls 3-6 alone, never from the Rust in `firmware/link/`, so that the two can check
-each other: `tools/make_golden.py` writes `golden/link-v1.1/cases.json` from this file, and the
-Rust must reproduce every case byte for byte. It is slow and plain on purpose; it is a reading of
-the text, not firmware. Standard library only.
+Written from the design's §8 (with §8.7, the details agreed with wl-sync on 2026-12-19, and §8.8,
+the digital word of v1.2) and §5.6 (the lever and button), and the build plan's Calls 3-6 alone,
+never from the Rust in `firmware/link/`, so that the two can check each other:
+`tools/make_golden.py` writes `golden/link-v1.1/cases.json` and `golden/link-v1.2/cases.json` from
+this file, and the Rust must reproduce every v1.2 case byte for byte (the hub speaks v1.2 only;
+v1.1's set is frozen). It is slow and plain on purpose; it is a reading of the text, not firmware.
+Standard library only.
+
+Every function whose answer depends on the format takes `version`, `"1.1"` or `"1.2"`, as a
+keyword with no default, so no case is ever made in a version nobody chose.
 
 What it covers:
 - `crc16`: CRC-16/IBM-3740, bit by bit from its parameters (§8.7).
 - `encode_tick`, `decode_tick`: the board's tick byte (§8.2).
-- `encode_frame`, `decode_frame`: the hub's data frame (§8.3).
-- `receive`: the reference receiver's rule over a byte stream, and its count of failed sync
-  candidates, `resync_candidates` (golden/link-v1.1/README.md).
-- `encode_command`: the flagged command chunks (§8.5; Calls 4, 5).
+- `encode_frame`, `decode_frame`: the hub's data frame (§8.3), with v1.2's layout flag in byte 2
+  and its digital word (§8.8).
+- `receive`: the reference receiver's rule over a byte stream, its count of failed sync
+  candidates, `resync_candidates`, and in v1.2 its count of good frames carrying a reserved
+  digital bit, `unknown_inputs` (golden/link-v1.2/README.md).
+- `encode_command`: the flagged command chunks (§8.5; Calls 4, 5), LEVER_THRESH in v1.2.
 - `judge_command`, `read_commands`: the hub's verdict on a run of chunks, and on a sequence of
   tick chunks from power-up (§8.5, §8.7).
 - `SlowState`, `slow_word`, `read_slow`: the 64 slow-word sub-slots (§8.4; Call 6), and the board's
   reading of them; `slow_state_expect`, `slow_state_from_expect`: a state in the golden files' form.
+- `read_inputs`: the digital word as the board reads it (§8.8).
+- `comparator`, `debounce`: the lever's comparator with hysteresis (§5.6) and the hub's
+  leading-edge debounce with its not-measured hold (§8.8); `encode_booth_raw`,
+  `decode_booth_raws`: the golden `debounce` cases' input bytes.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
+VERSIONS = ("1.1", "1.2")
+
 SYNC = 0xA5  # the data frame's first byte (§8.3)
 IDLE = 0x55  # the byte the hub sends while starting or down (§8.6)
 N_CH_MIN = 8  # the board accepts 8 <= n_ch <= 16 (§8.3)
 N_CH_MAX = 16
 NOT_MEASURED = -32768  # 0x8000: "not measured" for that channel this frame (§8.3)
-FORMAT_VERSION = 1  # slow word, sub-slot 0, high byte (§8.4)
+FORMAT_VERSIONS = {"1.1": 1, "1.2": 0x12}  # slow word, sub-slot 0, high byte (§8.4, §8.8)
 FLAG = 0x20  # a tick chunk's command flag, bit 5 (§8.2, §8.5)
+
+# v1.2's layout flag, byte 2 bits 7..6 (§8.3): which words follow the channels. `01` is no layout.
+LAYOUTS = {"full": 0b00, "slow_only": 0b10, "digital_only": 0b11}
+LAYOUT_NAMES = {bits: name for name, bits in LAYOUTS.items()}
+
+# The digital word (§8.8): input k's state is bit k, its not-measured bit is bit k + 8.
+INPUTS = ("lever", "button")
+DEFINED_BITS = 0x0303  # bits 0, 1, 8, 9; every other bit is reserved
+
+# The booth inputs' lockout (§8.8): units of 0.1 ms, 0 in the unit block = 5.0 ms; 5 frames a unit.
+LOCKOUT_DEFAULT_100US = 50
+LOCKOUT_MAX_100US = 1000
+FRAMES_PER_100US = 5  # 0.1 ms / 20 us
+LEVER_CODE_MAX = 32767  # LEVER_THRESH's values are 15 bits (§8.5)
+
+
+def _check_version(version: str) -> None:
+    if version not in VERSIONS:
+        raise ValueError(f"format version {version!r} is not one of {VERSIONS}")
+
 
 # --- CRC-16/IBM-3740 (§8.7) -----------------------------------------------------------------------
 CRC_POLY = 0x1021
@@ -70,61 +103,129 @@ def decode_tick(byte: int) -> dict:
     return {"frame_lo": byte >> 6, "chunk": chunk, "idle": not chunk & FLAG}
 
 
+# --- The digital word (§8.8) ----------------------------------------------------------------------
+def read_inputs(word: int) -> list[str]:
+    """The lever's and the button's state as a board reads them from the digital word: a state bit
+    is "not_measured" whenever its not-measured bit is set, whatever its own value; reserved bits
+    are not read."""
+    if not 0 <= word <= 0xFFFF:
+        raise ValueError(f"digital word {word} is not 16 bits")
+    states = []
+    for k in range(len(INPUTS)):
+        if word >> (k + 8) & 1:
+            states.append("not_measured")
+        else:
+            states.append("pressed" if word >> k & 1 else "released")
+    return states
+
+
 # --- The data frame (§8.3) ------------------------------------------------------------------------
-def encode_frame(counter: int, frame_lo: int, channels: list[int], slow: int) -> bytes:
+def _carries(layout: str) -> tuple[bool, bool]:
+    """(slow word, digital word) for a v1.2 layout."""
+    return {"full": (True, True), "slow_only": (True, False), "digital_only": (False, True)}[layout]
+
+
+def frame_length(n_ch: int, *, version: str, layout: str = "full") -> int:
+    """v1.1: 7 + 2 * n_ch bytes. v1.2: 9 + 2 * n_ch with both words (layout `00`), 7 + 2 * n_ch with
+    one (`10`, `11`): sync, seq, byte 2, the channels, the words, the CRC (§8.3)."""
+    _check_version(version)
+    if version == "1.1":
+        return 7 + 2 * n_ch
+    slow, digital = _carries(layout)
+    return 5 + 2 * n_ch + 2 * slow + 2 * digital
+
+
+def encode_frame(counter: int, frame_lo: int, channels: list[int], slow: int, *, version: str,
+                 digital: int = 0, layout: str = "full") -> bytes:
     """The data frame for these fields; n_ch is len(channels).
 
-    Any n_ch from 0 to 255 is encoded with a correct CRC, so that the golden files can hold frames
-    the board must refuse (n_ch outside 8-16); a hub never sends one.
-    Layout: 0xA5; seq = counter (6 bits) << 2 | frame_lo; n_ch; each channel as 16-bit two's
-    complement little-endian; the slow word little-endian; the CRC-16 little-endian over every byte
-    from 1 to the one before it.
+    Any n_ch the byte allows (0-255 in v1.1, 0-31 in v1.2, whose byte 2 holds it in bits 4..0) is
+    encoded with a correct CRC, and in v1.2 any digital word (reserved bits included), so that the
+    golden files can hold frames the board must refuse or count; a hub never sends one.
+    Layout: 0xA5; seq = counter (6 bits) << 2 | frame_lo; byte 2 (v1.1: n_ch; v1.2: the layout flag
+    in bits 7..6, bit 5 zero, n_ch in bits 4..0); each channel as 16-bit two's complement
+    little-endian; the slow word, then (v1.2) the digital word, each little-endian and each only
+    if the layout carries it; the CRC-16 little-endian over every byte from 1 to the one before it.
+    A word the layout does not carry must be 0 here.
     """
+    _check_version(version)
     if not 0 <= counter <= 63:
         raise ValueError(f"counter {counter} is not 6 bits")
     if not 0 <= frame_lo <= 3:
         raise ValueError(f"frame_lo {frame_lo} is not 2 bits")
-    if not 0 <= len(channels) <= 255:
-        raise ValueError("n_ch must fit a byte")
     if not 0 <= slow <= 0xFFFF:
         raise ValueError(f"slow word {slow} is not 16 bits")
-    body = bytearray([counter << 2 | frame_lo, len(channels)])
+    if not 0 <= digital <= 0xFFFF:
+        raise ValueError(f"digital word {digital} is not 16 bits")
+    n_ch = len(channels)
+    if version == "1.1":
+        if digital or layout != "full":
+            raise ValueError("format v1.1 has no digital word and no layout flag")
+        if n_ch > 255:
+            raise ValueError("n_ch must fit a byte")
+        byte2, words = n_ch, [slow]
+    else:
+        if n_ch > 0x1F:
+            raise ValueError("n_ch must fit byte 2's five bits")
+        carry_slow, carry_digital = _carries(layout)
+        if (not carry_slow and slow) or (not carry_digital and digital):
+            raise ValueError(f"layout {layout} does not carry a word that is not 0")
+        byte2 = LAYOUTS[layout] << 6 | n_ch
+        words = [w for w, carried in ((slow, carry_slow), (digital, carry_digital)) if carried]
+    body = bytearray([counter << 2 | frame_lo, byte2])
     for value in channels:
         if not -32768 <= value <= 32767:
             raise ValueError(f"channel value {value} is not 16-bit two's complement")
         body += (value & 0xFFFF).to_bytes(2, "little")
-    body += slow.to_bytes(2, "little")
+    for word in words:
+        body += word.to_bytes(2, "little")
     return bytes([SYNC]) + bytes(body) + crc16(body).to_bytes(2, "little")
 
 
-def frame_length(n_ch: int) -> int:
-    """7 + 2 * n_ch bytes (§8.3): sync, seq, n_ch, the channels, the slow word, the CRC."""
-    return 7 + 2 * n_ch
+def _judge_byte_2(byte2: int, version: str) -> tuple[dict | None, str, int]:
+    """Byte 2's verdict, judged as soon as it arrives: (a failure or None, the layout, n_ch).
+
+    v1.2: the layout flag first (bits 7..6 = `01`, or bit 5 set: bad_layout, carrying the whole
+    byte), then n_ch from bits 4..0 (outside 8-16: bad_nch). v1.1: the byte is n_ch."""
+    if version == "1.1":
+        n_ch, layout = byte2, "full"
+    else:
+        if byte2 >> 6 == 0b01 or byte2 & 0x20:
+            return {"ok": False, "error": "bad_layout", "byte_2": byte2}, "", 0
+        n_ch, layout = byte2 & 0x1F, LAYOUT_NAMES[byte2 >> 6]
+    if not N_CH_MIN <= n_ch <= N_CH_MAX:
+        return {"ok": False, "error": "bad_nch", "n_ch": n_ch}, layout, n_ch
+    return None, layout, n_ch
 
 
-def decode_frame(data: bytes) -> dict:
+def decode_frame(data: bytes, *, version: str) -> dict:
     """Read one data frame from the start of `data`; bytes after the frame are not read.
 
     Judged in this order, the first failure wins:
     - no byte at all: short;
     - a first byte other than 0xA5: no_sync;
-    - fewer than 3 bytes (no n_ch yet): short;
+    - fewer than 3 bytes (no byte 2 yet): short;
+    - v1.2: byte 2's layout flag `01`, or its bit 5 set: bad_layout;
     - n_ch outside 8-16: bad_nch (§8.3: handled like a CRC failure);
-    - fewer than 7 + 2 * n_ch bytes: short;
+    - fewer bytes than the frame's length: short;
     - the CRC in the frame (`got`) differs from the CRC recomputed over bytes 1 to the one before
       it (`want`): bad_crc.
-    A good frame gives its fields; `not_measured` lists the channels holding 0x8000.
+    A good frame gives its fields; `not_measured` lists the channels holding 0x8000. In v1.2 it
+    also gives the layout, the digital word as received (reserved bits included: never a failure),
+    the inputs it reports and whether any reserved bit is set (`unknown`); a word the layout does
+    not carry reads 0, and a frame without the digital word reports no inputs (None).
     """
+    _check_version(version)
     if not data:
         return {"ok": False, "error": "short"}
     if data[0] != SYNC:
         return {"ok": False, "error": "no_sync"}
     if len(data) < 3:
         return {"ok": False, "error": "short"}
-    n_ch = data[2]
-    if not N_CH_MIN <= n_ch <= N_CH_MAX:
-        return {"ok": False, "error": "bad_nch", "n_ch": n_ch}
-    end = frame_length(n_ch)
+    failure, layout, n_ch = _judge_byte_2(data[2], version)
+    if failure:
+        return failure
+    end = frame_length(n_ch, version=version, layout=layout)
     if len(data) < end:
         return {"ok": False, "error": "short"}
     got = int.from_bytes(data[end - 2 : end], "little")
@@ -133,36 +234,51 @@ def decode_frame(data: bytes) -> dict:
         return {"ok": False, "error": "bad_crc", "got": got, "want": want}
     seq = data[1]
     channels = [int.from_bytes(data[3 + 2 * k : 5 + 2 * k], "little", signed=True) for k in range(n_ch)]
+    frame = {"ok": True, "counter": seq >> 2, "frame_lo": seq & 0b11}
+    words = data[3 + 2 * n_ch : end - 2]
+    if version == "1.1":
+        return {**frame, "n_ch": n_ch, "channels": channels,
+                "not_measured": [k for k, v in enumerate(channels) if v == NOT_MEASURED],
+                "slow": int.from_bytes(words, "little")}
+    carry_slow, carry_digital = _carries(layout)
+    slow = int.from_bytes(words[:2], "little") if carry_slow else 0
+    digital = int.from_bytes(words[-2:], "little") if carry_digital else 0
     return {
-        "ok": True,
-        "counter": seq >> 2,
-        "frame_lo": seq & 0b11,
+        **frame,
+        "layout": layout,
         "n_ch": n_ch,
         "channels": channels,
         "not_measured": [k for k, v in enumerate(channels) if v == NOT_MEASURED],
-        "slow": int.from_bytes(data[end - 4 : end - 2], "little"),
+        "slow": slow,
+        "digital": digital,
+        "inputs": read_inputs(digital) if carry_digital else None,
+        "unknown": bool(digital & ~DEFINED_BITS & 0xFFFF),
     }
 
 
-def receive(stream: bytes) -> dict:
-    """The reference receiver's rule: every result a byte stream gives, in order, and how many
-    sync candidates failed.
+def receive(stream: bytes, *, version: str) -> dict:
+    """The reference receiver's rule: every result a byte stream gives, in order, and its counts.
 
     Hunting, every byte other than 0xA5 is skipped (the hub's idle 0x55 among them). A 0xA5 begins
-    a candidate frame. Its third byte, n_ch, is judged at once: outside 8-16 the candidate fails
-    (bad_nch). Otherwise the candidate ends 7 + 2 * n_ch bytes after its 0xA5 and is judged by its
-    CRC: a good frame, or a failed candidate (bad_crc). After a good frame, hunting resumes after
-    its last byte. After a failed candidate, hunting resumes at the byte after its 0xA5: its other
-    bytes are scanned again, so a frame cut short never swallows a good frame behind it. A
-    candidate still incomplete when the stream ends gives nothing.
+    a candidate frame. Its third byte is judged at once: in v1.2 a layout flag `01` or bit 5 set
+    fails the candidate (bad_layout); then n_ch outside 8-16 fails it (bad_nch). Otherwise the
+    candidate ends at the frame's length after its 0xA5 and is judged by its CRC: a good frame, or
+    a failed candidate (bad_crc). After a good frame, hunting resumes after its last byte. After a
+    failed candidate, hunting resumes at the byte after its 0xA5: its other bytes are scanned
+    again, so a frame cut short never swallows a good frame behind it. A candidate still
+    incomplete when the stream ends gives nothing.
 
     `resync_candidates` counts every candidate that failed, those found while scanning again
     included: a diagnostic of the receiver's hunting, agreed with wl-sync on 2026-12-19. It is not
     the board's bad-frame count, which is per tick (§8.7) and is not the receiver's to give.
-    Returns {"results": [...], "resync_candidates": n}.
+    v1.2 adds `unknown_inputs`: good frames whose digital word has a reserved bit set, one count
+    each (§8.8). Such a frame is a good frame like any other.
+    Returns {"results": [...], "resync_candidates": n} (and "unknown_inputs" in v1.2).
     """
+    _check_version(version)
     results = []
     failed = 0
+    unknown = 0
     i = 0
     while i < len(stream):
         if stream[i] != SYNC:
@@ -170,69 +286,85 @@ def receive(stream: bytes) -> dict:
             continue
         if i + 3 > len(stream):
             break
-        n_ch = stream[i + 2]
-        if not N_CH_MIN <= n_ch <= N_CH_MAX:
-            results.append({"ok": False, "error": "bad_nch", "n_ch": n_ch})
+        failure, layout, n_ch = _judge_byte_2(stream[i + 2], version)
+        if failure:
+            results.append(failure)
             failed += 1
             i += 1
             continue
-        end = i + frame_length(n_ch)
+        end = i + frame_length(n_ch, version=version, layout=layout)
         if end > len(stream):
             break
-        result = decode_frame(stream[i:end])
+        result = decode_frame(stream[i:end], version=version)
         results.append(result)
         if result["ok"]:
+            if version == "1.2" and result["unknown"]:
+                unknown += 1
             i = end
         else:
             failed += 1
             i += 1
-    return {"results": results, "resync_candidates": failed}
+    out = {"results": results, "resync_candidates": failed}
+    if version == "1.2":
+        out["unknown_inputs"] = unknown
+    return out
 
 
 # --- Commands (§8.5; Calls 4 and 5) ---------------------------------------------------------------
-OPCODES = {"PD_THRESH": 1, "PING": 2}
+OPCODES = {"PD_THRESH": 1, "PING": 2, "LEVER_THRESH": 3}
+
+# opcode -> payload chunks (§8.5): PD_THRESH 5, PING none; v1.2 adds LEVER_THRESH, 6.
+PAYLOAD_CHUNKS = {"1.1": {1: 5, 2: 0}, "1.2": {1: 5, 2: 0, 3: 6}}
+RESULTS = {"accepted": 0, "bad_check": 1, "unknown_opcode": 2, "bad_length": 3}  # sub-slot 13's codes
 
 
-def encode_command(command: dict) -> bytes:
+def encode_command(command: dict, *, version: str) -> bytes:
     """The flagged chunks of one command, without the idle chunks around it.
 
     Every chunk has bit 5 set and carries 5 data bits. Opcode, then the payload (most significant
     first, padded with leading zero bits), then the check = (opcode + every payload chunk's data
     value) mod 32 (Call 4). PD_THRESH: payload 5 chunks = 25 bits, one zero pad bit, then PD1 and
-    PD2, 12 bits each. PING: no payload.
+    PD2, 12 bits each. PING: no payload. LEVER_THRESH (v1.2 only): payload 6 chunks = 30 bits, no
+    pad, the threshold then the hysteresis, 15 bits each.
     """
+    _check_version(version)
     op = command["op"]
+    if op not in OPCODES or OPCODES[op] not in PAYLOAD_CHUNKS[version]:
+        raise ValueError(f"no opcode {op!r} in format v{version}")
     if op == "PD_THRESH":
         pd1, pd2 = command["pd1"], command["pd2"]
         for v in (pd1, pd2):
             if not 0 <= v <= 0xFFF:
                 raise ValueError(f"threshold {v} is not 12 bits")
         bits = pd1 << 12 | pd2  # bit 24, the pad, is zero
-        payload = [(bits >> shift) & 0x1F for shift in (20, 15, 10, 5, 0)]
-    elif op == "PING":
-        payload = []
+    elif op == "LEVER_THRESH":
+        t, h = command["threshold"], command["hysteresis"]
+        for v in (t, h):
+            if not 0 <= v <= LEVER_CODE_MAX:
+                raise ValueError(f"lever value {v} is not 15 bits")
+        bits = t << 15 | h
     else:
-        raise ValueError(f"no opcode {op!r} in format v1.1")
+        bits = 0
     opcode = OPCODES[op]
+    n = PAYLOAD_CHUNKS[version][opcode]
+    payload = [(bits >> 5 * (n - 1 - k)) & 0x1F for k in range(n)]
     check = (opcode + sum(payload)) % 32
     return bytes(FLAG | value for value in [opcode, *payload, check])
 
 
-PAYLOAD_CHUNKS = {1: 5, 2: 0}  # opcode -> payload chunks (§8.5): PD_THRESH 5, PING none
-RESULTS = {"accepted": 0, "bad_check": 1, "unknown_opcode": 2, "bad_length": 3}  # sub-slot 13's codes
-
-
-def judge_command(run: bytes) -> dict:
+def judge_command(run: bytes, *, version: str) -> dict:
     """The hub's verdict on one run of flagged chunks, judged when the idle chunk closing it
     arrives (§8.7). `run` holds the chunks as sent (bit 5 set; bits 7..6, a tick's frame_lo, are
     not part of a chunk and must be zero here).
 
     The first chunk's data bits are the opcode; the last chunk's are the check reported in the ack
     (for a run of one chunk, the opcode chunk is also its last). Rejections, first match wins
-    (§8.7): an opcode other than 1 or 2 -> unknown_opcode; a run length other than 2 + the
-    opcode's payload chunks -> bad_length; a check other than (opcode + every payload chunk's data
-    value) mod 32, or a PD_THRESH pad bit not zero -> bad_check. Otherwise the command is accepted.
+    (§8.7): an opcode other than 1 or 2 (v1.1), or 1, 2 or 3 (v1.2) -> unknown_opcode; a run length
+    other than 2 + the opcode's payload chunks -> bad_length; a check other than (opcode + every
+    payload chunk's data value) mod 32, or a PD_THRESH pad bit not zero -> bad_check. Otherwise the
+    command is accepted. LEVER_THRESH has no pad bit, and every pair it carries is accepted.
     """
+    _check_version(version)
     if not run:
         raise ValueError("a run holds at least one flagged chunk")
     for chunk in run:
@@ -240,13 +372,14 @@ def judge_command(run: bytes) -> dict:
             raise ValueError(f"chunk {chunk:#x} is not a flagged 6-bit chunk")
     values = [chunk & 0x1F for chunk in run]
     opcode, check = values[0], values[-1]
+    payload_chunks = PAYLOAD_CHUNKS[version]
 
     def rejected(why: str) -> dict:
         return {"verdict": "rejected", "why": why, "opcode": opcode, "check": check, "result": RESULTS[why]}
 
-    if opcode not in PAYLOAD_CHUNKS:
+    if opcode not in payload_chunks:
         return rejected("unknown_opcode")
-    if len(values) != 2 + PAYLOAD_CHUNKS[opcode]:
+    if len(values) != 2 + payload_chunks[opcode]:
         return rejected("bad_length")
     payload = values[1:-1]
     if (opcode + sum(payload)) % 32 != check:
@@ -257,12 +390,15 @@ def judge_command(run: bytes) -> dict:
     bits = 0
     for value in payload:  # most significant first
         bits = bits << 5 | value
+    if opcode == 3:
+        return {"verdict": "accepted", "op": "LEVER_THRESH", "threshold": bits >> 15, "hysteresis": bits & 0x7FFF,
+                **ack}
     if bits >> 24:  # the one pad bit ahead of PD1 and PD2
         return rejected("bad_check")
     return {"verdict": "accepted", "op": "PD_THRESH", "pd1": bits >> 12, "pd2": bits & 0xFFF, **ack}
 
 
-def read_commands(chunks: bytes) -> list[dict]:
+def read_commands(chunks: bytes, *, version: str) -> list[dict]:
     """Every verdict a hub gives for a sequence of tick chunks, from power-up (§8.5, §8.7).
 
     A chunk with bit 5 clear is idle, whatever its data bits. Until it has seen an idle chunk the
@@ -271,6 +407,7 @@ def read_commands(chunks: bytes) -> list[dict]:
     arrives; a run the sequence ends inside gives nothing. (A break in the ticks, which also
     discards and waits for idle, is not a chunk and has no place in this sequence.)
     """
+    _check_version(version)
     verdicts = []
     seen_idle = False
     run = bytearray()
@@ -279,7 +416,7 @@ def read_commands(chunks: bytes) -> list[dict]:
             raise ValueError(f"chunk {chunk:#x} is not 6 bits")
         if not chunk & FLAG:
             if run:
-                verdicts.append(judge_command(bytes(run)))
+                verdicts.append(judge_command(bytes(run), version=version))
                 run.clear()
             seen_idle = True
         elif seen_idle:
@@ -291,7 +428,10 @@ def read_commands(chunks: bytes) -> list[dict]:
 @dataclass(frozen=True)
 class SlowState:
     """What the slow word reports, one field per item of §8.4. Values wider than their sub-slot's
-    field are masked to it (phantom currents saturate at 255, as Call 6 says)."""
+    field are masked to it (phantom currents saturate at 255, as Call 6 says).
+
+    v1.1 has eight channels' flags and reasons; v1.2 has sixteen (`reasons` holds 8 or 16 values,
+    and the flags 8 or 16 bits), and adds the booth inputs' lockout and the lever's threshold."""
 
     fw: tuple[int, int, int]  # firmware major, minor, patch
     unit_id: int  # 32 bits; 0xFFFF_FFFF = no valid unit block
@@ -308,19 +448,35 @@ class SlowState:
     amb_conv: int  # the OPT4001's conversion-time field, 4 bits
     nm_flags: int  # bit k = channel k not measured
     clip_flags: int  # bit k = channel k clipped
-    reasons: tuple[int, ...]  # 8 reasons, 4 bits each (§11)
+    reasons: tuple[int, ...]  # one reason per channel, 4 bits each (§11): 8 in v1.1, 16 in v1.2
     lost_ticks: int  # wrapping byte
     rejected: int  # rejected commands of any reason, wrapping byte
     phantom_100ua: tuple[int, int]  # mic 1, mic 2 phantom current, 0.1 mA
+    booth_lockout_100us: int = 0  # v1.2: the booth inputs' lockout in force, 0.1 ms (sub-slot 17)
+    lever: tuple[int, int, bool] = (0, 0, False)  # v1.2: (threshold, hysteresis, hub default) (24, 25)
 
 
-def slow_word(s: SlowState, sub: int) -> int:
+def _n_reasons(version: str) -> int:
+    return 8 if version == "1.1" else 16
+
+
+def slow_word(s: SlowState, sub: int, *, version: str) -> int:
     """The 16-bit slow word for sub-slot `sub` (0-63), bit by bit as Call 6 (§8.7) lists it."""
+    _check_version(version)
     if not 0 <= sub <= 63:
         raise ValueError(f"sub-slot {sub} is not 0-63")
+    if len(s.reasons) != _n_reasons(version):
+        raise ValueError(f"format v{version} has {_n_reasons(version)} reasons, not {len(s.reasons)}")
     lo_hi = lambda lo, hi: (lo & 0xFF) | (hi & 0xFF) << 8  # noqa: E731
+
+    def nibbles(first: int) -> int:
+        word = 0
+        for k in range(4):
+            word |= (s.reasons[first + k] & 0xF) << 4 * k
+        return word
+
     if sub == 0:
-        return lo_hi(s.fw[0], FORMAT_VERSION)
+        return lo_hi(s.fw[0], FORMAT_VERSIONS[version])
     if sub == 1:
         return lo_hi(s.fw[2], s.fw[1])
     if sub == 2:
@@ -354,27 +510,46 @@ def slow_word(s: SlowState, sub: int) -> int:
     if sub == 19:
         return lo_hi(s.nm_flags, s.clip_flags)
     if sub in (20, 21):
-        word = 0
-        for k in range(4):
-            word |= (s.reasons[4 * (sub - 20) + k] & 0xF) << 4 * k
-        return word
+        return nibbles(4 * (sub - 20))
     if sub == 22:
         return lo_hi(s.lost_ticks, s.rejected)
     if sub == 23:
         return lo_hi(min(s.phantom_100ua[0], 255), min(s.phantom_100ua[1], 255))
-    return 0x0000  # 17, 18, 24-63: reserved
+    if version == "1.2":
+        if sub == 17:
+            return s.booth_lockout_100us & 0xFFFF
+        if sub == 24:
+            threshold, _, default = s.lever
+            return (threshold & 0x7FFF) | (0x8000 if default else 0)
+        if sub == 25:
+            return s.lever[1] & 0x7FFF
+        if sub == 26:
+            return lo_hi(s.nm_flags >> 8, s.clip_flags >> 8)
+        if sub in (27, 28):
+            return nibbles(8 + 4 * (sub - 27))
+    return 0x0000  # v1.1: 17, 18, 24-63 reserved; v1.2: 18, 29-63
 
 
-def read_slow(words: list[int]) -> SlowState:
+def read_slow(words: list[int], *, version: str) -> SlowState:
     """The board's reading of the 64 sub-slots, `words[k]` being sub-slot k, by Call 6 (§8.7): each
     field from its own bits. The format version (sub-slot 0's high byte) and the bits Call 6 sends
     as zero are not part of the state."""
+    _check_version(version)
     if len(words) != 64:
         raise ValueError(f"{len(words)} words, not 64")
     lo = lambda w: w & 0xFF  # noqa: E731
     hi = lambda w: w >> 8 & 0xFF  # noqa: E731
     temp = words[10] & 0xFFFF
     w13 = words[13]
+    reasons = [words[20 + k // 4] >> 4 * (k % 4) & 0xF for k in range(8)]
+    nm, clip = lo(words[19]), hi(words[19])
+    extra = {}
+    if version == "1.2":
+        reasons += [words[27 + k // 4] >> 4 * (k % 4) & 0xF for k in range(8)]
+        nm |= lo(words[26]) << 8
+        clip |= hi(words[26]) << 8
+        extra = {"booth_lockout_100us": words[17] & 0xFFFF,
+                 "lever": (words[24] & 0x7FFF, words[25] & 0x7FFF, bool(words[24] & 0x8000))}
     return SlowState(
         fw=(lo(words[0]), hi(words[1]), lo(words[1])),
         unit_id=(words[3] & 0xFFFF) << 16 | words[2] & 0xFFFF,
@@ -389,18 +564,20 @@ def read_slow(words: list[int]) -> SlowState:
         amb_exponent=words[15] >> 4 & 0xF,
         amb_mantissa=(words[15] & 0xF) << 16 | words[14] & 0xFFFF,
         amb_conv=words[16] & 0xF,
-        nm_flags=lo(words[19]),
-        clip_flags=hi(words[19]),
-        reasons=tuple(words[20 + k // 4] >> 4 * (k % 4) & 0xF for k in range(8)),
+        nm_flags=nm,
+        clip_flags=clip,
+        reasons=tuple(reasons),
         lost_ticks=lo(words[22]),
         rejected=hi(words[22]),
         phantom_100ua=(lo(words[23]), hi(words[23])),
+        **extra,
     )
 
 
-def slow_state_expect(s: SlowState) -> dict:
-    """A state in the golden `slow` cases' form (golden/link-v1.1/README.md), keys in a fixed order."""
-    return {
+def slow_state_expect(s: SlowState, *, version: str) -> dict:
+    """A state in the golden `slow` cases' form (the version's golden README), keys in a fixed order."""
+    _check_version(version)
+    e = {
         "fw": list(s.fw),
         "unit_id": s.unit_id,
         "tick_to_sample_ns": s.tick_to_sample_ns,
@@ -414,17 +591,31 @@ def slow_state_expect(s: SlowState) -> dict:
         "amb_exponent": s.amb_exponent,
         "amb_mantissa": s.amb_mantissa,
         "amb_conv": s.amb_conv,
+    }
+    if version == "1.2":
+        e["booth_lockout_100us"] = s.booth_lockout_100us
+    e.update({
         "nm_flags": s.nm_flags,
         "clip_flags": s.clip_flags,
         "reasons": list(s.reasons),
         "lost_ticks": s.lost_ticks,
         "rejected": s.rejected,
         "phantom_100ua": list(s.phantom_100ua),
-    }
+    })
+    if version == "1.2":
+        threshold, hysteresis, default = s.lever
+        e["lever"] = {"threshold": threshold, "hysteresis": hysteresis, "default": default}
+    return e
 
 
-def slow_state_from_expect(e: dict) -> SlowState:
+def slow_state_from_expect(e: dict, *, version: str) -> SlowState:
     """The state a golden `slow` case's `expect` holds."""
+    _check_version(version)
+    extra = {}
+    if version == "1.2":
+        lever = e["lever"]
+        extra = {"booth_lockout_100us": e["booth_lockout_100us"],
+                 "lever": (lever["threshold"], lever["hysteresis"], lever["default"])}
     return SlowState(
         fw=tuple(e["fw"]),
         unit_id=e["unit_id"],
@@ -445,4 +636,134 @@ def slow_state_from_expect(e: dict) -> SlowState:
         lost_ticks=e["lost_ticks"],
         rejected=e["rejected"],
         phantom_100ua=tuple(e["phantom_100ua"]),
+        **extra,
     )
+
+
+# --- The lever's comparator (§5.6) and the booth inputs' debounce (§8.8) ---------------------------
+def comparator(threshold: int, hysteresis: int, codes: list[int]) -> list[bool]:
+    """The lever's pressed state after each of channel 8's codes, from released (§5.6): it sets when
+    the code is at or above the threshold and clears when it is at or below threshold - hysteresis
+    (which may be below 0); between the two it keeps its state. Where both hold (a hysteresis of 0,
+    the code at the threshold), the code is at or above the threshold, so it is pressed."""
+    pressed = False
+    out = []
+    for code in codes:
+        if code >= threshold:
+            pressed = True
+        elif code <= threshold - hysteresis:
+            pressed = False
+        out.append(pressed)
+    return out
+
+
+def encode_booth_raw(lever_code: int | None, button_closed: bool, lever_present: bool, button_present: bool,
+                     supply_ok: bool) -> bytes:
+    """One frame's booth readings in the golden `debounce` cases' form: channel 8's code,
+    little-endian (0x8000 = no reading), then bit 0 button closed, 1 lever present, 2 button
+    present, 3 supply good."""
+    if lever_code is not None and not -32767 <= lever_code <= 32767:
+        raise ValueError(f"lever code {lever_code} is not a reading")
+    code = 0x8000 if lever_code is None else lever_code & 0xFFFF
+    flags = button_closed | lever_present << 1 | button_present << 2 | supply_ok << 3
+    return code.to_bytes(2, "little") + bytes([flags])
+
+
+def decode_booth_raws(data: bytes) -> list[tuple]:
+    """The frames of a golden `debounce` case's hex: (lever code or None, button closed, lever
+    present, button present, supply good) each."""
+    if len(data) % 3:
+        raise ValueError("three bytes a frame")
+    raws = []
+    for k in range(0, len(data), 3):
+        code = int.from_bytes(data[k : k + 2], "little", signed=True)
+        flags = data[k + 2]
+        if flags & 0xF0:
+            raise ValueError(f"flags {flags:#x}: bits 7..4 are not used")
+        raws.append((None if code == NOT_MEASURED else code, bool(flags & 1), bool(flags & 2), bool(flags & 4),
+                     bool(flags & 8)))
+    return raws
+
+
+def debounce(lockout_100us: int, threshold: int, hysteresis: int, raws: list, lever_thresh_at=()) -> tuple:
+    """The hub's digital word for each frame of booth readings, and channel 8's not-measured cause
+    in each (§5.6, §8.8). Returns (words, lever_nm), lever_nm being None (measured), "absent",
+    "supply_fault" or "no_reading" per frame.
+
+    `raws` holds one (lever code or None, button closed, lever present, button present, supply
+    good) per frame, frame 0 first, from a hub just started. `lever_thresh_at` holds (frame,
+    threshold, hysteresis): a LEVER_THRESH in force from that frame on.
+
+    The rules, from the text:
+    - The lockout is `lockout_100us` x 0.1 ms, 0 meaning 5.0 ms; N = 5 frames per 0.1 ms.
+    - Not measured: an input whose presence pin reads open, or any input while the supply reports
+      a fault, is not measured in that frame, and stays not measured until its presence pin and
+      the supply have read good for one whole lockout: a cause seen in frame k holds it through
+      frame k + N - 1, and frame k + N is measured if k + 1 to k + N were all good. A hub just
+      started has seen neither yet, as if a cause had been seen in frame -1. The lever is also not
+      measured in any frame with no reading on channel 8 (an ADC fault), for that frame alone.
+    - The lever's cause, for channel 8's reason: a supply fault in this frame first, then an open
+      presence pin in this frame; in the hold after them, the last such cause (absent, at start);
+      otherwise no reading.
+    - While not measured, the state bit is 0 and the not-measured bit (k + 8) is 1, and the lever's
+      comparator rests at released.
+    - The lever's reading is its comparator's output, stepped with every measured code; the
+      button's is its contact.
+    - In the frame an input becomes measured again, its state is its reading in that frame, and a
+      lockout starts. Otherwise, a reading that differs from the reported state, in a frame at
+      least N frames after the last transition, is a transition, reported in that frame, and
+      starts a lockout; frames inside a lockout are not read.
+    """
+    if not 0 <= lockout_100us <= LOCKOUT_MAX_100US:
+        raise ValueError(f"lockout {lockout_100us} is outside 0-{LOCKOUT_MAX_100US}")
+    n = FRAMES_PER_100US * (lockout_100us or LOCKOUT_DEFAULT_100US)
+    changes = {frame: (t, h) for frame, t, h in lever_thresh_at}
+    last_cause = [-1, -1]  # the last frame each input's presence pin or the supply read bad
+    lever_cause = "absent"
+    state = [None, None]  # None while not measured; else pressed (bool)
+    last_transition = [0, 0]
+    pressed = False  # the lever's comparator
+    words, lever_nm = [], []
+    for f, (code, button_closed, lever_present, button_present, supply_ok) in enumerate(raws):
+        threshold, hysteresis = changes.get(f, (threshold, hysteresis))
+        present = (lever_present, button_present)
+        nm_cause = [None, None]
+        for k in range(2):
+            if not supply_ok:
+                cause = "supply_fault"
+            elif not present[k]:
+                cause = "absent"
+            else:
+                cause = None
+            if cause:
+                last_cause[k] = f
+                if k == 0:
+                    lever_cause = cause
+            if f - last_cause[k] < n:
+                nm_cause[k] = cause or (lever_cause if k == 0 else "held")
+        if nm_cause[0] is None and code is None:
+            nm_cause[0] = "no_reading"
+        word = 0
+        for k in range(2):
+            if nm_cause[k]:
+                state[k] = None
+                if k == 0:
+                    pressed = False
+                word |= 1 << (k + 8)
+                continue
+            if k == 0:
+                if code >= threshold:
+                    pressed = True
+                elif code <= threshold - hysteresis:
+                    pressed = False
+                reading = pressed
+            else:
+                reading = button_closed
+            if state[k] is None:
+                state[k], last_transition[k] = reading, f
+            elif f - last_transition[k] >= n and reading != state[k]:
+                state[k], last_transition[k] = reading, f
+            word |= state[k] << k
+        words.append(word)
+        lever_nm.append(nm_cause[0])
+    return words, lever_nm

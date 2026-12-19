@@ -1,6 +1,7 @@
 //! The command chunks (§8.5, §8.7): the encoder, and the hub's parser that judges a command on
-//! the idle chunk closing it and discards any that are broken. The golden `command` and
-//! `command_stream` cases are checked in `tests/frame.rs` with the rest of the golden file.
+//! the idle chunk closing it and discards any that are broken; format v1.2, with LEVER_THRESH
+//! (opcode 3). The golden `command` and `command_stream` cases are checked in `tests/frame.rs`
+//! with the rest of the golden file.
 
 use xhub_link::command::{Command, CommandParser, Reject, Verdict, encode_command};
 
@@ -87,8 +88,13 @@ fn test_flagged_chunks_never_look_idle() {
             all.push(chunks(Command::PdThresh { pd1, pd2 }));
         }
     }
+    for threshold in 0..32768u16 {
+        for hysteresis in [0, 1, 1638, 32767, threshold, 32767 - threshold] {
+            all.push(chunks(Command::LeverThresh { threshold, hysteresis }));
+        }
+    }
     for run in all {
-        assert!(run.len() == 2 || run.len() == 7, "{run:02x?}");
+        assert!(run.len() == 2 || run.len() == 7 || run.len() == 8, "{run:02x?}");
         assert!(run.iter().all(|c| c & 0x20 != 0 && c & 0xC0 == 0), "{run:02x?}");
     }
 }
@@ -141,15 +147,20 @@ fn test_a_command_needs_idle_before_it() {
 
 #[test]
 fn test_rejections_in_order() {
-    // Unknown opcodes: 0 and 3-31, with a run of PING's length and of PD_THRESH's, and checks
-    // that would be right. The opcode is judged first, so no length or check is reached.
-    for op in [0u8].into_iter().chain(3..32) {
+    // Unknown opcodes: 0 and 4-31 (3 is LEVER_THRESH in v1.2), with a run of PING's length and of
+    // PD_THRESH's, and checks that would be right. The opcode is judged first, so no length or
+    // check is reached.
+    for op in [0u8].into_iter().chain(4..32) {
         assert_eq!(rejected(&flagged(&[op, op])), Reject::UnknownOpcode, "opcode {op}");
         let payload = [1u8, 2, 3, 4, 5];
         let check = (op + payload.iter().sum::<u8>()) % 32;
         let run = flagged(&[&[op][..], &payload, &[check]].concat());
         assert_eq!(rejected(&run), Reject::UnknownOpcode, "opcode {op}, 7 chunks");
         assert_eq!(rejected(&flagged(&[op])), Reject::UnknownOpcode, "opcode {op} alone");
+        let six = [16u8, 0, 0, 1, 19, 6];
+        let check = (op + six.iter().sum::<u8>()) % 32;
+        let run = flagged(&[&[op][..], &six, &[check]].concat());
+        assert_eq!(rejected(&run), Reject::UnknownOpcode, "opcode {op}, LEVER_THRESH's 8 chunks");
     }
     // An opcode-0 run of any wrong length is still unknown.
     for len in 1..12 {
@@ -164,6 +175,10 @@ fn test_rejections_in_order() {
     assert_eq!(rejected(&flagged(&[1, 1])), Reject::BadLength, "PD_THRESH with no payload");
     assert_eq!(rejected(&flagged(&[1, 3, 6, 12, 25, 15])), Reject::BadLength, "PD_THRESH, 4 payload chunks");
     assert_eq!(rejected(&flagged(&[1, 3, 6, 12, 25, 19, 0, 2])), Reject::BadLength, "PD_THRESH, 6 payload chunks");
+    assert_eq!(rejected(&flagged(&[3])), Reject::BadLength, "LEVER_THRESH alone");
+    assert_eq!(rejected(&flagged(&[3, 3])), Reject::BadLength, "LEVER_THRESH with no payload");
+    assert_eq!(rejected(&flagged(&[3, 16, 0, 0, 1, 19, 7])), Reject::BadLength, "LEVER_THRESH, 5 payload chunks");
+    assert_eq!(rejected(&flagged(&[3, 16, 0, 0, 1, 19, 6, 0, 13])), Reject::BadLength, "LEVER_THRESH, 7 payload chunks");
     // A long run: a length that wrapped at 256 would read 7 here.
     for len in [8, 9, 100, 255, 256, 257, 263, 519, 1000] {
         let mut run = vec![1u8];
@@ -177,6 +192,10 @@ fn test_rejections_in_order() {
         if wrong != 2 {
             assert_eq!(rejected(&flagged(&[2, wrong])), Reject::BadCheck, "PING, check {wrong}");
             assert_eq!(rejected(&flagged(&[1, 3, 6, 12, 25, 19, wrong])), Reject::BadCheck, "PD_THRESH, check {wrong}");
+        }
+        if wrong != 13 {
+            let run = flagged(&[3, 16, 0, 0, 1, 19, 6, wrong]);
+            assert_eq!(rejected(&run), Reject::BadCheck, "LEVER_THRESH, check {wrong}");
         }
     }
     // The pad bit set, with the check recomputed to match: still a bad check.
@@ -214,6 +233,10 @@ fn test_no_single_bit_error_in_a_command_applies_a_different_threshold() {
                         accepted_ok += 1;
                     }
                     Verdict::Accepted { cmd: Command::Ping, .. } | Verdict::Rejected { .. } => {}
+                    // Opcode 1 flipped to 3 has PD_THRESH's 5 payload chunks, not 6: bad length.
+                    Verdict::Accepted { cmd: cmd @ Command::LeverThresh { .. }, .. } => {
+                        panic!("chunk {k}, bit {bit}: {cmd:?}")
+                    }
                 }
             }
         }
@@ -233,7 +256,12 @@ fn test_a_two_bit_error_can_pass_the_check() {
 
 #[test]
 fn test_a_break_discards() {
-    for c in [Command::PdThresh { pd1: 819, pd2: 2048 }, Command::PdThresh { pd1: 4095, pd2: 0 }, Command::Ping] {
+    for c in [
+        Command::PdThresh { pd1: 819, pd2: 2048 },
+        Command::PdThresh { pd1: 4095, pd2: 0 },
+        Command::Ping,
+        Command::LeverThresh { threshold: 16384, hysteresis: 1638 },
+    ] {
         let run = chunks(c);
         // A break after chunk `at`: before the first, between any two, and after the last
         // (before the closing idle).
@@ -264,4 +292,81 @@ fn test_the_parser_is_small_and_never_holds_a_verdict_back() {
     assert_eq!(p.on_chunk(IDLE), None);
     // It fits in a few bytes: no buffer that grows with a run's length.
     assert!(core::mem::size_of::<CommandParser>() <= 16, "{}", core::mem::size_of::<CommandParser>());
+}
+
+#[test]
+fn test_lever_thresh_pinned_encodings() {
+    // §8.5's three (ARITH): the defaults, both values at their top, both zero.
+    let pinned = [
+        (Command::LeverThresh { threshold: 16384, hysteresis: 1638 }, "23 30 20 20 21 33 26 2d"),
+        (Command::LeverThresh { threshold: 32767, hysteresis: 32767 }, "23 3f 3f 3f 3f 3f 3f 3d"),
+        (Command::LeverThresh { threshold: 0, hysteresis: 0 }, "23 20 20 20 20 20 20 23"),
+    ];
+    for (c, want) in pinned {
+        assert_eq!(chunks(c), unhex(want), "{c:?}");
+        let check = unhex(want).last().unwrap() & 0x1F;
+        assert_eq!(judge(&chunks(c)), Verdict::Accepted { cmd: c, check }, "{c:?}");
+    }
+}
+
+#[test]
+fn test_every_lever_thresh_round_trips() {
+    for threshold in 0..32768u16 {
+        let c = Command::LeverThresh { threshold, hysteresis: 32767 - threshold };
+        let run = chunks(c);
+        assert_eq!(run.len(), 8);
+        assert_eq!(judge(&run), Verdict::Accepted { cmd: c, check: run[7] & 0x1F }, "{c:?}");
+    }
+    // Every pair is accepted: the design's warnings (a hysteresis of 0, or larger than the
+    // threshold) are wl-xcon's, not the hub's (§8.5).
+    for (threshold, hysteresis) in [(0u16, 32767u16), (100, 5000), (16384, 0), (1, 1)] {
+        let c = Command::LeverThresh { threshold, hysteresis };
+        assert!(matches!(judge(&chunks(c)), Verdict::Accepted { cmd, .. } if cmd == c), "{c:?}");
+    }
+}
+
+#[test]
+fn test_encode_refuses_a_lever_value_wider_than_15_bits() {
+    let mut out = [0xEEu8; 8];
+    for c in [
+        Command::LeverThresh { threshold: 32768, hysteresis: 0 },
+        Command::LeverThresh { threshold: 0, hysteresis: 32768 },
+        Command::LeverThresh { threshold: 0xFFFF, hysteresis: 0xFFFF },
+    ] {
+        assert_eq!(encode_command(c, &mut out), 0, "{c:?}");
+        assert_eq!(out, [0xEE; 8], "nothing written for {c:?}");
+    }
+}
+
+#[test]
+fn test_no_single_bit_error_in_a_lever_thresh_applies_a_different_setting() {
+    let set = Command::LeverThresh { threshold: 16384, hysteresis: 1638 };
+    let mut good = vec![IDLE; 3];
+    good.extend(chunks(set));
+    good.extend([IDLE; 3]);
+    assert_eq!(good.len(), 14);
+    let mut accepted_ok = 0;
+    for k in 0..14 {
+        for bit in 0..6 {
+            let mut seq = good.clone();
+            seq[k] ^= 1 << bit;
+            for v in feed(&mut CommandParser::new(), &seq) {
+                if let Verdict::Accepted { cmd: cmd @ Command::LeverThresh { .. }, .. } = v {
+                    assert_eq!(cmd, set, "chunk {k}, bit {bit}");
+                    accepted_ok += 1;
+                }
+            }
+        }
+    }
+    // As for PD_THRESH: a flip in an idle chunk's data bits changes nothing (6 chunks x 5 bits),
+    // and a flag set in idle chunk 0, 1, 12 or 13 leaves the command whole: 34 flips.
+    assert_eq!(accepted_ok, 34);
+}
+
+#[test]
+fn test_a_two_bit_error_can_pass_a_lever_thresh_check() {
+    // As §8.7's PD_THRESH example: bit 0 of the second and fifth chunks flipped keeps the sum.
+    // The board's compare of sub-slots 24-25 is what catches it.
+    let run = unhex("23 31 20 20 20 33 26 2d");
+    assert_eq!(judge(&run), Verdict::Accepted { cmd: Command::LeverThresh { threshold: 17408, hysteresis: 614 }, check: 13 });
 }

@@ -12,26 +12,39 @@
 //! the parser ignores flagged chunks until it has seen an idle one, so it never starts reading a
 //! command partway (§8.5's recovery rule).
 //!
-//! The golden `command` and `command_stream` cases (`golden/link-v1.1/cases.json`, made by the
+//! Format v1.2 adds LEVER_THRESH, opcode 3: the lever's threshold and hysteresis (§5.6), 15 bits
+//! each, in 6 payload chunks with no pad.
+//!
+//! The golden `command` and `command_stream` cases (`golden/link-v1.2/cases.json`, made by the
 //! independent Python reference `tools/linkref.py`) pin the encoder and the verdicts;
 //! `tests/frame.rs` reproduces each, and `tests/command.rs` tests the rest.
 //!
 //! Hot path: nothing here allocates or logs, and each call does a fixed amount of work.
 
-use crate::consts::CHUNK_FLAG;
+use crate::consts::{CHUNK_FLAG, LEVER_CODE_MAX};
 
 /// The five data bits of a chunk.
 const DATA: u8 = 0x1F;
 
-/// The opcodes of format v1.1 (§8.5).
+/// The opcodes of format v1.2 (§8.5): v1.1's two and LEVER_THRESH.
 const OP_PD_THRESH: u8 = 1;
 const OP_PING: u8 = 2;
+const OP_LEVER_THRESH: u8 = 3;
 
 /// PD_THRESH's payload chunks: 25 bits, one zero pad bit then PD1 and PD2, 12 bits each.
 const PD_THRESH_PAYLOAD: usize = 5;
 
-/// The longest command run in v1.1: PD_THRESH's opcode, 5 payload chunks and its check.
-const RUN_MAX: usize = 2 + PD_THRESH_PAYLOAD;
+/// LEVER_THRESH's payload chunks: 30 bits, the threshold then the hysteresis, 15 bits each.
+const LEVER_THRESH_PAYLOAD: usize = 6;
+
+/// The longest payload of any opcode.
+const PAYLOAD_MAX: usize = LEVER_THRESH_PAYLOAD;
+
+/// The longest command run in v1.2: LEVER_THRESH's opcode, 6 payload chunks and its check.
+const RUN_MAX: usize = 2 + PAYLOAD_MAX;
+
+/// A LEVER_THRESH value's 15 bits.
+const LEVER_BITS: u32 = LEVER_CODE_MAX as u32;
 
 /// A threshold code's largest value: 12 bits (§8.5).
 const THRESH_MAX: u16 = 0xFFF;
@@ -44,6 +57,20 @@ pub enum Command {
     PdThresh { pd1: u16, pd2: u16 },
     /// Opcode 2: acknowledged, and nothing changes.
     Ping,
+    /// Opcode 3 (v1.2): the lever's threshold and hysteresis, in channel 8's codes, 0-32767
+    /// (§5.6). Every pair is accepted: the design's warnings are wl-xcon's (§8.5).
+    LeverThresh { threshold: u16, hysteresis: u16 },
+}
+
+impl Command {
+    /// The command's opcode (§8.5).
+    pub const fn opcode(self) -> u8 {
+        match self {
+            Command::PdThresh { .. } => OP_PD_THRESH,
+            Command::Ping => OP_PING,
+            Command::LeverThresh { .. } => OP_LEVER_THRESH,
+        }
+    }
 }
 
 /// Why a command was rejected: the result code sent in the slow word's sub-slot 13 (§8.4).
@@ -52,7 +79,7 @@ pub enum Command {
 pub enum Reject {
     /// A wrong check, or PD_THRESH's pad bit not zero.
     BadCheck = 1,
-    /// An opcode other than 1 or 2 (0 included).
+    /// An opcode other than 1, 2 or 3 (0 included).
     UnknownOpcode = 2,
     /// A run length other than 2 + the opcode's payload chunks.
     BadLength = 3,
@@ -68,23 +95,29 @@ pub enum Verdict {
 }
 
 /// Write a command's flagged chunks to `out`, without the idle chunks around them; return how
-/// many (7 for PD_THRESH, 2 for PING). A threshold wider than 12 bits cannot be sent: it gives 0
-/// and writes nothing.
+/// many (7 for PD_THRESH, 2 for PING, 8 for LEVER_THRESH). A PD threshold wider than 12 bits, or
+/// a lever value above 32767, cannot be sent: it gives 0 and writes nothing.
 pub fn encode_command(c: Command, out: &mut [u8; 8]) -> usize {
-    let (opcode, payload, n) = match c {
+    let (bits, n) = match c {
         Command::PdThresh { pd1, pd2 } => {
             if pd1 > THRESH_MAX || pd2 > THRESH_MAX {
                 return 0;
             }
-            let bits = (pd1 as u32) << 12 | pd2 as u32; // bit 24, the pad, is zero
-            let mut p = [0u8; PD_THRESH_PAYLOAD];
-            for (k, v) in p.iter_mut().enumerate() {
-                *v = (bits >> (5 * (PD_THRESH_PAYLOAD - 1 - k))) as u8 & DATA;
-            }
-            (OP_PD_THRESH, p, PD_THRESH_PAYLOAD)
+            ((pd1 as u32) << 12 | pd2 as u32, PD_THRESH_PAYLOAD) // bit 24, the pad, is zero
         }
-        Command::Ping => (OP_PING, [0; PD_THRESH_PAYLOAD], 0),
+        Command::Ping => (0, 0),
+        Command::LeverThresh { threshold, hysteresis } => {
+            if threshold > LEVER_CODE_MAX || hysteresis > LEVER_CODE_MAX {
+                return 0;
+            }
+            ((threshold as u32) << 15 | hysteresis as u32, LEVER_THRESH_PAYLOAD)
+        }
     };
+    let opcode = c.opcode();
+    let mut payload = [0u8; PAYLOAD_MAX];
+    for (k, v) in payload[..n].iter_mut().enumerate() {
+        *v = (bits >> (5 * (n - 1 - k))) as u8 & DATA;
+    }
     let mut sum = opcode;
     out[0] = CHUNK_FLAG | opcode;
     for k in 0..n {
@@ -168,6 +201,7 @@ impl CommandParser {
         let payload = match opcode {
             OP_PD_THRESH => PD_THRESH_PAYLOAD,
             OP_PING => 0,
+            OP_LEVER_THRESH => LEVER_THRESH_PAYLOAD,
             _ => return reject(Reject::UnknownOpcode),
         };
         if self.len as usize != 2 + payload {
@@ -182,6 +216,11 @@ impl CommandParser {
             return Verdict::Accepted { cmd: Command::Ping, check };
         }
         let bits = values.iter().fold(0u32, |b, &v| b << 5 | v as u32);
+        if opcode == OP_LEVER_THRESH {
+            // No pad bit: every one of the 30 bits is a value's (§8.7).
+            let cmd = Command::LeverThresh { threshold: (bits >> 15) as u16, hysteresis: (bits & LEVER_BITS) as u16 };
+            return Verdict::Accepted { cmd, check };
+        }
         if bits >> 24 != 0 {
             return reject(Reject::BadCheck); // the pad bit
         }
