@@ -4,7 +4,7 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-19)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 7 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
+to 8 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
 LEVER_THRESH (opcode 3) and slow-word sub-slots 17 and 24-28 (design §5.6, §8.3-§8.5, §8.8). **The code
@@ -56,28 +56,38 @@ written yet, and its rev B board is still being laid out.
   P2, Task 21): charge always `0xFF`; "critical" 6.60 V, "low" 7.00 V, clearing 50 mV above. **Those two voltages
   are UNVERIFIED placeholders** (XH-010). Bits: `bay_bit(bay, PRESENT|SUPPLYING|LOW|CRITICAL)`, `USB` = bit 8.
   numpy 2.3.5 and scipy 1.16.3 are now pinned (`pyproject.toml`, `ci.yml`, `wl.yaml`).
-- **What `battery` leaves to its callers:** Task 8's `Hub` copies `BatteryReport` into `SlowState`'s `bay_mv`,
-  `power_bits` and `charge_pct`, taking USB from `bits` bit 8 only (preflight F8: `Housekeeping.usb` repeats it);
-  Task 16 reads each bay's voltage on core 1, maps a failed read to `None`, and calls `update` once per housekeeping
-  pass; Task 21 commits P2's measured table in `ChargeTable`'s form and makes it the one `Battery::new` gets.
-- **What `core` leaves to its callers:** Task 8's `Hub` takes the clip flag from `to_wire` (Shook through
-  `ShookCal::apply` first) and the ambient raw result from `Ambient::raw()`; Task 16 reads the block with
-  `UnitBlock::from_flash`, makes the `Ambient` with `conversion_time_ns(DEFAULT_CONVERSION_FIELD)`, maps an
-  I²C NACK to `SensorError::NoAck` and a bad CRC or bus error to `Fault`, and ships libm's MIT notice
-  (XH-007).
-- **What `fir` leaves to its callers:** Task 8's `Hub::on_tick` takes a `clip_in` per channel and ORs
-  `Decimator::input_clipped()` into the latched clip flags (preflight F5a), and sends `group_delay_100ns(R)` in
-  sub-slot 5; Task 16 runs one `Decimator<R>` per mic on core 0 (no timing on the RP2350 is claimed yet).
-- **What `digital` leaves to its callers (Task 8's `Hub`):** calling `Debounce::step` once per tick with
-  that tick's `BoothRaw`, putting its word in the frame, sending channel 8 as `0x8000` with reason 1, 2 or
-  4 (`Absent`, `SupplyFault`, `NoReading`) exactly when `lever_not_measured()` says so, applying an accepted
-  LEVER_THRESH with `set_lever` at the next boundary and clearing sub-slot 24's default bit, and
-  sending `lockout_100us()` in sub-slot 17. The 12.5 MBd fallback's debounce (a word every other frame)
-  is Task 8/9's.
-- **What `slow` leaves to its callers (Task 8's `Hub`):** latching the not-measured and clip flags until
-  sub-slots 19 and 26 go out, keeping the latest reason per channel, counting rejected commands (sub-slot 22;
-  `Ack::record` counts only accepted ones, mod 16), and saturating the phantom currents at 255 before they
-  enter `phantom_100ua` (a byte).
+- **(Task 8) the hub's link states, `Hub`, and the simulated session.** `core::link_state` (`no_std`):
+  `Link` (Starting → Up after 3 consistent ticks, frames from the 4th; Down after 5.5 frame periods, 110 µs,
+  without a tick, preflight F4c; idle `0x55` every 100 µs while not Up; lost ticks counted from the elapsed
+  periods; a `frame_lo` the periods do not predict, or a doubled tick, is a break, counted once and not framed;
+  the rules are pinned in design §8.7's hub-side paragraph) and `Watch`, core 1's check on core 0 (preflight
+  F5b: 5 ticks after a run's first 3 with no frame queued → idle bytes every 100 µs and stop feeding the
+  watchdog). `core::hub::Hub` (`no_std`, no allocation): `on_tick(now, tick, samples, clip_in, booth, hk, out)`
+  and `on_timer(now)`; a command judged at one tick takes effect at the next; a break, a Down or lost ticks
+  discard a command in progress; PD thresholds start at 819 and the lever at the unit block's values, both
+  flagged default, kept across Down and lost with a new `Hub`; rejected commands counted (sub-slot 22); flags
+  and reasons latched until their sub-slot goes out; Shook through `ShookCal::apply` before `to_wire`;
+  USB from `BatteryReport.bits` bit 8 only; layout `00` only (XH-011). `UnitBlock` gained the booth lockout
+  (bytes 16-17) and the lever's default threshold and hysteresis (18-21), raw, 0 meaning the default, still
+  layout version 1; `tools/unit_block.py` writes them (`--lockout`, `--lever-threshold`, `--lever-hysteresis`).
+  **`firmware/sim` (`xhub-sim`, host only):** `SimBoard` (§8.3's hold-one-frame-then-sentinel, `0x8000` and the
+  −4.75 V clamp, bad frames per tick by reason, `unknown_inputs`, the 0.5 ms no-edge rule, both fallback
+  layouts, and the read-back of 11-12, 13 and 24-25, bit 15 included, resending until the setting sent is in
+  force, preflight F3b), `Rig` (a `Hub`, a `Watch` and a `SimBoard` on one simulated line), and `run_session`.
+  The whole-session test runs 10⁶ frames with tick drops, doubles and bit flips at 1e-3 each, three gaps, sensor
+  absences, mic bursts, 1000 PD_THRESH and 100 LEVER_THRESH and a booth script: no output the board showed was
+  a plausible wrong value (7.7 s in a debug build on the build machine; the sim proves logic, not the RP2350's
+  speed). An independent `DebounceModel` checks the hub's digital word.
+- **What `Hub` leaves to its callers (Task 16):** calling `on_tick` from the tick's interrupt with that tick's
+  samples, `clip_in` from each `Decimator::input_clipped()`, the booth's raw reading and core 1's latest
+  `Housekeeping` (the battery report, the temperature, `Ambient::raw()`, the phantom currents saturated at
+  255); calling `on_timer` often enough to send each idle byte on time; and feeding the watchdog through
+  `Watch` on core 1. Times on the RP2350 are not claimed. Also Task 16's: one `Decimator<R>` per mic on core 0;
+  the block read with `UnitBlock::from_flash`; the `Ambient` made with
+  `conversion_time_ns(DEFAULT_CONVERSION_FIELD)`, an I²C NACK mapped to `SensorError::NoAck` and a bad CRC or bus
+  error to `Fault`; each bay's voltage read on core 1, a failed read mapped to `None`, `Battery::update` called
+  once per housekeeping pass; and libm's MIT notice shipped (XH-007). Task 21 commits P2's measured table in
+  `ChargeTable`'s form and makes it the one `Battery::new` gets.
 - **The golden files**, both written by `tools/make_golden.py` from `tools/linkref.py`, the independent
   Python reading of §8 (every format-dependent function takes the version, no default):
   `golden/link-v1.2/` (`cases.json`, 394 cases; its `README.md` stands alone and gives every rule the
@@ -87,21 +97,20 @@ written yet, and its rev B board is still being laid out.
   `tests/test_golden.py`), held by the Python reference only. Kinds: `crc`, `tick`, `frame`, `stream`,
   `command`, `command_stream`, `slow`, and in v1.2 `debounce`; the Rust golden test fails on a kind it has
   no check for. The `stream` cases pin the receiver's resync rule, `resync_candidates` (diagnostic) and in
-  v1.2 `unknown_inputs`; the board's `bad_frames` is per tick (§8.7) and is Task 8's to model in
-  `SimBoard`.
+  v1.2 `unknown_inputs`; the board's `bad_frames` is per tick (§8.7) and `SimBoard` models it (Task 8).
 - **A two-bit error can pass a command's check** (§8.7): the golden case
   `command_pd_thresh_819_2048_two_bits_flipped_passes` and `test_a_two_bit_error_can_pass_the_check` pin
   it, and `command_lever_thresh_16384_1638_two_bits_flipped_passes` the same for LEVER_THRESH. The guard is
   the board's read-back of sub-slots 11-12 and 24-25, bit 15 included (the golden
-  `slow_threshold_819_set_by_command` shows why); Task 8's `SimBoard` models it (preflight F3).
+  `slow_threshold_819_set_by_command` shows why); `SimBoard` models it and the session tests it (preflight F3b).
 - The checks, from the repository's root, in one chain before every commit (with rustup's `cargo` on
   `PATH`; `tests/test_crc.py` runs it too):
   `set -o pipefail; cargo test 2>&1 | grep "test result" && XHUB_REQUIRE_TOOLS=1 pytest -q 2>&1 | tail -5 && python3 tools/make_golden.py --check && wl-check .`
   The plan's Global Constraints add the target build once a target crate exists (Task 10).
 
 ## What is next
-1. Task 8: link states, `Hub`, and the simulated session.
-2. Tasks 9 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
+1. Task 9: the PIO programs on an interpreter.
+2. Tasks 10 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI

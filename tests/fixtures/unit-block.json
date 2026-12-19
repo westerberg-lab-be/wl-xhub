@@ -1,5 +1,5 @@
 {
-  "about": "Unit blocks (the plan's Call 9) written by tools/unit_block.py; firmware/core/tests/unit.rs reads each with UnitBlock::from_bytes and writes the same 32 bytes with to_bytes, and tests/test_unit_block.py has the tool reproduce them. The layout is in both files' docstrings. Not a link format: wl-sync never reads these.",
+  "about": "Unit blocks (the plan's Call 9) written by tools/unit_block.py; firmware/core/tests/unit.rs reads each with UnitBlock::from_bytes and writes the same 32 bytes with to_bytes, and tests/test_unit_block.py has the tool reproduce them. The layout is in both files' docstrings; the booth fields (bytes 16-21, 0 = the default) came with plan Task 8, and the first five blocks, written before them, keep their bytes. Not a link format: wl-sync never reads these.",
   "cases": [
     {
       "name": "unit_1_set_up",
@@ -10,6 +10,9 @@
         26214
       ],
       "tick_to_sample_ns": 65535,
+      "booth_lockout_100us": 0,
+      "lever_threshold": 0,
+      "lever_hysteresis": 0,
       "hex": "5848554201000100000033036666ffff0000000000000000000000000000e7ad"
     },
     {
@@ -21,6 +24,9 @@
         26180
       ],
       "tick_to_sample_ns": 240,
+      "booth_lockout_100us": 0,
+      "lever_threshold": 0,
+      "lever_hysteresis": 0,
       "hex": "584855420100070000003e034466f0000000000000000000000000000000facf"
     },
     {
@@ -32,6 +38,9 @@
         27852
       ],
       "tick_to_sample_ns": 0,
+      "booth_lockout_100us": 0,
+      "lever_threshold": 0,
+      "lever_hysteresis": 0,
       "hex": "58485542010078563412cdfccc6c000000000000000000000000000000006305"
     },
     {
@@ -43,6 +52,9 @@
         24576
       ],
       "tick_to_sample_ns": 65534,
+      "booth_lockout_100us": 0,
+      "lever_threshold": 0,
+      "lever_hysteresis": 0,
       "hex": "5848554201000000000099090060feff00000000000000000000000000008b08"
     },
     {
@@ -54,7 +66,52 @@
         26214
       ],
       "tick_to_sample_ns": 65535,
+      "booth_lockout_100us": 0,
+      "lever_threshold": 0,
+      "lever_hysteresis": 0,
       "hex": "584855420100feffffff33036666ffff0000000000000000000000000000d9dd"
+    },
+    {
+      "name": "unit_7_booth_set",
+      "what": "plan Task 8: a lockout of 1.0 ms and the lever's defaults set (20000, 1000)",
+      "unit_id": 7,
+      "shook": [
+        830,
+        26180
+      ],
+      "tick_to_sample_ns": 240,
+      "booth_lockout_100us": 10,
+      "lever_threshold": 20000,
+      "lever_hysteresis": 1000,
+      "hex": "584855420100070000003e034466f0000a00204ee80300000000000000007063"
+    },
+    {
+      "name": "booth_fields_lowest",
+      "what": "each booth field at its lowest set value, 1",
+      "unit_id": 1,
+      "shook": [
+        819,
+        26214
+      ],
+      "tick_to_sample_ns": 65535,
+      "booth_lockout_100us": 1,
+      "lever_threshold": 1,
+      "lever_hysteresis": 1,
+      "hex": "5848554201000100000033036666ffff0100010001000000000000000000b6ba"
+    },
+    {
+      "name": "booth_fields_highest",
+      "what": "each booth field at its highest: a lockout of 100 ms, the lever's 32767 and 32767",
+      "unit_id": 1,
+      "shook": [
+        819,
+        26214
+      ],
+      "tick_to_sample_ns": 65535,
+      "booth_lockout_100us": 1000,
+      "lever_threshold": 32767,
+      "lever_hysteresis": 32767,
+      "hex": "5848554201000100000033036666ffffe803ff7fff7f0000000000000000ff3b"
     }
   ]
 }

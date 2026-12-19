@@ -523,7 +523,7 @@ every 1.28 ms (2.56 ms in the 12.5 MBd fallback, §8.3). **[call]** layout:
 ### 8.6 Link states (hub side)
 - **Start:** after power-up the hub sends idle bytes; it starts sampling and framing after three
   consecutive ticks with consistent `frame_lo` **[call]**.
-- **Ticks stop for 5 frames (100 µs):** the hub stops sampling and sends only the idle byte `0x55`,
+- **Ticks stop for 5.5 frame periods (110 µs, pinned in §8.7):** the hub stops sampling and sends only the idle byte `0x55`,
   one every 100 µs **[call]** (a rising edge inside each byte; `0xFF` would have none). The board
   treats "idle and no frames" as link down; its hardware covers a dead hub.
 - **Ticks return:** as at start. Thresholds in force are kept (no power was lost).
@@ -607,7 +607,13 @@ where they are more exact than the text above, they govern.
 One hub-side pin goes with these, the hub's own **[call]** and not part of the agreement: the hub
 counts the link as Down (§8.6) when no tick has come for 5.5 frame periods (110 µs), five expected
 ticks missed with the same half-frame tolerance as the 1.5-frame break timer of §8.5. Four lost
-ticks are a break; five are Down.
+ticks are a break; five are Down. Two more go with it (the plan's Task 8, `firmware/core`'s
+`link_state`): a tick whose `frame_lo` is not the one the elapsed periods predict is a break, counted
+once and not framed, and the hub keeps the predicted `frame_lo` as its reference, so a flipped bit
+costs one frame; the next tick is framed if it follows either that prediction or the `frame_lo`
+received, so a board that restarted its counter also costs one frame. A second tick within half a
+frame period is a doubled tick: a break, counted once, not framed. Lost ticks are counted from the
+elapsed periods, a gap long enough to be Down counting none.
 
 ### 8.8 The digital word (v1.2)
 The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and button enter at the hub

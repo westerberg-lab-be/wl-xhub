@@ -1,0 +1,327 @@
+//! The hub: one data frame answering each tick (design §7, §8; the plan's Calls 12 and 19).
+//!
+//! [`Hub`] is core 0's frame builder. Per tick it tracks the link ([`Link`], §8.6), parses the
+//! tick's command chunk (Call 19: commands take effect at a frame boundary, which core 0 owns),
+//! steps the booth inputs' debounce (§8.8), turns each channel's sample into its wire value
+//! (§8.3, Call 7), latches the flags and reasons the slow word reports (§8.4, §8.7) and writes the
+//! frame. Core 1 gives it a [`Housekeeping`] snapshot; `Watch` (in `link_state`) is core 1's guard
+//! on it.
+//!
+//! - **Frames:** format v1.2, layout `00` (the slow word, then the digital word), nine channels,
+//!   27 bytes. The 12.5 MBd fallback's alternating layouts are not built (XH-008 decides first).
+//! - **`seq`:** its 6-bit counter advances by 1 per frame sent, never per tick, so 64 frames carry
+//!   sub-slots 0-63 once each; its `frame_lo` is the tick's.
+//! - **Commands** (§8.5, §8.7): judged when the idle chunk closing a run arrives, in effect from
+//!   the next tick's frame, acknowledged in sub-slot 13 from that frame on. A break while `Up`, or
+//!   `Down`, discards a command in progress, and the parser then waits for an idle chunk; chunks
+//!   are read only from ticks the hub frames. PD_THRESH starts at 819, flagged as the hub's
+//!   default; LEVER_THRESH starts at the unit block's lever values (16384 and 1638 where it holds
+//!   0), flagged the same way (sub-slot 24's bit 15). Both are kept across `Down` and lost with a
+//!   new `Hub`.
+//! - **Channels 0-7** come from the caller's samples; channel 2, the Shook, goes through the unit
+//!   block's calibration first, so its clip flag is judged after it (Call 7, Task 5). **Channel 8**
+//!   is the lever's code from the booth readings, or `0x8000` with reason 1, 2 or 4 in exactly the
+//!   frames the debounce says the lever is not measured, so channel 8 and bit 8 agree frame by
+//!   frame (§5.6, §8.8).
+//! - **Latches** (§8.7): a channel's not-measured and clip flags stay set until the sub-slot that
+//!   carries them (19 for channels 0-7, 26 for 8-15) has gone out; its reason is the latest since
+//!   its sub-slot (20, 21, 27 or 28) went out, 0 if none. `clip_in` (preflight F5a) adds clip
+//!   flags the wire values cannot show, such as a mic decimator whose input hit a rail.
+//! - **Counters:** lost or doubled ticks and rejected commands, each a wrapping byte (sub-slot 22).
+//!
+//! Hot path: nothing here allocates, logs or loops past a frame's 64 sub-slots or 16 channels;
+//! each tick does a fixed amount of work.
+
+use crate::battery::BatteryReport;
+use crate::fir;
+use crate::link_state::{Link, LinkState, TickEvent};
+use crate::sample::{Reason, Sample, to_wire};
+use crate::unit::UnitBlock;
+use xhub_link::command::{Command, CommandParser, Verdict};
+use xhub_link::consts::{FRAME_MAX, N_CH, N_CH_MAX};
+use xhub_link::digital::{BoothRaw, Debounce, LeverNm, LeverThresh};
+use xhub_link::frame::{DataFrame, Layout, Tick, encode_frame};
+use xhub_link::slow::{Ack, LeverThreshold, SlowState, Threshold, slow_word};
+
+/// The photodiodes' edge threshold until a PD_THRESH arrives: 819, 1.00 V at the TIA output, half
+/// the nominal 2.0 V peak white (§8.5, [call]).
+pub const PD_THRESH_DEFAULT: u16 = 819;
+
+/// The Shook's channel (§8.3).
+const SHOOK: usize = 2;
+
+/// The channels whose samples the caller gives: 0-7 (channel 8 is the lever's, from `BoothRaw`).
+const N_SAMPLED: usize = 8;
+
+/// Core 1's housekeeping snapshot, read by core 0 once per frame for the slow word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Housekeeping {
+    /// The two bays (sub-slots 6-9), from `Battery::update`. Its `bits` bit 8 is the USB bit sent.
+    pub battery: BatteryReport,
+    /// Hub temperature, 0.1 °C (sub-slot 10).
+    pub temp_decic: i16,
+    /// The ambient sensor's raw result: exponent, mantissa (from `Ambient::raw`, zeros before the
+    /// first), and the conversion-time field as written to it (sub-slots 14-16).
+    pub ambient: (u8, u32, u8),
+    /// Mic 1, mic 2 phantom current, 0.1 mA, already saturated at 255 (sub-slot 23).
+    pub phantom_100ua: [u8; 2],
+    /// USB power present, as core 1 gave it to `Battery::update`. The hub sends the battery
+    /// report's bit 8 and never reads this (preflight F8: one source for one bit).
+    pub usb: bool,
+}
+
+/// The hub's frame builder (see the module's description).
+#[derive(Clone, Debug)]
+pub struct Hub {
+    unit: UnitBlock,
+    fw: [u8; 3],
+    link: Link,
+    parser: CommandParser,
+    /// A verdict judged at the last tick, taking effect at this tick's frame boundary.
+    pending: Option<Verdict>,
+    ack: Ack,
+    rejected: u8,
+    lost_ticks: u8,
+    thresholds: [Threshold; 2],
+    lever_default: bool,
+    debounce: Debounce,
+    /// The 6-bit frame counter of the next frame.
+    seq: u8,
+    nm_latch: u16,
+    clip_latch: u16,
+    reasons: [u8; N_CH_MAX],
+}
+
+impl Hub {
+    /// A hub just powered up, running as `unit` says, with firmware version `fw` (major, minor,
+    /// patch): `Starting`, thresholds at their defaults.
+    pub fn new(unit: UnitBlock, fw: [u8; 3]) -> Self {
+        let default = Threshold { code: PD_THRESH_DEFAULT, default: true };
+        Hub {
+            unit,
+            fw,
+            link: Link::new(),
+            parser: CommandParser::new(),
+            pending: None,
+            ack: Ack::default(),
+            rejected: 0,
+            lost_ticks: 0,
+            thresholds: [default; 2],
+            lever_default: true,
+            debounce: Debounce::new(unit.lockout_in_force(), unit.lever_in_force()),
+            seq: 0,
+            nm_latch: 0,
+            clip_latch: 0,
+            reasons: [0; N_CH_MAX],
+        }
+    }
+
+    /// The link's state.
+    pub const fn state(&self) -> LinkState {
+        self.link.state()
+    }
+
+    /// PD1's and PD2's thresholds in force (sub-slots 11, 12).
+    pub const fn thresholds(&self) -> [Threshold; 2] {
+        self.thresholds
+    }
+
+    /// The lever's threshold and hysteresis in force (sub-slots 24, 25).
+    pub const fn lever(&self) -> LeverThreshold {
+        let t = self.debounce.lever();
+        LeverThreshold { threshold: t.threshold, hysteresis: t.hysteresis, default: self.lever_default }
+    }
+
+    /// The last command's acknowledgement as sub-slot 13 sends it.
+    pub const fn ack(&self) -> Ack {
+        self.ack
+    }
+
+    /// Lost or doubled ticks counted, wrapping (sub-slot 22's low byte).
+    pub const fn lost_ticks(&self) -> u8 {
+        self.lost_ticks
+    }
+
+    /// One tick at `now_ns` (the byte as received): write the frame answering it into `out` and
+    /// return its length, or return 0 when this tick is not framed (the link is not `Up`, or the
+    /// tick is a break the hub does not frame). `samples` are channels 0-7 at this tick's sample
+    /// instant; `clip_in` bit k sets channel k's clip flag (preflight F5a); `booth` is the lever's
+    /// conversion, the button, the presence pins and the supply at the same instant; `hk` is core
+    /// 1's latest snapshot.
+    pub fn on_tick(
+        &mut self,
+        now_ns: u64,
+        tick: u8,
+        samples: &[Sample; 8],
+        clip_in: u8,
+        booth: &BoothRaw,
+        hk: &Housekeeping,
+        out: &mut [u8; FRAME_MAX],
+    ) -> usize {
+        // The frame boundary: a command judged at the last tick takes effect now.
+        if let Some(v) = self.pending.take() {
+            self.apply(v);
+        }
+        let tick = Tick::from_byte(tick);
+        match self.link.on_tick(now_ns, tick.frame_lo) {
+            TickEvent::NotUp { restart } => {
+                if restart {
+                    self.parser.on_break();
+                }
+                return 0;
+            }
+            TickEvent::Break { lost } => {
+                self.lost_ticks = self.lost_ticks.wrapping_add(lost);
+                self.parser.on_break();
+                return 0;
+            }
+            TickEvent::Frame { lost } => {
+                if lost > 0 {
+                    self.lost_ticks = self.lost_ticks.wrapping_add(lost);
+                    self.parser.on_break();
+                }
+            }
+        }
+        let len = self.build(tick.frame_lo, samples, clip_in, booth, hk, out);
+        self.pending = self.parser.on_chunk(tick.chunk);
+        len
+    }
+
+    /// The timer at `now_ns`: the idle byte due now, if any (only while not `Up`). Going `Down`
+    /// discards a command in progress.
+    pub fn on_timer(&mut self, now_ns: u64) -> Option<u8> {
+        let was = self.link.state();
+        let idle = self.link.on_timer(now_ns);
+        if was == LinkState::Up && self.link.state() == LinkState::Down {
+            self.parser.on_break();
+        }
+        idle
+    }
+
+    /// Carry out a verdict at a frame boundary, and acknowledge it.
+    fn apply(&mut self, v: Verdict) {
+        self.ack.record(&v);
+        match v {
+            Verdict::Accepted { cmd: Command::PdThresh { pd1, pd2 }, .. } => {
+                self.thresholds = [Threshold { code: pd1, default: false }, Threshold { code: pd2, default: false }];
+            }
+            Verdict::Accepted { cmd: Command::LeverThresh { threshold, hysteresis }, .. } => {
+                self.debounce.set_lever(LeverThresh { threshold, hysteresis });
+                self.lever_default = false;
+            }
+            Verdict::Accepted { cmd: Command::Ping, .. } => {}
+            Verdict::Rejected { .. } => self.rejected = self.rejected.wrapping_add(1),
+        }
+    }
+
+    /// The frame for this tick.
+    fn build(
+        &mut self,
+        frame_lo: u8,
+        samples: &[Sample; 8],
+        clip_in: u8,
+        booth: &BoothRaw,
+        hk: &Housekeeping,
+        out: &mut [u8; FRAME_MAX],
+    ) -> usize {
+        let digital = self.debounce.step(booth);
+        let mut channels = [0i16; N_CH_MAX];
+        let mut nm = 0u16;
+        let mut clip = clip_in as u16;
+        for k in 0..N_CH {
+            let sample = if k < N_SAMPLED {
+                match samples[k] {
+                    Sample::Value(v) if k == SHOOK => Sample::Value(self.unit.shook.apply(v)),
+                    s => s,
+                }
+            } else {
+                lever_sample(self.debounce.lever_not_measured(), booth.lever_code)
+            };
+            let w = to_wire(sample);
+            channels[k] = w.code;
+            clip |= (w.clip as u16) << k;
+            if let Some(r) = w.nm {
+                nm |= 1 << k;
+                self.reasons[k] = r.code();
+            }
+        }
+        self.nm_latch |= nm;
+        self.clip_latch |= clip;
+
+        let sub = self.seq;
+        let slow = slow_word(&self.slow_state(hk), sub);
+        self.clear_sent_latches(sub);
+        let frame = DataFrame {
+            counter: sub,
+            frame_lo,
+            layout: Layout::Full,
+            n_ch: N_CH as u8,
+            channels,
+            slow,
+            digital,
+        };
+        let len = encode_frame(&frame, out);
+        if len > 0 {
+            self.seq = (self.seq + 1) & 0x3F;
+        }
+        len
+    }
+
+    /// Everything the slow word reports, as of this frame.
+    fn slow_state(&self, hk: &Housekeeping) -> SlowState {
+        let (amb_exponent, amb_mantissa, amb_conv) = hk.ambient;
+        SlowState {
+            fw: self.fw,
+            unit_id: self.unit.unit_id,
+            tick_to_sample_ns: self.unit.tick_to_sample_ns,
+            fir_delay_100ns: fir::group_delay_100ns(fir::R),
+            bay_mv: hk.battery.bay_mv,
+            power_bits: hk.battery.bits,
+            charge_pct: hk.battery.charge_pct,
+            temp_decic: hk.temp_decic,
+            thresholds: self.thresholds,
+            ack: self.ack,
+            amb_exponent,
+            amb_mantissa,
+            amb_conv,
+            booth_lockout_100us: self.debounce.lockout_100us(),
+            nm_flags: self.nm_latch,
+            clip_flags: self.clip_latch,
+            reasons: self.reasons,
+            lost_ticks: self.lost_ticks,
+            rejected: self.rejected,
+            phantom_100ua: hk.phantom_100ua,
+            lever: self.lever(),
+        }
+    }
+
+    /// Once a latch's sub-slot has gone out, it starts again (§8.7).
+    fn clear_sent_latches(&mut self, sub: u8) {
+        match sub {
+            19 => {
+                self.nm_latch &= 0xFF00;
+                self.clip_latch &= 0xFF00;
+            }
+            26 => {
+                self.nm_latch &= 0x00FF;
+                self.clip_latch &= 0x00FF;
+            }
+            20 => self.reasons[0..4].fill(0),
+            21 => self.reasons[4..8].fill(0),
+            27 => self.reasons[8..12].fill(0),
+            28 => self.reasons[12..16].fill(0),
+            _ => {}
+        }
+    }
+}
+
+/// Channel 8's sample: the lever's code, or not measured with the debounce's cause as its reason:
+/// 1 sensor absent (the plug), 2 sensor fault (the booth supply), 4 ADC fault (no conversion).
+fn lever_sample(nm: Option<LeverNm>, code: Option<i16>) -> Sample {
+    match (nm, code) {
+        (Some(LeverNm::Absent), _) => Sample::NotMeasured(Reason::Absent),
+        (Some(LeverNm::SupplyFault), _) => Sample::NotMeasured(Reason::Fault),
+        (Some(LeverNm::NoReading), _) | (None, None) => Sample::NotMeasured(Reason::AdcFault),
+        (None, Some(c)) => Sample::Value(c),
+    }
+}
