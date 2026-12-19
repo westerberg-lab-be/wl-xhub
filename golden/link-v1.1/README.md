@@ -6,11 +6,11 @@ v1.1, as the design's §8 defines it (`docs/superpowers/specs/2026-12-19-wl-xhub
 the hub's (`firmware/link/tests/frame.rs` here) and wl-sync's board's, which copies this folder
 at a named commit of this repository.
 
-**Stability: provisional** (`wl.yaml`, `hub-link-golden`). The receiver's resync rule and its one
-count, which the `stream` cases pin, were agreed with wl-sync on 2026-12-19
-(`docs/asks/wl-sync.md`, item 5). Until wl-sync copies the folder, cases may be added (the slow
-word's are still to come); once it has copied them, no case changes. A change to the format is a new version in
-§8, agreed with wl-sync, and a new folder (`golden/link-v1.2/`).
+**Stability: stable** (`wl.yaml`, `hub-link-golden`). The set is complete for format v1.1: it
+holds every kind of the format, the slow word's included, and every rule its cases pin was agreed
+with wl-sync on 2026-12-19, the receiver's resync rule and its one count among them
+(`docs/asks/wl-sync.md`, item 5). No case changes and none is added. A change to the format is a
+new version in §8, agreed with wl-sync, and a new folder (`golden/link-v1.2/`).
 
 ## How the file is made
 
@@ -25,8 +25,7 @@ current. Never edit `cases.json` by hand.
 A JSON list, one case a line. Each case is `{"name", "kind", "hex", "expect"}`:
 
 - `name`: unique, stable; say it when reporting a failure.
-- `kind`: `crc`, `tick`, `frame`, `stream`, `command` or `command_stream` (below). A later task
-  of the build adds `slow` (the slow word's sub-slots, §8.4).
+- `kind`: `crc`, `tick`, `frame`, `stream`, `command`, `command_stream` or `slow` (below).
 - `hex`: the bytes, lowercase hex, two digits a byte, no spaces; `""` is no bytes.
 - `expect`: what those bytes mean. Numbers are JSON integers (decimal): a CRC of `0x29B1` is
   `10673`, a slow word of `0x0100` is `256`, and channel values are signed (`-32768` is `0x8000`,
@@ -132,6 +131,49 @@ that, a run of flagged chunks is judged when the idle chunk closing it arrives, 
 sequence ends inside gives nothing. One idle chunk between two commands is enough. (A break in the
 ticks also discards a command and waits for an idle chunk; a break is not a chunk, so these cases
 cannot hold one, and the hub's tests cover it.)
+
+### `slow`: the slow word's 64 sub-slots (§8.4, §8.7)
+
+`hex` is the 64 slow words in sub-slot order, 0 to 63, each little-endian as a frame carries it:
+128 bytes, sub-slot k at bytes 2k and 2k + 1. `expect` is the state they report, one field per
+item of §8.4:
+
+```json
+{"fw": [2, 3, 4], "unit_id": 2309737967, "tick_to_sample_ns": 291, "fir_delay_100ns": 69,
+ "bay_mv": [7400, 7210], "power_bits": 421, "charge_pct": [81, 255], "temp_decic": -125,
+ "thresholds": [{"code": 819, "default": true}, {"code": 2048, "default": false}],
+ "ack": {"opcode": 1, "check": 24, "result": 0, "accepted": 9},
+ "amb_exponent": 11, "amb_mantissa": 839905, "amb_conv": 7, "nm_flags": 33, "clip_flags": 128,
+ "reasons": [1, 0, 6, 2, 0, 3, 4, 5], "lost_ticks": 17, "rejected": 200, "phantom_100ua": [48, 201]}
+```
+
+| Field | Sub-slot, bits (§8.7) |
+|---|---|
+| `fw` | major, minor, patch: 0 bits 7..0; 1 bits 15..8 and 7..0 (sub-slot 0's high byte is the format version, `1`) |
+| `unit_id` | 2 (bits 15..0), 3 (bits 31..16); `0xFFFF_FFFF` = no valid unit block |
+| `tick_to_sample_ns` | 4; `0xFFFF` = not yet measured |
+| `fir_delay_100ns` | 5, 0.1 µs |
+| `bay_mv` | 6, 7, mV; 0 = absent |
+| `power_bits` | 8 bits 8..0: 0-3 bay A present, supplying, low, critical; 4-7 bay B; 8 USB power |
+| `charge_pct` | 9 bits 7..0 bay A, 15..8 bay B; 255 = unknown |
+| `temp_decic` | 10, 0.1 °C, two's complement (signed here) |
+| `thresholds` | 11, 12: `code` bits 11..0, `default` bit 15 (the hub's own default) |
+| `ack` | 13: `opcode` bits 15..11, `check` 10..6, `result` 5..4 (as the `command` kind's), `accepted` 3..0 (mod 16) |
+| `amb_mantissa`, `amb_exponent` | 14 mantissa bits 15..0; 15 bits 3..0 mantissa bits 19..16, bits 7..4 exponent |
+| `amb_conv` | 16 bits 3..0 |
+| `nm_flags`, `clip_flags` | 19 bits 7..0 and 15..8, bit k = channel k |
+| `reasons` | 20 (channels 0-3), 21 (4-7): channel k's reason in bits 4(k mod 4)+3..4(k mod 4) |
+| `lost_ticks`, `rejected` | 22 bits 7..0 and 15..8 |
+| `phantom_100ua` | 23 bits 7..0 mic 1, 15..8 mic 2, 0.1 mA |
+
+Every other bit, and sub-slots 17, 18 and 24-63, are zero. Each case's fields fit their bits, so
+the case holds both ways: the hub's layout of the state gives the hex exactly, and the board's
+reading of the hex gives the state, every field of it. The cases: a distinct value in every field;
+every field zero (only sub-slot 0's format version is set, `0x0100`); every field at the top of its
+width; no valid unit block, no measured delay, charge unknown, both thresholds at the hub's default
+819 and no command yet; PD_THRESH(819, 819) accepted, the same codes with bit 15 clear (which is
+why the board's read-back compares bit 15, §8.7); a rejected command after five accepted, the
+coldest temperature the field holds and two channels not measured.
 
 ## What the hub's tests add
 

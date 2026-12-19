@@ -1,13 +1,14 @@
 //! The tick byte and the data frame (§8.2, §8.3), held to the golden files that the Python
 //! reference (`tools/linkref.py`, written from §8 alone) made: `golden/link-v1.1/cases.json`.
-//! The golden test here also holds the command chunks (§8.5) to their cases; their other tests are
-//! in `tests/command.rs`.
+//! The golden test here also holds the command chunks (§8.5) and the slow word (§8.4) to their
+//! cases; their other tests are in `tests/command.rs` and `tests/slow.rs`.
 
 use serde_json::{Value, json};
 use xhub_link::command::{Command, CommandParser, Reject, Verdict, encode_command};
 use xhub_link::consts::{FRAME_MAX, N_CH, N_CH_MAX, NOT_MEASURED, SYNC};
 use xhub_link::crc::crc16;
 use xhub_link::frame::{DataFrame, FrameError, FrameReceiver, Tick, decode_frame, encode_frame};
+use xhub_link::slow::{Ack, SlowState, Threshold, read_slow, slow_word};
 
 /// A small deterministic generator (SplitMix64), as in `tests/crc.rs`.
 struct SplitMix(u64);
@@ -127,6 +128,59 @@ fn command_from_expect(e: &Value) -> Command {
     }
 }
 
+/// A slow-word state in the golden files' shape (golden/link-v1.1/README.md).
+fn slow_as_expect(s: &SlowState) -> Value {
+    let t = |t: &Threshold| json!({"code": t.code, "default": t.default});
+    json!({
+        "fw": s.fw, "unit_id": s.unit_id, "tick_to_sample_ns": s.tick_to_sample_ns,
+        "fir_delay_100ns": s.fir_delay_100ns, "bay_mv": s.bay_mv, "power_bits": s.power_bits,
+        "charge_pct": s.charge_pct, "temp_decic": s.temp_decic,
+        "thresholds": [t(&s.thresholds[0]), t(&s.thresholds[1])],
+        "ack": {"opcode": s.ack.opcode, "check": s.ack.check, "result": s.ack.result, "accepted": s.ack.accepted},
+        "amb_exponent": s.amb_exponent, "amb_mantissa": s.amb_mantissa, "amb_conv": s.amb_conv,
+        "nm_flags": s.nm_flags, "clip_flags": s.clip_flags, "reasons": s.reasons,
+        "lost_ticks": s.lost_ticks, "rejected": s.rejected, "phantom_100ua": s.phantom_100ua,
+    })
+}
+
+/// A JSON integer that must fit `T`: a golden value too wide for its field fails, never truncates.
+fn int<T: TryFrom<i64>>(v: &Value) -> T {
+    T::try_from(v.as_i64().expect("an integer")).unwrap_or_else(|_| panic!("{v} does not fit its field"))
+}
+
+fn ints<T: TryFrom<i64>, const N: usize>(v: &Value) -> [T; N] {
+    let list = v.as_array().expect("a list");
+    assert_eq!(list.len(), N);
+    core::array::from_fn(|k| int(&list[k]))
+}
+
+fn slow_from_expect(e: &Value) -> SlowState {
+    let t = |v: &Value| Threshold { code: int(&v["code"]), default: v["default"].as_bool().unwrap() };
+    let a = &e["ack"];
+    SlowState {
+        fw: ints(&e["fw"]),
+        unit_id: int(&e["unit_id"]),
+        tick_to_sample_ns: int(&e["tick_to_sample_ns"]),
+        fir_delay_100ns: int(&e["fir_delay_100ns"]),
+        bay_mv: ints(&e["bay_mv"]),
+        power_bits: int(&e["power_bits"]),
+        charge_pct: ints(&e["charge_pct"]),
+        temp_decic: int(&e["temp_decic"]),
+        thresholds: [t(&e["thresholds"][0]), t(&e["thresholds"][1])],
+        ack: Ack { opcode: int(&a["opcode"]), check: int(&a["check"]), result: int(&a["result"]),
+            accepted: int(&a["accepted"]) },
+        amb_exponent: int(&e["amb_exponent"]),
+        amb_mantissa: int(&e["amb_mantissa"]),
+        amb_conv: int(&e["amb_conv"]),
+        nm_flags: int(&e["nm_flags"]),
+        clip_flags: int(&e["clip_flags"]),
+        reasons: ints(&e["reasons"]),
+        lost_ticks: int(&e["lost_ticks"]),
+        rejected: int(&e["rejected"]),
+        phantom_100ua: ints(&e["phantom_100ua"]),
+    }
+}
+
 fn check_case(case: &Value) {
     let data = unhex(case["hex"].as_str().unwrap());
     let e = &case["expect"];
@@ -167,8 +221,18 @@ fn check_case(case: &Value) {
             }
         }
         "command_stream" => assert_eq!(Value::Array(read_commands(&data)), e["verdicts"]),
-        // Slow-word cases join in Task 4 (preflight F2a) with their check here; until then a case
-        // of another kind fails rather than passing unread.
+        "slow" => {
+            // The 64 sub-slots in order, each little-endian: the state gives them, and the board's
+            // reading of them gives the state back, every field of it.
+            assert_eq!(data.len(), 128);
+            let words: [u16; 64] = core::array::from_fn(|k| u16::from_le_bytes([data[2 * k], data[2 * k + 1]]));
+            let s = slow_from_expect(e);
+            for (sub, &word) in words.iter().enumerate() {
+                assert_eq!(slow_word(&s, sub as u8), word, "sub-slot {sub}");
+            }
+            assert_eq!(slow_as_expect(&read_slow(&words)), *e);
+        }
+        // A case of a kind with no check here fails rather than passing unread.
         other => panic!("no Rust check for golden kind {other:?}"),
     }
 }

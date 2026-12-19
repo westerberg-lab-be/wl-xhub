@@ -9,3 +9,4 @@ pub mod command;
 pub mod consts;
 pub mod crc;
 pub mod frame;
+pub mod slow;

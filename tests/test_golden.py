@@ -4,7 +4,8 @@
 `tools/make_golden.py` writes `cases.json` from it. The Rust side reproduces every case in
 `firmware/link/tests/frame.rs`. Here: the reference reproduces every case, rerunning the maker
 changes no byte, and the reference agrees with facts written down outside it (the plan's frame of
-Task 1, its pinned command encodings, §8.7's two-bit example, Python's own CRC).
+Task 1, its pinned command encodings, §8.7's two-bit example, Call 6's slow word, Python's own
+CRC).
 """
 
 import binascii
@@ -29,6 +30,12 @@ TASK_1_FRAME = bytes.fromhex("a5170800000100ffffff7f6786008064009cff0001a99f")
 
 def golden_cases():
     return json.loads(GOLDEN.read_text(encoding="utf-8"))
+
+
+def slow_words(data):
+    """A `slow` case's bytes as its 64 words, each little-endian."""
+    assert len(data) == 128
+    return [int.from_bytes(data[2 * k : 2 * k + 2], "little") for k in range(64)]
 
 
 def check_case(case):
@@ -56,6 +63,12 @@ def check_case(case):
             assert linkref.encode_command(expect) == data
     elif kind == "command_stream":
         assert linkref.read_commands(data) == expect["verdicts"]
+    elif kind == "slow":
+        # The 64 sub-slots, each little-endian: the state gives them, and reading them gives it back.
+        words = slow_words(data)
+        state = linkref.slow_state_from_expect(expect)
+        assert [linkref.slow_word(state, sub) for sub in range(64)] == words
+        assert linkref.slow_state_expect(linkref.read_slow(words)) == expect
     else:
         raise AssertionError(f"unknown kind {kind!r}")
 
@@ -89,7 +102,7 @@ def test_golden_files_are_current():
 def test_golden_holds_the_cases_the_plan_names():
     cases = {c["name"]: c for c in golden_cases()}
     kinds = {c["kind"] for c in cases.values()}
-    assert kinds == {"crc", "tick", "frame", "stream", "command", "command_stream"}
+    assert kinds == {"crc", "tick", "frame", "stream", "command", "command_stream", "slow"}
 
     task1 = cases["frame_task_1"]
     assert bytes.fromhex(task1["hex"]) == TASK_1_FRAME
@@ -149,6 +162,28 @@ def test_golden_holds_the_cases_the_plan_names():
     assert cases["command_ping"]["expect"]["op"] == "PING"
     whys = {c["expect"].get("why") for c in cases.values() if c["kind"] == "command"}
     assert whys == {None, "unknown_opcode", "bad_length", "bad_check"}
+
+    # The slow word: a distinct value in every field, every field at zero and at the top of its
+    # width, the defaults before any unit block or command, and threshold 819 sent by command,
+    # which differs from the default only in bit 15 (§8.7).
+    slow = {n: c for n, c in cases.items() if c["kind"] == "slow"}
+    assert set(slow) == {
+        "slow_distinct_fields",
+        "slow_all_zero",
+        "slow_every_field_full",
+        "slow_defaults_no_unit_block",
+        "slow_threshold_819_set_by_command",
+        "slow_after_a_rejection",
+    }
+    w = {n: slow_words(bytes.fromhex(c["hex"])) for n, c in slow.items()}
+    assert w["slow_all_zero"] == [0x0100] + [0] * 63
+    full = [0xFFFF] * 24 + [0] * 40
+    full[0], full[8], full[11], full[12], full[15], full[16], full[17], full[18] = (
+        0x01FF, 0x01FF, 0x8FFF, 0x8FFF, 0x00FF, 0x000F, 0, 0)
+    assert w["slow_every_field_full"] == full
+    assert w["slow_defaults_no_unit_block"][2:5] == [0xFFFF, 0xFFFF, 0xFFFF]
+    assert w["slow_defaults_no_unit_block"][11:14] == [0x8333, 0x8333, 0x0000]
+    assert w["slow_threshold_819_set_by_command"][11:13] == [0x0333, 0x0333]
 
     # Every tick byte for frame_lo 0-3 with chunks 0x00, 0x1F and 0x20-0x3F, at least.
     ticks = {bytes.fromhex(c["hex"])[0] for c in cases.values() if c["kind"] == "tick"}
@@ -279,3 +314,48 @@ def test_reference_no_single_bit_error_applies_a_different_threshold():
             for v in linkref.read_commands(bytes(chunks)):
                 if v["verdict"] == "accepted" and v["op"] == "PD_THRESH":
                     assert (v["pd1"], v["pd2"]) == (819, 2048), (k, bit, v)
+
+
+def test_reference_agrees():
+    """The reference gives the same 64 words for every golden slow-word state."""
+    slow = [c for c in golden_cases() if c["kind"] == "slow"]
+    assert len(slow) == 6
+    for c in slow:
+        state = linkref.slow_state_from_expect(c["expect"])
+        got = b"".join(linkref.slow_word(state, sub).to_bytes(2, "little") for sub in range(64))
+        assert got.hex() == c["hex"], c["name"]
+
+
+def random_slow_state(rng):
+    """A state whose every field fits its sub-slot's width (preflight F4d)."""
+    bits = rng.getrandbits
+    return linkref.SlowState(
+        fw=(bits(8), bits(8), bits(8)),
+        unit_id=bits(32),
+        tick_to_sample_ns=bits(16),
+        fir_delay_100ns=bits(16),
+        bay_mv=(bits(16), bits(16)),
+        power_bits=bits(9),
+        charge_pct=(bits(8), bits(8)),
+        temp_decic=bits(16) - 32768,
+        thresholds=((bits(12), bool(bits(1))), (bits(12), bool(bits(1)))),
+        ack={"opcode": bits(5), "check": bits(5), "result": bits(2), "accepted": bits(4)},
+        amb_exponent=bits(4),
+        amb_mantissa=bits(20),
+        amb_conv=bits(4),
+        nm_flags=bits(8),
+        clip_flags=bits(8),
+        reasons=tuple(bits(4) for _ in range(8)),
+        lost_ticks=bits(8),
+        rejected=bits(8),
+        phantom_100ua=(bits(8), bits(8)),
+    )
+
+
+def test_reference_read_slow_inverts_slow_word():
+    rng = random.Random(0x510D)
+    for _ in range(1000):
+        s = random_slow_state(rng)
+        words = [linkref.slow_word(s, sub) for sub in range(64)]
+        assert linkref.read_slow(words) == s
+        assert linkref.slow_state_from_expect(linkref.slow_state_expect(s)) == s

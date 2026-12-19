@@ -6,8 +6,8 @@
 Every case is computed by `tools/linkref.py` (written from the design's §8 alone) from the fixed
 inputs below: no randomness, no clock, no file but this one and the reference, so a rerun writes
 the same bytes. Each case is `{"name", "kind", "hex", "expect"}`; golden/link-v1.1/README.md says
-what each kind means and how a decoder is held to it. The file changes only with a new format
-version (a new folder) or a case added to this one before wl-sync copies it.
+what each kind means and how a decoder is held to it. The set is complete for format v1.1; it
+changes only with a new format version, in a new folder.
 """
 
 from __future__ import annotations
@@ -227,8 +227,77 @@ def command_stream_cases() -> list[dict]:
     return cases
 
 
+def slow_case(name: str, s: ref.SlowState) -> dict:
+    """The 64 sub-slots in order, each little-endian, and the state they report."""
+    words = [ref.slow_word(s, sub) for sub in range(64)]
+    assert ref.read_slow(words) == s, f"{name}: a field does not fit its sub-slot"
+    data = b"".join(w.to_bytes(2, "little") for w in words)
+    return case(name, "slow", data, ref.slow_state_expect(s))
+
+
+def slow_state(**fields) -> ref.SlowState:
+    """A slow-word state: every field zero, but for those given."""
+    zero = dict(fw=(0, 0, 0), unit_id=0, tick_to_sample_ns=0, fir_delay_100ns=0, bay_mv=(0, 0), power_bits=0,
+                charge_pct=(0, 0), temp_decic=0, thresholds=((0, False), (0, False)),
+                ack={"opcode": 0, "check": 0, "result": 0, "accepted": 0}, amb_exponent=0, amb_mantissa=0,
+                amb_conv=0, nm_flags=0, clip_flags=0, reasons=(0,) * 8, lost_ticks=0, rejected=0,
+                phantom_100ua=(0, 0))
+    return ref.SlowState(**{**zero, **fields})
+
+
+def slow_cases() -> list[dict]:
+    """States whose every field fits its sub-slot's width (preflight F4d), so the words give each
+    one back exactly."""
+    distinct = slow_state(
+        fw=(2, 3, 4), unit_id=0x89AB_CDEF, tick_to_sample_ns=0x0123, fir_delay_100ns=0x0045, bay_mv=(7400, 7210),
+        power_bits=0x1A5, charge_pct=(81, 0xFF), temp_decic=-125, thresholds=((819, True), (2048, False)),
+        ack={"opcode": 1, "check": 24, "result": 0, "accepted": 9}, amb_exponent=0xB, amb_mantissa=0xC_D0E1,
+        amb_conv=0x7, nm_flags=0x21, clip_flags=0x80, reasons=(1, 0, 6, 2, 0, 3, 4, 5), lost_ticks=17,
+        rejected=200, phantom_100ua=(48, 201))
+    full = slow_state(
+        fw=(255, 255, 255), unit_id=0xFFFF_FFFF, tick_to_sample_ns=0xFFFF, fir_delay_100ns=0xFFFF,
+        bay_mv=(0xFFFF, 0xFFFF), power_bits=0x1FF, charge_pct=(255, 255), temp_decic=-1,
+        thresholds=((4095, True), (4095, True)), ack={"opcode": 31, "check": 31, "result": 3, "accepted": 15},
+        amb_exponent=15, amb_mantissa=0xF_FFFF, amb_conv=15, nm_flags=255, clip_flags=255, reasons=(15,) * 8,
+        lost_ticks=255, rejected=255, phantom_100ua=(255, 255))
+    # No valid unit block (unit ID 0xFFFF_FFFF), no measured tick-to-sample delay (0xFFFF), charge
+    # unknown (0xFF), both thresholds at the hub's default 819 with bit 15 set, no command yet.
+    # Bay A present and supplying, bay B absent; the other values are arbitrary.
+    defaults = slow_state(
+        fw=(1, 0, 0), unit_id=0xFFFF_FFFF, tick_to_sample_ns=0xFFFF, bay_mv=(7600, 0), power_bits=0x003,
+        charge_pct=(0xFF, 0xFF), temp_decic=231, thresholds=((819, True), (819, True)))
+    # PD_THRESH(819, 819) accepted (its check chunk is 0x22, data value 2): the same codes as the
+    # default, bit 15 clear. This is why the board's read-back compares bit 15 too (§8.7).
+    by_command = slow_state(
+        fw=(1, 0, 0), unit_id=0x0000_0001, tick_to_sample_ns=180, bay_mv=(7600, 0), power_bits=0x003,
+        charge_pct=(0xFF, 0xFF), temp_decic=231, thresholds=((819, False), (819, False)),
+        ack={"opcode": 1, "check": 2, "result": 0, "accepted": 1})
+    # Opcode 3 rejected as unknown after five accepted commands; the coldest temperature the field
+    # holds; PD1 and PD2 not measured (absent, fault); mic 1 clipped and its phantom saturated.
+    rejection = slow_state(
+        fw=(1, 2, 3), unit_id=0x0102_0304, tick_to_sample_ns=180, bay_mv=(6900, 7050), power_bits=0x177,
+        charge_pct=(12, 40), temp_decic=-32768, thresholds=((0, False), (4095, False)),
+        ack={"opcode": 3, "check": 3, "result": 2, "accepted": 5}, amb_exponent=3, amb_mantissa=0x0_1234,
+        amb_conv=11, nm_flags=0x60, clip_flags=0x01, reasons=(0, 0, 0, 0, 0, 1, 2, 0), lost_ticks=255,
+        rejected=1, phantom_100ua=(255, 0))
+    cases = [
+        slow_case("slow_distinct_fields", distinct),
+        slow_case("slow_all_zero", slow_state()),
+        slow_case("slow_every_field_full", full),
+        slow_case("slow_defaults_no_unit_block", defaults),
+        slow_case("slow_threshold_819_set_by_command", by_command),
+        slow_case("slow_after_a_rejection", rejection),
+    ]
+    # Call 6's words for the distinct state, worked out by hand (as in firmware/link/tests/slow.rs).
+    want = [0x0102, 0x0304, 0xCDEF, 0x89AB, 0x0123, 0x0045, 0x1CE8, 0x1C2A, 0x01A5, 0xFF51, 0xFF83, 0x8333,
+            0x0800, 0x0E09, 0xD0E1, 0x00BC, 0x0007, 0, 0, 0x8021, 0x2601, 0x5430, 0xC811, 0xC930] + [0] * 40
+    assert bytes.fromhex(cases[0]["hex"]) == b"".join(w.to_bytes(2, "little") for w in want)
+    return cases
+
+
 def all_cases() -> list[dict]:
-    return crc_cases() + tick_cases() + frame_cases() + stream_cases() + command_cases() + command_stream_cases()
+    return (crc_cases() + tick_cases() + frame_cases() + stream_cases() + command_cases() + command_stream_cases()
+            + slow_cases())
 
 
 def render() -> str:

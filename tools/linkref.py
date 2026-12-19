@@ -15,7 +15,8 @@ What it covers:
 - `encode_command`: the flagged command chunks (§8.5; Calls 4, 5).
 - `judge_command`, `read_commands`: the hub's verdict on a run of chunks, and on a sequence of
   tick chunks from power-up (§8.5, §8.7).
-- `SlowState`, `slow_word`: the 64 slow-word sub-slots (§8.4; Call 6).
+- `SlowState`, `slow_word`, `read_slow`: the 64 slow-word sub-slots (§8.4; Call 6), and the board's
+  reading of them; `slow_state_expect`, `slow_state_from_expect`: a state in the golden files' form.
 """
 
 from __future__ import annotations
@@ -362,3 +363,86 @@ def slow_word(s: SlowState, sub: int) -> int:
     if sub == 23:
         return lo_hi(min(s.phantom_100ua[0], 255), min(s.phantom_100ua[1], 255))
     return 0x0000  # 17, 18, 24-63: reserved
+
+
+def read_slow(words: list[int]) -> SlowState:
+    """The board's reading of the 64 sub-slots, `words[k]` being sub-slot k, by Call 6 (§8.7): each
+    field from its own bits. The format version (sub-slot 0's high byte) and the bits Call 6 sends
+    as zero are not part of the state."""
+    if len(words) != 64:
+        raise ValueError(f"{len(words)} words, not 64")
+    lo = lambda w: w & 0xFF  # noqa: E731
+    hi = lambda w: w >> 8 & 0xFF  # noqa: E731
+    temp = words[10] & 0xFFFF
+    w13 = words[13]
+    return SlowState(
+        fw=(lo(words[0]), hi(words[1]), lo(words[1])),
+        unit_id=(words[3] & 0xFFFF) << 16 | words[2] & 0xFFFF,
+        tick_to_sample_ns=words[4] & 0xFFFF,
+        fir_delay_100ns=words[5] & 0xFFFF,
+        bay_mv=(words[6] & 0xFFFF, words[7] & 0xFFFF),
+        power_bits=words[8] & 0x1FF,
+        charge_pct=(lo(words[9]), hi(words[9])),
+        temp_decic=temp - 0x10000 if temp & 0x8000 else temp,
+        thresholds=tuple((w & 0xFFF, bool(w & 0x8000)) for w in words[11:13]),
+        ack={"opcode": w13 >> 11 & 0x1F, "check": w13 >> 6 & 0x1F, "result": w13 >> 4 & 0x3, "accepted": w13 & 0xF},
+        amb_exponent=words[15] >> 4 & 0xF,
+        amb_mantissa=(words[15] & 0xF) << 16 | words[14] & 0xFFFF,
+        amb_conv=words[16] & 0xF,
+        nm_flags=lo(words[19]),
+        clip_flags=hi(words[19]),
+        reasons=tuple(words[20 + k // 4] >> 4 * (k % 4) & 0xF for k in range(8)),
+        lost_ticks=lo(words[22]),
+        rejected=hi(words[22]),
+        phantom_100ua=(lo(words[23]), hi(words[23])),
+    )
+
+
+def slow_state_expect(s: SlowState) -> dict:
+    """A state in the golden `slow` cases' form (golden/link-v1.1/README.md), keys in a fixed order."""
+    return {
+        "fw": list(s.fw),
+        "unit_id": s.unit_id,
+        "tick_to_sample_ns": s.tick_to_sample_ns,
+        "fir_delay_100ns": s.fir_delay_100ns,
+        "bay_mv": list(s.bay_mv),
+        "power_bits": s.power_bits,
+        "charge_pct": list(s.charge_pct),
+        "temp_decic": s.temp_decic,
+        "thresholds": [{"code": code, "default": default} for code, default in s.thresholds],
+        "ack": {k: s.ack[k] for k in ("opcode", "check", "result", "accepted")},
+        "amb_exponent": s.amb_exponent,
+        "amb_mantissa": s.amb_mantissa,
+        "amb_conv": s.amb_conv,
+        "nm_flags": s.nm_flags,
+        "clip_flags": s.clip_flags,
+        "reasons": list(s.reasons),
+        "lost_ticks": s.lost_ticks,
+        "rejected": s.rejected,
+        "phantom_100ua": list(s.phantom_100ua),
+    }
+
+
+def slow_state_from_expect(e: dict) -> SlowState:
+    """The state a golden `slow` case's `expect` holds."""
+    return SlowState(
+        fw=tuple(e["fw"]),
+        unit_id=e["unit_id"],
+        tick_to_sample_ns=e["tick_to_sample_ns"],
+        fir_delay_100ns=e["fir_delay_100ns"],
+        bay_mv=tuple(e["bay_mv"]),
+        power_bits=e["power_bits"],
+        charge_pct=tuple(e["charge_pct"]),
+        temp_decic=e["temp_decic"],
+        thresholds=tuple((t["code"], t["default"]) for t in e["thresholds"]),
+        ack=dict(e["ack"]),
+        amb_exponent=e["amb_exponent"],
+        amb_mantissa=e["amb_mantissa"],
+        amb_conv=e["amb_conv"],
+        nm_flags=e["nm_flags"],
+        clip_flags=e["clip_flags"],
+        reasons=tuple(e["reasons"]),
+        lost_ticks=e["lost_ticks"],
+        rejected=e["rejected"],
+        phantom_100ua=tuple(e["phantom_100ua"]),
+    )
