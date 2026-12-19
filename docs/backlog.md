@@ -7,7 +7,7 @@ Closing one removes its line in the commit that does the work.
 
 ## Waiting on another repository
 - **XH-001** Register wl-xhub in wl-orchestrator's registry (`scaffolded`, public), as wl-xcamacq is. — 2026-12-19, [wl.yaml](../wl.yaml) — waits on: the repository's creation on GitHub
-- **XH-008** The 12.5 MBd fallback with format v1.2: its 25-byte frame takes 20.0 µs there, the whole frame period (ARITH), so the one-line fallback no longer fits; settle with wl-sync how to fall back (design §4, §8.3). — 2026-12-19, [the design](superpowers/specs/2026-12-19-wl-xhub-design.md) — waits on: wl-sync's view; needed only if test L1 (the plan's Task 22) finds 25 MBd marginal
+- **XH-008** Keep or drop the 12.5 MBd fallback with format v1.2. A v1.2 frame of 9 channels is 27 bytes, 21.6 µs at 12.5 MBd (ARITH), so wl-sync's preference (2026-12-19) is recorded in v1.2: the digital word in alternate frames, in the slow word's place, marked by byte 2's layout flag; lever and button timing 40 µs, the lever's position 20 µs. Those frames fill the whole 20 µs with no idle, so test L1 measures that margin and the two clocks' difference (design §4, §8.3). — 2026-12-19, [the design](superpowers/specs/2026-12-19-wl-xhub-design.md) — waits on: test L1 (the plan's Task 22), then the choice with wl-sync
 
 ## Facts still to read
 - **XH-003** The ADS8588S's noise (SNR) on the ±5 V range, from TI's data sheet, and the A1 noise budget it implies (design §6, UNVERIFIED); the AD7606 family as the alternative. — 2026-12-19, [the design](superpowers/specs/2026-12-19-wl-xhub-design.md) — waits on: nothing (the plan's Task 12)

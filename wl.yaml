@@ -10,9 +10,10 @@ remote: https://github.com/westerberg-lab-be/wl-xhub.git
 
 summary: >-
   The booth sensor hub: a battery box inside the shielded booth that samples
-  eight sensor signals (two microphones, Shook, joystick X and Y, two
-  photodiode waveforms, ambient light) at one instant per tick from the sync
-  box and sends them out over plastic fiber, each photodiode's light-on edge
+  nine sensor signals (two microphones, Shook, joystick X and Y, two
+  photodiode waveforms, ambient light, the monkey's lever position) and the
+  monkey's button at one instant per tick from the sync box and sends them
+  out over plastic fiber, each photodiode's light-on edge
   on a glass fiber of its own. A board (KiCad), its RP2354A firmware (Rust),
   and the link format wl-sync's board decodes.
 
@@ -81,12 +82,14 @@ publishes:
     what: >-
       The fiber link between the hub and wl-sync's board, format v1.2, in the
       design's §8 and nowhere else: the board's tick byte (frame_lo and one
-      command chunk), the hub's data frame (sync byte, seq, n_ch, 16-bit
-      channels where 0x8000 means not measured, the slow word, the digital
-      word of the lever and button, CRC-16/IBM-3740), the 64 slow-word
-      sub-slots, the flagged command chunks (PD_THRESH, PING) and the hub's
-      link states. v1.1 was accepted by wl-sync on 2026-12-19; v1.2, which
-      adds the digital word (§8.8), was agreed with wl-sync the same day.
+      command chunk), the hub's data frame (sync byte, seq, n_ch with the
+      fallback's layout flag, 16-bit channels where 0x8000 means not
+      measured, the slow word, the digital word of the lever and button,
+      CRC-16/IBM-3740), the 64 slow-word sub-slots, the flagged command
+      chunks (PD_THRESH, PING, LEVER_THRESH) and the hub's link states. v1.1
+      was accepted by wl-sync on 2026-12-19; v1.2, which adds the digital
+      word (§8.8), the lever's position as channel 8 and LEVER_THRESH, was
+      agreed with wl-sync the same day.
       The hub's side is being built in firmware/link, at v1.1 until the
       plan's Task 5b (docs/CHECKPOINT.md); wl-sync's board has none yet.
   - name: hub-link-golden

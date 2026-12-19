@@ -7,8 +7,13 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 to 5 of 24 are done. Nothing is ordered.** The link format v1.1 (design §8) is accepted by wl-sync, whose
 board firmware is not written yet; the details agreed with wl-sync the same day are in the design's §8.7.
 **Amended the same day for the PI's lever and button:** link format **v1.2** = v1.1 plus a 16-bit digital
-word after the slow word (design §5.6, §8.8; agreed with wl-sync), 25 bytes a frame; the plan gained
-Task 5b and additions to Tasks 8, 9, 11, 13, 15, 16, 20 and 22. The code is still v1.1 until Task 5b.
+word after the slow word (design §5.6, §8.8; agreed with wl-sync); the plan gained Task 5b and additions
+to Tasks 8, 9, 11, 13, 15, 16, 20 and 22. **Amended again, before v1.2 was built, for the PI's "Position +
+pressed bit":** the lever's position is channel 8 (n_ch 9, 27 bytes a frame, 54 % at 25 MBd), its pressed
+bit comes from that position through a threshold and hysteresis, which the new command LEVER_THRESH
+(opcode 3) sets and sub-slots 24-25 read back; sub-slots 26-28 carry channels 8-15's flags and reasons;
+byte 2's bits 7..6 are the layout flag for the 12.5 MBd fallback (design §5.6, §8.3-§8.5, §8.8). Task 5b
+grew to match; Tasks 8, 9, 11-14, 16, 20 and 22 gained lines. The code is still v1.1 until Task 5b.
 The sync box's rev B board, which receives this hub's link, is still being laid out in wl-sync.
 
 - The design: `docs/superpowers/specs/2026-12-19-wl-xhub-design.md`. The plan:
@@ -62,7 +67,8 @@ The sync box's rev B board, which receives this hub's link, is still being laid 
   The plan's Global Constraints add the target build once a target crate exists (Task 10).
 
 ## What is next
-1. Task 5b: link v1.2 (`firmware/link/src/digital.rs`, the debounce, `golden/link-v1.2/`, `unknown_inputs`,
+1. Task 5b: link v1.2 (channel 8, the layout flag, `firmware/link/src/digital.rs` with the lever's comparator
+   and the debounce, LEVER_THRESH, sub-slots 24-28, `golden/link-v1.2/`, `unknown_inputs`,
    `hub-link-golden-v1.2` provisional; `golden/link-v1.1/` stays frozen).
 2. Task 6: mic decimation, in `firmware/core` (preflight F5a: `Decimator::input_clipped` and a `clip_in`
    argument to `Hub::on_tick`).
@@ -70,5 +76,8 @@ The sync box's rev B board, which receives this hub's link, is still being laid 
 4. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI
-Nothing waits on him now. Open with wl-sync: how to fall back to 12.5 MBd with v1.2 (XH-008). At the merge ask, tell him the design's §8 gained §8.7, the details agreed with
-wl-sync (the CRC named in full as CRC-16/IBM-3740), with no version change.
+Nothing waits on him now. With wl-sync: the fallback's alternate-frame layout is recorded in v1.2, and
+keeping it or dropping it waits on test L1 (XH-008); the layout flag's place (byte 2, bits 7..6) and "a
+frame with n_ch = 8 leaves channel 8 not measured" are ours, to be told to wl-sync with this commit. At
+the merge ask, tell him the design's §8 gained §8.7, the details agreed with wl-sync (the CRC named in
+full as CRC-16/IBM-3740), with no version change.
