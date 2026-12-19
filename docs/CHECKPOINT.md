@@ -4,7 +4,7 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-19)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 6 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
+to 7 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
 LEVER_THRESH (opcode 3) and slow-word sub-slots 17 and 24-28 (design §5.6, §8.3-§8.5, §8.8). **The code
@@ -47,6 +47,19 @@ written yet, and its rev B board is still being laid out.
   from the quantized taps: R = 2: 37 taps, +0.015/−0.047 dB, 66.98 dB down, 180.0 µs; R = 3: 59 taps,
   +0.012/−0.039 dB, 66.44 dB, 193.3 µs; R = 4: 75 taps, +0.013/−0.040 dB, 66.79 dB, 185.0 µs. The passband stays
   0-20 kHz. `--analog <csv>` equalizes an analog filter's droop (Call 15, for Task 14; XH-009).
+- **(Task 7) `core::battery`, the two NP-F bays (design §9; Calls 6 and 10):** `Battery::new(&ChargeTable)`
+  (panics on a table `ChargeTable::is_valid` refuses, so the hub will not start on a table it would misread) and
+  `update(bay_mv: [Option<u16>; 2], supplying, usb) -> BatteryReport { bay_mv, charge_pct, bits }`, sub-slots 6-9.
+  Below 2.0 V or no reading: absent, 0 mV, charge `0xFF`, no bits, flags forgotten (a reseated pack is judged
+  afresh). Measured table: charge interpolated, rounded half up, clamped to the end points; "low" sets at 15.0 %,
+  "critical" at 5.0 % (judged in 0.1 %), each clears 2 points past (17.0 %, 7.0 %). `PROVISIONAL` (in force until
+  P2, Task 21): charge always `0xFF`; "critical" 6.60 V, "low" 7.00 V, clearing 50 mV above. **Those two voltages
+  are UNVERIFIED placeholders** (XH-010). Bits: `bay_bit(bay, PRESENT|SUPPLYING|LOW|CRITICAL)`, `USB` = bit 8.
+  numpy 2.3.5 and scipy 1.16.3 are now pinned (`pyproject.toml`, `ci.yml`, `wl.yaml`).
+- **What `battery` leaves to its callers:** Task 8's `Hub` copies `BatteryReport` into `SlowState`'s `bay_mv`,
+  `power_bits` and `charge_pct`, taking USB from `bits` bit 8 only (preflight F8: `Housekeeping.usb` repeats it);
+  Task 16 reads each bay's voltage on core 1, maps a failed read to `None`, and calls `update` once per housekeeping
+  pass; Task 21 commits P2's measured table in `ChargeTable`'s form and makes it the one `Battery::new` gets.
 - **What `core` leaves to its callers:** Task 8's `Hub` takes the clip flag from `to_wire` (Shook through
   `ShookCal::apply` first) and the ambient raw result from `Ambient::raw()`; Task 16 reads the block with
   `UnitBlock::from_flash`, makes the `Ambient` with `conversion_time_ns(DEFAULT_CONVERSION_FIELD)`, maps an
@@ -87,8 +100,8 @@ written yet, and its rev B board is still being laid out.
   The plan's Global Constraints add the target build once a target crate exists (Task 10).
 
 ## What is next
-1. Task 7: battery logic, in `firmware/core`.
-2. Tasks 8 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
+1. Task 8: link states, `Hub`, and the simulated session.
+2. Tasks 9 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI
