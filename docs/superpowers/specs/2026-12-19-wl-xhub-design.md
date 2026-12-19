@@ -333,6 +333,14 @@ should recreate (§8.3). Every analog input is protected against ±15 V and ESD 
 
 - **Decided:** the RP2350 family. **[call] RP2354A**, the board's part (2 MB flash in package), so
   the two firmwares share a toolchain and PIO code.
+- **Requirement: the hub's clock is a crystal of ≤ ±100 ppm all-in**: initial tolerance, temperature
+  stability over the booth's range and aging over the hub's service life, summed from the chosen
+  part's datasheet. No ceramic resonator. wl-sync's link-margin model assumes exactly this figure,
+  together with the board's ±65 ppm (wl-sync, 2026-12-19: 3.22 ns of margin at 25 MBd, and 16.49 ns
+  at 12.5 MBd before the no-idle drift of XH-008). The RP2350's reference crystal, Abracon
+  ABM8-272-T3, is the starting candidate; Task 12 checks its datasheet's sum against this bound and
+  records it. A part that exceeds the bound goes back to wl-sync to re-run the margins before it is
+  chosen.
 - **[call] Division of work:** PIO for the tick receiver and CONVST, the ADC readout, and the 25 MBd
   transmitter; DMA between them. Core 0 builds frames and runs the mic FIR; core 1 does housekeeping
   (ambient sensor, battery and temperature, commands, slow word). Nothing in the frame path allocates
