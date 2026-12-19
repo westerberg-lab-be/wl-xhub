@@ -50,10 +50,19 @@ third_party:
   - name: serde_json
     constraint: "1"
     why: >-
-      Tests only (a dev-dependency of firmware/link, never in a firmware
-      image): the Rust test reads golden/link-v1.1/cases.json to hold the
-      link's codec to the Python reference's cases. With it come itoa,
-      memchr, serde_core and zmij (docs/dependencies.md).
+      Tests only (a dev-dependency of firmware/link and firmware/core, never
+      in a firmware image): the Rust tests read golden/link-v1.1/cases.json
+      to hold the link's codec to the Python reference's cases, and
+      tests/fixtures/unit-block.json to hold the unit block to the writer
+      tools/unit_block.py. With it come itoa, memchr, serde_core and zmij
+      (docs/dependencies.md).
+  - name: libm
+    constraint: "0.2"
+    why: >-
+      log10 and round for the ambient light's scale on the link (design
+      §5.5) in firmware/core, which is no_std and so has no f32 log10 of its
+      own. Compiled into the firmware: pure Rust, no dependencies of its
+      own, MIT (docs/dependencies.md).
   - name: pytest
     why: >-
       Runs the Python tests (pyproject.toml's dev extra), among them the check

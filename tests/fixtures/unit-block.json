@@ -1,0 +1,60 @@
+{
+  "about": "Unit blocks (the plan's Call 9) written by tools/unit_block.py; firmware/core/tests/unit.rs reads each with UnitBlock::from_bytes and writes the same 32 bytes with to_bytes, and tests/test_unit_block.py has the tool reproduce them. The layout is in both files' docstrings. Not a link format: wl-sync never reads these.",
+  "cases": [
+    {
+      "name": "unit_1_set_up",
+      "what": "Task 18: an ID, Shook not yet calibrated, the delay not yet measured",
+      "unit_id": 1,
+      "shook": [
+        819,
+        26214
+      ],
+      "tick_to_sample_ns": 65535,
+      "hex": "5848554201000100000033036666ffff0000000000000000000000000000e7ad"
+    },
+    {
+      "name": "unit_7_calibrated",
+      "what": "Shook calibrated (the plan's points, 830 and 26180) and the delay measured",
+      "unit_id": 7,
+      "shook": [
+        830,
+        26180
+      ],
+      "tick_to_sample_ns": 240,
+      "hex": "584855420100070000003e034466f0000000000000000000000000000000facf"
+    },
+    {
+      "name": "points_at_the_window_outer_edges",
+      "what": "each Shook point at the edge of its 0.25 V window, outward; a negative raw code",
+      "unit_id": 305419896,
+      "shook": [
+        -819,
+        27852
+      ],
+      "tick_to_sample_ns": 0,
+      "hex": "58485542010078563412cdfccc6c000000000000000000000000000000006305"
+    },
+    {
+      "name": "points_at_the_window_inner_edges",
+      "what": "each Shook point at the edge of its window, inward; unit ID 0; delay 0xFFFE",
+      "unit_id": 0,
+      "shook": [
+        2457,
+        24576
+      ],
+      "tick_to_sample_ns": 65534,
+      "hex": "5848554201000000000099090060feff00000000000000000000000000008b08"
+    },
+    {
+      "name": "the_highest_unit_id",
+      "what": "unit ID 0xFFFFFFFE, the highest; 0xFFFFFFFF means no block",
+      "unit_id": 4294967294,
+      "shook": [
+        819,
+        26214
+      ],
+      "tick_to_sample_ns": 65535,
+      "hex": "584855420100feffffff33036666ffff0000000000000000000000000000d9dd"
+    }
+  ]
+}

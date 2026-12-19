@@ -4,7 +4,7 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-19)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 4 of 23 are done. Nothing is ordered.** The link format v1.1 (design §8) is accepted by wl-sync, whose
+to 5 of 23 are done. Nothing is ordered.** The link format v1.1 (design §8) is accepted by wl-sync, whose
 board firmware is not written yet; the details agreed with wl-sync the same day are in the design's §8.7.
 The sync box's rev B board, which receives this hub's link, is still being laid out in wl-sync.
 
@@ -12,7 +12,7 @@ The sync box's rev B board, which receives this hub's link, is still being laid 
   `docs/superpowers/plans/2026-12-19-wl-xhub.md` (23 tasks: 11 firmware on the host, 6 for the boards, 6 HARDWARE).
   The PI's decisions: `docs/decisions.md`. Licenses: `LICENSES.md`. What we need of neighbors: `docs/asks/`.
   Dependencies and their licenses: `docs/dependencies.md`.
-- **Built so far:** the Rust workspace with one crate, `firmware/link` (`xhub-link`, `no_std`): the link's
+- **Built so far:** the Rust workspace; its first crate, `firmware/link` (`xhub-link`, `no_std`): the link's
   constants, its CRC-16/IBM-3740, (Task 2) the tick byte, the data frame's encoder and decoder, and
   `FrameReceiver`, the board side's byte-stream parser, (Task 3) `command`: `encode_command` and
   `CommandParser`, which judges a command on the idle chunk closing its run, rejects in §8.7's order, and
@@ -20,6 +20,22 @@ The sync box's rev B board, which receives this hub's link, is still being laid 
   `slow_word` (§8.7's table; each field masked to its bits; the sub-slot read from the counter's 6 bits),
   `read_slow` (the board's reading), and `Ack::record` for sub-slot 13. The Python test setup, CI, the
   public-repository scan, the four asks.
+- **(Task 5) `firmware/core` (`xhub-core`, `no_std`, with `libm`):** `to_wire` (Call 7: below −31129, the
+  ADC's −32768 included, leaves as −31129 with its clip flag; 32767 clips too; only `NotMeasured(reason)` is
+  `0x8000`), `Reason` 1-6 (§11); `ambient` (the OPT4001's lux from SBOS993A eq. 6, p. 19; the §5.5 scale,
+  117 klux = 29715 per preflight F4a; `Ambient` holds a reading three conversion periods, then `Stale`;
+  `SensorError::NoAck` → `Absent`, `::Fault` → `Fault`; never read → `Absent`); `shook` (`ShookCal`, the
+  line through the raw codes at 0.125 V and 4.000 V to 819 and 26214, integer-only in `apply`, rails kept
+  as rails so the clip flag survives; points outside ±0.25 V are refused); `phantom_reason` (Call 14);
+  `unit` (`UnitBlock`, 32 bytes: `XHUB`, version 1, ID, Shook points, delay, CRC-16; anything wrong, erased
+  flash included, is `DEFAULT`, unit `0xFFFF_FFFF`, via `UnitBlock::from_flash`). `tools/unit_block.py`
+  writes and reads the block for Tasks 18, 20 and 22 (preflight F8); `tests/fixtures/unit-block.json` holds
+  blocks it wrote, which the Rust reproduces.
+- **What `core` leaves to its callers:** Task 8's `Hub` takes the clip flag from `to_wire` (Shook through
+  `ShookCal::apply` first) and the ambient raw result from `Ambient::raw()`; Task 16 reads the block with
+  `UnitBlock::from_flash`, makes the `Ambient` with `conversion_time_ns(DEFAULT_CONVERSION_FIELD)`, maps an
+  I²C NACK to `SensorError::NoAck` and a bad CRC or bus error to `Fault`, and ships libm's MIT notice
+  (XH-007).
 - **What `slow` leaves to its callers (Task 8's `Hub`):** latching the not-measured and clip flags until
   sub-slot 19 goes out, keeping the latest reason per channel, counting rejected commands (sub-slot 22;
   `Ack::record` counts only accepted ones, mod 16), and saturating the phantom currents at 255 before they
@@ -39,13 +55,13 @@ The sync box's rev B board, which receives this hub's link, is still being laid 
   `slow_threshold_819_set_by_command` shows why); Task 8's `SimBoard` models it (preflight F3).
 - The checks, from the repository's root, in one chain before every commit (with rustup's `cargo` on
   `PATH`; `tests/test_crc.py` runs it too):
-  `set -o pipefail; cargo test 2>&1 | tail -3 && XHUB_REQUIRE_TOOLS=1 pytest -q 2>&1 | tail -5 && wl-check .`
+  `set -o pipefail; cargo test 2>&1 | grep "test result" && XHUB_REQUIRE_TOOLS=1 pytest -q 2>&1 | tail -5 && python3 tools/make_golden.py --check && wl-check .`
   The plan's Global Constraints add the target build once a target crate exists (Task 10).
 
 ## What is next
-1. Task 5: channel values and the unit block, in a new crate `firmware/core` (add it to the workspace's
-   `members` and `default-members`, preflight F2c), with preflight F4a and F4b's corrected test values.
-2. Tasks 6 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
+1. Task 6: mic decimation, in `firmware/core` (preflight F5a: `Decimator::input_clipped` and a `clip_in`
+   argument to `Hub::on_tick`).
+2. Tasks 7 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI

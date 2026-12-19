@@ -1,0 +1,19 @@
+[package]
+name = "xhub-core"
+version = "0.1.0"
+description = "The hub's channel values (design sections 5, 8.3 and 11): the wire value of each sample with its clamp, clip flag and not-measured reason, the ambient scale, the Shook calibration, the phantom judgment and the unit block"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The link's constants (the sentinel, the clamp) and its CRC-16, which also guards the unit block.
+xhub-link = { path = "../link" }
+# log10 and round for the ambient scale (design §5.5): this crate is no_std, so f32's own
+# methods are not there. Pure Rust, no dependencies of its own; MIT (docs/dependencies.md).
+libm = "0.2"
+
+# Tests only, never in the firmware: tests/unit.rs reads the unit block's fixture
+# (tests/fixtures/unit-block.json), which tools/unit_block.py must also reproduce.
+[dev-dependencies]
+serde_json = "1"
