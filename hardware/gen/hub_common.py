@@ -32,19 +32,26 @@ def symbol_dir() -> Path:
 
 _NAMESPACE = uuid.UUID("6f1c9a52-6d0e-4c4b-9a7e-2a0d5e0b7c11")  # this repository's, fixed once
 _counter = [0]
+_prefix = ["wl-xhub"]
 
 
 def deterministic_uid() -> str:
     _counter[0] += 1
-    return str(uuid.uuid5(_NAMESPACE, f"wl-xhub/{_counter[0]}"))
+    return str(uuid.uuid5(_NAMESPACE, f"{_prefix[0]}/{_counter[0]}"))
 
 
 def setup() -> None:
     """Point the copied generator at the symbol library and make its uuids repeat run to run."""
     ks.SYMDIR = symbol_dir()
     ks.uid = deterministic_uid
-    _counter[0] = 0
+    restart("wl-xhub")
     ks._SYMLIB_CACHE.clear()
+
+
+def restart(prefix: str) -> None:
+    """Start a project's own uuid sequence, so a sheet added to one project moves no other's uuids."""
+    _prefix[0] = prefix
+    _counter[0] = 0
 
 
 GRID = 2.54
@@ -89,10 +96,11 @@ class Sheet:
     # -- parts -------------------------------------------------------------------------------------
     def part(self, lib: str, sym: str, value: str, nets: dict[str, str | None], footprint: str = "",
              prefix: str = "U", props: dict[str, str] | None = None, ref: str | None = None,
-             unit: int = 1) -> str:
+             unit: int = 1, dnp: bool = False) -> str:
         """Place lib:sym with every pin named in `nets` (pin number -> net, None = no connect).
 
-        Every pin of the symbol must be listed: a pin left out is a mistake, not a default.
+        Every pin of the symbol must be listed: a pin left out is a mistake, not a default. `dnp`
+        marks a position drawn and laid out but not fitted (KiCad's "Do Not Populate").
         """
         block = self.sch.lib_symbol_blocks[self.sch.ensure_lib_symbol(lib, sym)]
         pins = ks.unit_pins(block, sym, unit)
@@ -101,7 +109,7 @@ class Sheet:
         assert not missing and not extra, f"{lib}:{sym}: pins not given {sorted(missing)}, unknown {sorted(extra)}"
         x, y = self._cell(pins)
         ref = ref or self.sch.next_ref(prefix)
-        self.sch.place(lib, sym, ref, value, x, y, unit=unit, footprint=footprint, extra_props=props)
+        self.sch.place(lib, sym, ref, value, x, y, unit=unit, footprint=footprint, extra_props=props, dnp=dnp)
         for num, pin in pins.items():
             px, py = ks.pin_pos(x, y, pin)
             net = nets[num]
@@ -116,8 +124,8 @@ class Sheet:
         return self.part(lib, sym, value, {"1": a, "2": b}, footprint, prefix, props)
 
     def r(self, value: str, a: str, b: str, footprint: str = "Resistor_SMD:R_0603_1608Metric",
-          props: dict[str, str] | None = None) -> str:
-        return self.two("R", value, a, b, footprint, "R", props)
+          props: dict[str, str] | None = None, dnp: bool = False) -> str:
+        return self.part("Device", "R", value, {"1": a, "2": b}, footprint, "R", props, dnp=dnp)
 
     def c(self, value: str, a: str, b: str, footprint: str = "Capacitor_SMD:C_0603_1608Metric",
           props: dict[str, str] | None = None) -> str:

@@ -8,6 +8,10 @@ wl-sync), and with them link format v1.2 (§5.6, §8.8), agreed with wl-sync the
 bit (PI, "Position + pressed bit", via wl-sync). Its position is channel 8, so a v1.2 frame carries 9
 channels, and its threshold travels in a new command, LEVER_THRESH (§5.6, §8.3–§8.5, §8.8). Since no
 v1.2 frame has been sent, these changes go into v1.2 itself.
+**Amended 2026-12-20 (Task 13, the front ends drawn):** the mics' band decided by the PI (§6, XH-020);
+the joystick's and lever's anti-alias is the ADC's own filter (§5.3, §5.6); the photodiodes' TIA and
+filter values and the whole path's response at 10 kHz (§5.4). Details in `docs/hardware/parts.md`,
+"Front ends".
 **Sources:** the PI's decisions in the 2026-12-19 brainstorm, the link format v0 as checked by
 wl-sync's designer that day, the input requirements collected since 2026-12-14, Earthworks' M23 G2
 data sheet, TI's OPT4001 data sheet, and the booth-fiber survey of 2026-12-14.
@@ -156,10 +160,13 @@ should recreate (§8.3). Every analog input is protected against ±15 V and ESD 
   16 dB SPL at the mic, below its 23 dBA self-noise (2.8 µV at the mic, 96 µV after ×34).
 - **Left to the builder:**
   - the phantom supply: a small boost from the pack bus to 12 V, filtered, with feed resistors per
-    IEC 61938 P12 (680 Ω per leg, UNVERIFIED here; the builder reads the standard);
+    IEC 61938 P12 (680 Ω per leg, UNVERIFIED here; the builder reads the standard). *Task 13:* drawn
+    at 680 Ω 0.1 % from +12V_PH, still UNVERIFIED: the standard could not be read (XH-004);
   - the preamp: a low-noise differential stage with phantom-blocking capacitors and the input
     protection its maker's phantom note shows. The THAT 1512 was the candidate on 2026-12-16
-    **[call]**. Its output drives the ADC's anti-alias filter directly, with no line driver;
+    **[call]**. Its output drives the ADC's anti-alias filter directly, with no line driver. *Task 13:*
+    THAT 1512 with its maker's Figure 5 phantom circuit, RG 150 Ω, gain 33.83 (−0.49 % from ×34,
+    ARITH), its T-bias raised to 10 kΩ legs so the mic sees at least 1 kΩ;
   - **phantom current sense per mic [call]:** a mic drawing far below 4.8 mA (absent or open) makes
     that channel "not measured" (§11), and the current is reported in the slow word.
 
@@ -182,7 +189,14 @@ should recreate (§8.3). Every analog input is protected against ±15 V and ESD 
   part is chosen later, outside this design; the hub asks only that its output stay within −4.75 V
   to +5.0 V.
 - **[call]** Input impedance ≥ 100 kΩ, single-ended, referred to hub ground. Anti-alias: second
-  order, group delay ≤ 1 frame (20 µs), as the v0 bound assumes.
+  order, group delay ≤ 1 frame (20 µs), as the v0 bound assumes. **Task 13 [call]: the ADC's own
+  third-order low-pass is the anti-alias filter, and no second filter is fitted.** It is in every
+  channel's path and cannot be bypassed, it alone is 19.9 µs of group delay (ARITH; 19 µs typical,
+  TI SBAS642A p.9), and it rejects more than a 20 µs second-order filter would (−29.2 against −25.6 dB
+  at 49 kHz, ARITH, `tools/frontend_response.py`). So the hub's anti-alias term in the joystick's
+  budget is that filter's, already counted in XH-021; wl-sync's separate 20 µs term goes. Its cutoff
+  has no limits: 10 % low would be 22.1 µs (ARITH), which test L4 would show. The front end: 1 MΩ to
+  ground, 10 kΩ into a unity-gain follower that drives the ADC.
 - Task-facing: the bound from sample instant to the board's DAC settled is **≤ 100 µs at the 99.9th
   percentile, TARGET** (agreed with Sync; it carries it as a firmware target).
 
@@ -193,7 +207,14 @@ should recreate (§8.3). Every analog input is protected against ±15 V and ESD 
 - **The amplifier moves in from the sync board unchanged:** OPA2197 transimpedance, 180 kΩ feedback
   for about 2.0 V at peak white, with a trim position left unpopulated (wl-sync's design).
 - **Waveform path:** the TIA output, low-passed near 20 kHz (second order **[call]**), to the ADC.
-  Unipolar: 0 V dark, positive with light.
+  Unipolar: 0 V dark, positive with light. *Task 13:* the TIA's feedback capacitor is 10 pF, not
+  wl-sync's 22 pF (its pole moves from 40 to 88 kHz), and the filter is a Sallen-Key at 22.9 kHz,
+  Q 0.91, which lifts 10 kHz by +0.23 dB against the board's droop (ARITH). **The whole path at the
+  NI at 10 kHz** (Task 13's ruling, the PI's "Make it flatter": within 1 dB at the worst corner): hub
+  +0.10 dB at its worst corner and board −0.66 dB at its worst mixed corner (wl-sync breakout-rev-b
+  9fd0a1d), −0.56 dB together; −0.77 dB if the ADC's cutoff, which has no limits, is 10 % low;
+  about −0.2 dB nominally. The hub's waveform delay is 32 µs at 1 kHz, the ADC's filter included
+  (ARITH, `docs/hardware/parts.md`).
 - **Edge path [call]:** the comparator watches the TIA output **before** the anti-alias filter, so the
   edge carries no filter delay. Fixed hysteresis, chosen so a slow edge cannot chatter, and recorded
   per unit. Its threshold comes from a 12-bit DAC set by `PD_THRESH` (§8.5).
@@ -235,7 +256,10 @@ should recreate (§8.3). Every analog input is protected against ±15 V and ESD 
   Finer steps need longer conversions (0.0035 lux at 100 ms, 10/s), so starlight levels are not
   resolved at 100/s; **PI, 2026-12-19: 0.056 lux steps at 100/s are "Fine".** The conversion time is a hub setting reported in the slow word.
 - **[call]** The sensor sits on a small board on a cable from the hub, on I²C through a differential
-  I²C buffer, since head height and the hub's place differ.
+  I²C buffer, since head height and the hub's place differ. *Task 13:* NXP PCA9615 at each end,
+  shielded Cat 5 with latching RJ45 plugs, its 5 V from the hub through a current-limited switch
+  whose fault the MCU reads (GPIO22); the board is `hardware/amb/` (OPT4001 at address 0x44, its own
+  3.3 V regulator).
 - **Scale on the link [call]:** V = 0.5 V × (log10(lux) + 4), clamped to 0–5 V: 0 V at 10⁻⁴ lux or
   below the sensor's floor, 0.5 V per decade, 4.53 V at 117 klux (ARITH). Between readings the hub
   holds the last value; the raw result (exponent and mantissa) and the conversion time travel in the
@@ -254,7 +278,8 @@ should recreate (§8.3). Every analog input is protected against ±15 V and ESD 
   position takes it. With it, every ADC input is used, and later channels come through the expansion
   header (§10).
 - **The lever's front end is the joystick's (§5.3) [call]:** input impedance ≥ 100 kΩ,
-  single-ended, referred to hub ground; anti-alias second order, group delay ≤ 1 frame (20 µs); the
+  single-ended, referred to hub ground; anti-alias the ADC's own filter, as the joystick's (§5.3,
+  Task 13), group delay ≤ 1 frame (20 µs); the
   conversion taken at the tick instant, with no digital filter (§6); protected against ±15 V and
   ESD at the connector. Its output must stay within −4.75 V to +5.0 V, as the joystick's must.
   **[call]** The hub supplies the sensor, from the booth inputs' current-limited switch (below), at
@@ -308,10 +333,20 @@ should recreate (§8.3). Every analog input is protected against ±15 V and ESD 
   2026-12-19): 8 channels sampled simultaneously, 16-bit, 200 kSPS on all channels, ±10 V and ±5 V
   pin-programmable inputs, 1 MΩ input impedance, 5 V analog supply, parallel, byte or SPI interface;
   an on-chip low-pass of unstated cutoff. Its noise (SNR) was not read: UNVERIFIED, and it bears on
-  test A1. Alternative: the Analog Devices AD7606 family (UNVERIFIED; its page did not answer
+  test A1. *Read since (Task 12, SBAS642A):* the on-chip filter is third-order Butterworth, 16 kHz
+  typical on ±5 V with no limits given, −6.8 dB at 20 kHz (ARITH); the A1 budget is in
+  `docs/hardware/parts.md`. Alternative: the Analog Devices AD7606 family (UNVERIFIED; its page did not answer
   2026-12-19). All channels use the ±5 V range. Its eight inputs: mic 1, mic 2, Shook, joystick X and
   Y, the PD1 and PD2 waveforms, and the lever's position (§5.6); ambient light is digital (§5.5), so
   no input is spare.
+- **Decided (PI, 2026-12-20, XH-020): the mics stay on the ADS8588S's ±5 V range, and the mic FIR
+  equalizes the ADC's own low-pass per hub, from that hub's bench measurement (test A2), keeping
+  0–20 kHz flat.** A separate audio ADC and the ±10 V range were both declined. The equalization is
+  built in Task 14 and Call 15. The mics' analog filter (below) is designed with the ADC's filter in
+  its response: a unity-gain Sallen-Key at 49.9 kHz, Q 0.74, +0.01 dB at 20 kHz on its own; with the
+  ADC's, −6.8 dB at 20 kHz (equalized) and −71.2 dB at 130 kHz, where R = 3's folding band begins
+  (ARITH, `tools/frontend_response.py`). The A1 budget with the equalization: 2.78 µV worst case
+  against 2.8, 2.34 µV typical (ARITH, `docs/hardware/parts.md`).
 - **The sample instant** is the falling edge of the tick byte's start bit. A PIO state machine watches
   the receiver and raises CONVST a fixed number of system-clock cycles after that edge, with no
   firmware in the path. The RP2350's 150 MHz clock is asynchronous to the board's, so the instant is

@@ -1,6 +1,6 @@
 """Sheet "edges": each photodiode's edge to the board, on its own HFBR-1414TZ (design section 8.5).
 
-    PDn_TIA (Task 13's TIA output) -> 14.7k / 10.2k (x 0.40964) -> TLV3502 +IN
+    PDn_TIA (the TIA's output, sheet "analog", before its filter) -> 14.7k / 10.2k (x 0.40964) -> TLV3502 +IN
     MCP4728 channel A or B (internal 2.048 V reference, gain 1: 0.5 mV a code) -> TLV3502 -IN
     TLV3502 OUT -> IRLML0030 gate -> HFBR-1414TZ cathode; anode from +5V0 through 43 ohm
 
@@ -53,4 +53,4 @@ def build(s: Sheet) -> None:
     s.newline()
     _channel(s, 2)
     s.c("10u", "+5V0", "GND", C0805)
-    s.note("PD1_TIA and PD2_TIA come from Task 13's transimpedance stages; the ADC reads the same outputs.")
+    s.note("PD1_TIA and PD2_TIA come from the transimpedance stages (sheet analog), before the photodiodes' anti-alias filter.")

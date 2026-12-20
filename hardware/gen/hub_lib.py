@@ -12,8 +12,14 @@ numbers or footprint do not match the data sheet as read:
   footprint; these carry the data sheet's names and KiCad's AFBR-16xxZ footprint;
 - IRLML0030: the library's derives from Q_NMOS_GSD in a way the copied kicad_sch.py cannot flatten,
   and Device:Q_NMOS numbers its pins "D", "G", "S", which match no SOT-23 pad.
+- (Task 13) OPA2197, INA181, THAT 1512: the library's name their pins "+", "-", "~" or "", or type
+  the 1512's Ref pin, an input, as an output; these carry the data sheets' names and types. One
+  OPA2197 symbol holds both amplifiers, as TLV3502's does;
+- (Task 13) TPS2553, ESD2CAN24, OPT4001: no symbol in the library.
 
-The HFBR parts' threaded-ST footprint is written here too (KiCad has none): AV02-0176EN p.10.
+The HFBR parts' threaded-ST footprint is written here too (KiCad has none): AV02-0176EN p.10. So is
+the OPT4001's DTS0008A land pattern (SBOS993A p.49): KiCad's SOT-583-8 puts its pad rows 1.48 mm
+apart, the data sheet's example 1.72 mm.
 
     python3 hardware/gen/hub_lib.py        # writes hardware/lib/wl-xhub.kicad_sym and .pretty/
 """
@@ -174,7 +180,60 @@ IRLML0030 = Part(
     right=(_n("3", "D", PAS), _n("2", "S", PAS)),
 )
 
-PARTS = (ADS8588S, TPS65131, TPS7A4901, TPS7A3001, TLV3502, AFBR_1624Z, AFBR_2624Z, HFBR_1414TZ, HFBR_2412TZ, IRLML0030)
+# --- TI OPA2197, SBOS737C (January 2016, revised March 2018), D (SOIC-8), "Pin Functions: OPA2197 and
+# OPA4197" p.4. One unit: both amplifiers and the supplies.
+OPA2197 = Part(
+    "OPA2197", "U", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+    "Dual 36 V precision rail-to-rail op amp, 10 MHz, SOIC-8", "TI SBOS737C p.4",
+    left=(_n("3", "+IN_A", IN), _n("2", "-IN_A", IN), None, _n("5", "+IN_B", IN), _n("6", "-IN_B", IN)),
+    right=(_n("8", "V+", PI), _n("1", "OUT_A", OUT), None, _n("7", "OUT_B", OUT), _n("4", "V-", PI)),
+)
+
+# --- THAT Corporation THAT 1512, document 600031 Rev 09, SO8, Table 1 "Pin Assignments" p.1. Ref is
+# the output's reference input ("normally connected to analog ground", p.7).
+THAT1512 = Part(
+    "THAT1512", "U", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+    "Low-noise differential audio preamplifier, gain 0.5 + 5 kOhm/RG, SO-8", "THAT 600031 Rev 09 p.1",
+    left=(_n("3", "+In", IN), _n("2", "-In", IN), None, _n("1", "RG1", PAS), _n("8", "RG2", PAS)),
+    right=(_n("7", "V+", PI), _n("6", "Out", OUT), _n("5", "Ref", IN), None, _n("4", "V-", PI)),
+)
+
+# --- TI INA181, SBOS793H (April 2017, revised November 2023), DBV (SOT-23-6), Table 5-1 p.4.
+INA181 = Part(
+    "INA181", "U", "Package_TO_SOT_SMD:SOT-23-6",
+    "Current-sense amplifier, -0.2 to 26 V common mode, fixed gain (A1: 20 V/V), SOT-23-6", "TI SBOS793H p.4",
+    left=(_n("3", "IN+", IN), _n("4", "IN-", IN), None, _n("5", "REF", IN)),
+    right=(_n("6", "VS", PI), _n("1", "OUT", OUT), None, _n("2", "GND", PI)),
+)
+
+# --- TI TPS2553, SLVS841G (November 2008, revised October 2026), DBV (SOT-23-6), Table 5-1 p.4.
+# EN active high (TPS2553); FAULT open-drain, low during overcurrent, overtemperature or reverse voltage.
+TPS2553 = Part(
+    "TPS2553", "U", "Package_TO_SOT_SMD:SOT-23-6",
+    "Current-limited power switch, limit set by RILIM (75 mA to 1.7 A), FAULT output, SOT-23-6",
+    "TI SLVS841G p.4",
+    left=(_n("1", "IN", PI), _n("3", "EN", IN), _n("5", "ILIM", PAS)),
+    right=(_n("6", "OUT", PO), _n("4", "FAULT", OC), _n("2", "GND", PI)),
+)
+
+# --- TI ESD2CAN24-Q1, SLVSFW5D (April 2022, revised March 2026), DBZ (SOT-23), Table 4-1 p.3.
+ESD2CAN24 = Part(
+    "ESD2CAN24", "D", "Package_TO_SOT_SMD:SOT-23",
+    "Two-channel bidirectional ESD diode, 24 V working, 3 pF, SOT-23", "TI SLVSFW5D p.3",
+    left=(_n("1", "IO", PAS), _n("2", "IO", PAS)),
+    right=(_n("3", "GND", PAS),),
+)
+
+# --- TI OPT4001, SBOS993A (December 2021, revised December 2022), DTS (SOT-5X3, 8 pins), Table 6-2 p.4.
+OPT4001 = Part(
+    "OPT4001", "U", f"{LIB}:DTS0008A",
+    "Ambient light sensor, photopic, I2C, 437.5 ulux to 117 klux (SOT-5X3)", "TI SBOS993A p.4",
+    left=(_n("1", "VDD", PI), _n("2", "ADDR", IN), _n("3", "NC", NC), _n("4", "GND", PI)),
+    right=(_n("8", "SDA", BI), _n("5", "SCL", IN), _n("7", "INT", BI), _n("6", "NC", NC)),
+)
+
+PARTS = (ADS8588S, TPS65131, TPS7A4901, TPS7A3001, TLV3502, AFBR_1624Z, AFBR_2624Z, HFBR_1414TZ, HFBR_2412TZ, IRLML0030,
+         OPA2197, THAT1512, INA181, TPS2553, ESD2CAN24, OPT4001)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -293,15 +352,74 @@ def hfbr_footprint_text() -> str:
     ])
 
 
+# The OPT4001's DTS0008A, SBOS993A p.49 ("EXAMPLE BOARD LAYOUT", 4226132/G): 8 pads 0.72 x 0.3 mm on a
+# 0.5 mm pitch, the two rows 1.72 mm apart center to center; pin 1 top left, 1-4 down the left, 5-8 up
+# the right (Figure 6-2, top view). Body 1.1-1.3 x 2.0-2.2 mm (p.48). Origin at the center.
+DTS_PITCH = 0.5
+DTS_ROWS = 1.72
+DTS_PAD = (0.72, 0.3)
+
+
+def dts_pad_positions() -> dict[str, tuple[float, float]]:
+    pos = {}
+    for i in range(4):
+        y = (i - 1.5) * DTS_PITCH
+        pos[str(i + 1)] = (-DTS_ROWS / 2, y)
+        pos[str(8 - i)] = (DTS_ROWS / 2, y)
+    return pos
+
+
+def dts_footprint_text() -> str:
+    pads = []
+    for num, (x, y) in sorted(dts_pad_positions().items()):
+        pads.append(
+            f'\t(pad "{num}" smd roundrect\n\t\t(at {_fmt(x)} {_fmt(y)})\n\t\t(size {_fmt(DTS_PAD[0])} {_fmt(DTS_PAD[1])})\n'
+            f'\t\t(layers "F.Cu" "F.Mask" "F.Paste")\n\t\t(roundrect_rratio 0.166667)\n\t)'
+        )
+    bx, by = 0.6, 1.05  # half the body, 1.2 x 2.1 mm
+    cx, cy = 1.47, 1.3  # courtyard: the pads' outer ends plus 0.25 mm
+    return "\n".join([
+        '(footprint "DTS0008A"',
+        "\t(version 20241229)",
+        '\t(generator "wl-xhub-gen")',
+        '\t(layer "F.Cu")',
+        '\t(descr "TI DTS0008A (SOT-5X3, 8 pins, 0.5 mm), the land pattern example of SBOS993A p.49")',
+        '\t(tags "SOT-5X3 DTS OPT4001")',
+        f'\t(property "Reference" "REF**"\n\t\t(at 0 {_fmt(-cy - 0.8)} 0)\n\t\t(layer "F.SilkS")\n'
+        "\t\t(effects\n\t\t\t(font\n\t\t\t\t(size 0.6 0.6)\n\t\t\t\t(thickness 0.1)\n\t\t\t)\n\t\t)\n\t)",
+        f'\t(property "Value" "DTS0008A"\n\t\t(at 0 {_fmt(cy + 0.8)} 0)\n\t\t(layer "F.Fab")\n'
+        "\t\t(effects\n\t\t\t(font\n\t\t\t\t(size 0.6 0.6)\n\t\t\t\t(thickness 0.1)\n\t\t\t)\n\t\t)\n\t)",
+        "\t(attr smd)",
+        f"\t(fp_rect\n\t\t(start {_fmt(-bx)} {_fmt(-by)})\n\t\t(end {_fmt(bx)} {_fmt(by)})\n"
+        '\t\t(stroke\n\t\t\t(width 0.1)\n\t\t\t(type solid)\n\t\t)\n\t\t(fill no)\n\t\t(layer "F.Fab")\n\t)',
+        f"\t(fp_rect\n\t\t(start {_fmt(-cx)} {_fmt(-cy)})\n\t\t(end {_fmt(cx)} {_fmt(cy)})\n"
+        '\t\t(stroke\n\t\t\t(width 0.05)\n\t\t\t(type solid)\n\t\t)\n\t\t(fill no)\n\t\t(layer "F.CrtYd")\n\t)',
+        f"\t(fp_circle\n\t\t(center {_fmt(-cx + 0.1)} {_fmt(-cy - 0.25)})\n\t\t(end {_fmt(-cx + 0.2)} {_fmt(-cy - 0.25)})\n"
+        '\t\t(stroke\n\t\t\t(width 0.1)\n\t\t\t(type solid)\n\t\t)\n\t\t(fill yes)\n\t\t(layer "F.SilkS")\n\t)',
+        *pads,
+        "\t(embedded_fonts no)",
+        ")",
+        "",
+    ])
+
+
+# Each footprint written here: file name -> text.
+def footprints() -> dict[str, str]:
+    return {"HFBR_ST.kicad_mod": hfbr_footprint_text(), "DTS0008A.kicad_mod": dts_footprint_text()}
+
+
 def write(libdir: Path = LIBDIR) -> list[Path]:
     libdir.mkdir(parents=True, exist_ok=True)
     sym = libdir / f"{LIB}.kicad_sym"
     sym.write_text(library_text())
     pretty = libdir / f"{LIB}.pretty"
     pretty.mkdir(exist_ok=True)
-    fp = pretty / "HFBR_ST.kicad_mod"
-    fp.write_text(hfbr_footprint_text())
-    return [sym, fp]
+    out = [sym]
+    for name, text in footprints().items():
+        fp = pretty / name
+        fp.write_text(text)
+        out.append(fp)
+    return out
 
 
 if __name__ == "__main__":

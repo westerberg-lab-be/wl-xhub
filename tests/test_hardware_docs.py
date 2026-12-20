@@ -4,6 +4,8 @@
   docs/hardware/parts.md quotes the tool's output as it is today, not as it once was.
 - The generator files copied from wl-sync (the plan's Call 17) are wl-sync's, byte for byte, below
   their headers: a fix belongs upstream first.
+- The front ends' responses (`tools/frontend_response.py`, Task 13) meet what design sections 5 and 6
+  ask, from the values the generator draws, and parts.md quotes them as computed.
 """
 
 from __future__ import annotations
@@ -16,6 +18,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 import a1_noise_budget  # noqa: E402
+import frontend_response as fe  # noqa: E402
+import numpy as np  # noqa: E402
 
 PARTS_MD = ROOT / "docs" / "hardware" / "parts.md"
 HEADER_LINES = 12
@@ -52,3 +56,25 @@ def test_copied_generators_are_wl_syncs():
         assert lines[0].startswith(b"# Copied from wl-sync"), name
         body = b"".join(lines[HEADER_LINES:])
         assert hashlib.sha256(body).hexdigest() == digest, name
+
+
+def test_parts_md_quotes_the_front_ends_as_computed():
+    text = PARTS_MD.read_text(encoding="utf-8").splitlines()
+    missing = [line for line in fe.report() if line not in text]
+    assert not missing, f"parts.md does not quote: {missing}"
+
+
+def test_the_front_ends_meet_the_design():
+    # Mics: the analog path alone is at least 60 dB down where R = 3's images fold onto 0-20 kHz
+    # (design section 6), and the stage itself keeps the band (the FIR takes the ADC's droop, XH-020).
+    assert fe.db(fe.mic_path(np.array([130_000.0])))[0] <= -60
+    assert abs(fe.mic_gain() / 34 - 1) <= 0.02
+    # Joystick and lever: one frame of group delay at most, from the ADC's filter alone (design 5.3).
+    assert fe.group_delay(fe.joystick_path, 10.0) <= fe.GROUP_DELAY_BOUND_S
+    # Shook: first order near 1 kHz (design 5.2).
+    assert 800 <= 1 / (2 * np.pi * fe.value(fe.sheet_analog.SHOOK_R) * fe.value(fe.sheet_analog.SHOOK_C)) <= 1300
+    # Photodiodes: hub and board within 1 dB at 10 kHz at the worst corner (Task 13's ruling), and the
+    # hub no higher than +0.5 dB there at any corner.
+    lo, hi = fe.pd_corners(10_000.0)
+    assert lo + fe.BOARD_PD_10K_DB["worst"] >= fe.PD_TARGET_DB
+    assert hi <= 0.5

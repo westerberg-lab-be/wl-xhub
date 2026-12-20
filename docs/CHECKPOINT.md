@@ -2,9 +2,9 @@
 
 Rewritten in place at the end of every session; what moved is in `git log`.
 
-## Where the build is (2026-12-19)
+## Where the build is (2026-12-20)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 12 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
+to 13 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
 LEVER_THRESH (opcode 3) and slow-word sub-slots 17 and 24-28 (design §5.6, §8.3-§8.5, §8.8). **The code
@@ -163,13 +163,25 @@ written yet, and its rev B board is still being laid out.
   conversion, about 3.45 µs in a 3.65 µs window); CONVST's 26.67 ns against 25 ns (XH-013 closed, the
   scope check is XH-029); the threshold DAC's scale, 5.000 V / 4096 at the TIA nominal (XH-019 closed);
   the edge LEDs at 63.6-85.5 mA, received at −22.3 dBm least against −24.0 (coupler assumed, XH-026); and
-  **the A1 budget, 2.77 µV worst case against 2.8** (`tools/a1_noise_budget.py`; XH-003 closed). ERC: 0
-  errors on both projects; its warnings are KiCad's library tables, absent from the command line (about
-  170 each kind), ten labels Task 13 will connect, and seven on the ADC's data pins tied low as its data
-  sheet asks. `tests/test_schematic.py` (8 tests, each hand-broken once) asks kicad-cli for the ERC and
+  the A1 budget (`tools/a1_noise_budget.py`; XH-003 closed). ERC warnings are KiCad's library tables,
+  absent from the command line, and seven on the ADC's data pins tied low as its data sheet asks. `tests/test_schematic.py` (8 tests, each hand-broken once) asks kicad-cli for the ERC and
   the netlist and holds them to `pinmap.toml` and to parts.md's pin tables. CI installs KiCad 10.0.5
   (XH-027). Not chosen yet: the NP-F holder, the passives' and connectors' own data sheets (XH-022,
   XH-023, XH-028); the converters run unsynchronized (XH-024).
+- **(Task 13) schematic II: the front ends and the ambient sensor's board.** Four more hub sheets
+  (`mics`, `analog`, `booth`, `ambient`) and a third project, `hardware/amb/` (OPT4001, PCA9615, its own
+  3.3 V), from the same generator; parts, quotes and ARITH in `docs/hardware/parts.md`, "Front ends".
+  Mics: XLR, P12 at 680 Ω a leg (UNVERIFIED, the standard unread, XH-004), an INA181 phantom sense each
+  on GPIO28/29, THAT 1512 at 33.83 with its maker's phantom protection, a 49.9 kHz Sallen-Key into the
+  ADC. Shook: 1 MΩ, follower, 1.06 kHz. **Joystick and lever: no filter of their own; the ADC's is their
+  anti-alias (19.9 µs), so wl-sync drops its 20 µs term (XH-021, told).** Photodiodes: TIA 180 kΩ ‖ 10
+  pF, 22.9 kHz Q 0.91 Sallen-Key, −0.56 dB at the NI at 10 kHz at the worst corners against the PI's 1
+  dB (XH-032 for the ADC's unbounded cutoff). Booth: TPS2553 at 130 mA (enabled by +3V3), three
+  protected inputs (GPIO18-20), fault on GPIO21; the ambient cable's own switch, fault on GPIO22.
+  `tools/frontend_response.py` computes every path from the drawn values. **The A1 budget: 2.78 µV worst
+  case against 2.8, 2.34 µV typical.** ERC: 0 errors on all three projects. `tests/test_schematic.py`
+  now 19 tests (the 11 new ones each hand-broken), `tests/test_hardware_docs.py` 5. Parts unread:
+  XH-031.
 - **What `Hub` leaves to its callers (Task 16):** calling `on_tick` from the tick's interrupt with that tick's
   samples, `clip_in` from each `Decimator::input_clipped()`, the booth's raw reading and core 1's latest
   `Housekeeping` (the battery report, the temperature, `Ambient::raw()`, the phantom currents saturated at
@@ -201,20 +213,19 @@ written yet, and its rev B board is still being laid out.
   CI runs the same target build; Task 16 adds `-p xhub-fw`.
 
 ## What is next
-1. Task 13: schematic II, the analog front ends (the mics' preamp and phantom, Shook, joystick, PDs,
-   lever), on the ten labels the hub's sheets leave open; it decides whether the ADC's own filter can
-   stand for the joystick's and lever's anti-alias (XH-021).
-2. Tasks 14 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
+1. Task 14: the analog chains and the pack swap in simulation (ngspice), from the netlists Task 13
+   draws; its mic-band test is where the FIR's per-hub equalization of the ADC's filter is built (XH-020,
+   the PI's decision of 2026-12-20; with XH-009 and Call 15).
+2. Tasks 15 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI
-**One concern for him, from Task 12 (XH-020):** the ADS8588S has a fixed third-order low-pass at 16 kHz
-(typical, no limits) on the ±5 V range, −6.8 dB at 20 kHz, so the mics' 20 kHz flatness depends on the FIR
-equalizing it unit by unit (Call 15), which also lifts the ADC's noise to 2.77 µV of A1's 2.8 µV; the ±10 V
-range (24 kHz, 6 dB less resolution) or another ADC are the alternatives. With wl-sync: the fallback's alternate-frame layout is recorded in v1.2, and
+**XH-020 is decided** (the PI, 2026-12-20): the mics stay on ±5 V and the FIR equalizes the ADC's filter
+per hub from A2; the A1 budget with it is 2.78 µV of 2.8 on paper, bench A1/A2 to confirm before a second
+board is ordered. With wl-sync: the fallback's alternate-frame layout is recorded in v1.2, and
 keeping it or dropping it waits on test L1 (XH-008); the v1.2 golden set and the readings it pins (byte 2
 judged layout first, `unknown_inputs` per frame, the debounce's rules) are asked of wl-sync in
 `docs/asks/wl-sync.md`, Asked item 6, and the set stays provisional until it answers. At the merge ask,
-tell him the joystick budget's hub terms grew (XH-021: about 93 µs of 100 by
-wl-sync's own sum, told to it), and that the design's §8 gained §8.7, the details agreed with wl-sync (the CRC named in full as
+tell him the joystick budget's hub terms (XH-021: about 73 µs of 100 by
+wl-sync's earlier sum, once it drops the 20 µs anti-alias term Task 13 removed; told to it), and that the design's §8 gained §8.7, the details agreed with wl-sync (the CRC named in full as
 CRC-16/IBM-3740), and that the hub now speaks v1.2. The design now names it so throughout.

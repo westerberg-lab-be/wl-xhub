@@ -142,7 +142,15 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
   tick (ARITH: 6.667 µs to the next conversion, then 3.45 µs of reading). Your 68.8 µs total (27-byte
   frames) becomes about 93 µs, before Task 13 decides whether the ADC's own filter can stand for
   the hub's second-order anti-alias on the joystick and lever (which would give back up to 20 µs).
-  Test L4 measures it.
+  Test L4 measures it. **Task 13 (2026-12-20): it does.** The joystick's and the lever's front end is
+  1 MΩ, 10 kΩ and a unity-gain follower into the ADC, with no filter of its own; the ADC's
+  third-order filter (19.9 µs, ARITH; 19 µs typical) is their anti-alias, and it rejects more at
+  49 kHz than a 20 µs second-order filter would (−29.2 against −25.6 dB). So drop your 20 µs hub
+  anti-alias term and keep the ADC filter's 19 µs and the 10.1 µs readout: about 73 µs of 100 by
+  your earlier sum (ARITH). The photodiode waveform's hub delay is 32 µs at 1 kHz (TIA, a 22.9 kHz
+  Sallen-Key, and the ADC's filter; ARITH), and at 10 kHz the hub lifts +0.23 dB nominal (+0.10 to
+  +0.36 over its corners) against your board path's droop: −0.56 dB at the NI at the worst corners
+  together (`docs/hardware/parts.md`, "Front ends").
 - **`kicad_sch.py`'s `_find_balanced` counts parentheses inside quoted strings** (found in Task 12 at
   `a49ee29a`): a stock symbol whose text holds an unbalanced "(" or ")" inside a string is cut in
   the wrong place, and the sheet it is flattened into will not load. KiCad's `kicad-cli` then reports

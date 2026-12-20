@@ -24,6 +24,7 @@ engineering choices, not his, and are not listed here.
 | 2026-12-19 | Two monkey inputs, a lever and a button, as time-stamped digital inputs; they enter at the hub and travel in its frame, with a distinct not-measured state (§5.6, §8.8). The link format that carries them, v1.2, is the hub owner's ruling agreed with wl-sync, not the PI's. (This row first also named the NIs' A_MISC2 and A_MISC3 lines as their route, from a message of wl-sync's that was wrong: those are sound line-out taps. The route is wl-sync's, recorded in §8.8.) | "Yes, lever and button" (the lever line of wl-xcon's S6 §9) |
 | 2026-12-19 | The lever is a position sensor with a pressed bit: the hub samples its position as a ninth channel, channel 8, and derives the pressed bit from it with a threshold and a hysteresis set from wl-xcon's console; the button stays a plain switch (§5.6, §8.5, §8.8). The sensor (potentiometer or Hall) is not chosen | "Position + pressed bit", relayed by wl-sync |
 | 2026-12-19 | This repository is public: code and firmware Apache-2.0, board CERN-OHL-P (§3) | "wl-xhub, public" |
+| 2026-12-20 | The mics stay on the ADS8588S's ±5 V range; the mic FIR equalizes the ADC's own low-pass per hub, from that hub's bench measurement (test A2), keeping 0–20 kHz flat. A separate audio ADC and the ±10 V range were declined (§6, XH-020) | In the question dialog, relayed with Task 13's brief |
 
 ## Approval
 The design was approved on 2026-12-19: "Approve, write the plan". That covers creating this public

@@ -5,7 +5,7 @@ in docs/hardware/parts.md ("Power"); the arithmetic is there too.
     bay A, bay B -> LM74700-Q1 + IRLML0030 each -> VBUS (6.0-8.4 V, the pack bus)
     VBUS -> TPS62913 buck, 2.2 MHz fixed, enabled above about 6.3 V -> +5V0
     +5V0 -> TPS65131 boost and inverter, power save off -> +14V, -14V
-    +14V -> TPS7A4901 x3 -> +12V_A (analog), +12V_PH (phantom, Task 13's feed resistors), +5V_A (ADC)
+    +14V -> TPS7A4901 x3 -> +12V_A (analog), +12V_PH (phantom, sheet "mics"), +5V_A (ADC)
     -14V -> TPS7A3001 -> -12V_A
     +5V0 -> TPS7A2033 -> +3V3 (MCU, fiber link, DAC, comparators); +5V0 also lights the edge LEDs
 """

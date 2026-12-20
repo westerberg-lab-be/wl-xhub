@@ -2577,7 +2577,7 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(text "PD1_TIA and PD2_TIA come from Task 13's transimpedance stages; the ADC reads the same outputs."
+	(text "PD1_TIA and PD2_TIA come from the transimpedance stages (sheet analog), before the photodiodes' anti-alias filter."
 		(at 25.4 167.64 0)
 		(effects (font (size 1.27 1.27)))
 		(uuid "69a1c7c2-61c1-5a4a-ae62-aafb93baf43e")

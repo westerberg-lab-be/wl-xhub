@@ -9,7 +9,7 @@ DOUTB, during the next conversion (parts.md, "Readout").
 CONVSTA and CONVSTB are one net, CONVST, driven only by the MCU pin `tick_rx` and `sample_timer`
 side-set (GPIO3, pinmap.toml).
 
-The eight inputs carry link channels 0-6 and 8 (design section 6); Task 13 draws what drives them.
+The eight inputs carry link channels 0-6 and 8 (design section 6), driven from sheets "mics" and "analog".
 Every input's return, the case and the digital ground meet at this ADC's AGND: the net ties here
 are the star point (design section 11).
 """

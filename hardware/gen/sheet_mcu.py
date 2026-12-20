@@ -20,13 +20,15 @@ FILE = "mcu.kicad_sch"
 C0402 = "Capacitor_SMD:C_0402_1005Metric"
 C0603 = "Capacitor_SMD:C_0603_1608Metric"
 
-# GPIO -> net. Everything else on the MCU is in FIXED below or left unconnected for Task 13
-# (GPIO18-25 for the booth inputs, GPIO28-29, ADC2-3, for the phantom currents).
+# GPIO -> net. Everything else on the MCU is in FIXED below or left unconnected (GPIO23-25, spare).
+# GPIO18-22 are the booth's inputs and the two current-limited switches' faults (sheets "booth" and
+# "ambient"); GPIO28-29, ADC2-3, read the mics' phantom currents (sheet "mics").
 GPIO = {
     0: "I2C_SDA", 1: "I2C_SCL", 2: "TICK_RX", 3: "CONVST", 4: "LINK_TX", 5: "ADC_CS", 6: "ADC_SCLK",
     7: "ADC_DOUTA", 8: "ADC_DOUTB", 9: "ADC_BUSY", 10: "ADC_RESET", 11: "ADC_FRSTDATA",
     12: "EXP_MISO", 13: "EXP_CS", 14: "EXP_SCLK", 15: "EXP_MOSI", 16: "USB_PRESENT", 17: "STATUS_LED",
-    26: "BAY_A_SENSE", 27: "BAY_B_SENSE",
+    18: "BUTTON_N", 19: "LEVER_PRESENT_N", 20: "BUTTON_PRESENT_N", 21: "BOOTH_FAULT_N", 22: "AMB_FAULT_N",
+    26: "BAY_A_SENSE", 27: "BAY_B_SENSE", 28: "MIC1_PH_I", 29: "MIC2_PH_I",
 }
 # RP2354A pin number (RP2350 datasheet, QFN-60 pinout, printed p.15) -> GPIO number.
 GPIO_PIN = {0: 2, 1: 3, 2: 4, 3: 5, 4: 7, 5: 8, 6: 9, 7: 10, 8: 12, 9: 13, 10: 14, 11: 15, 12: 16,
@@ -109,7 +111,7 @@ def build(s: Sheet) -> None:
     # USB present: 5 V x 33k / 55k = 3.0 V on GPIO16 (5 V tolerant), reported in sub-slot 8.
     s.r("22k", "USB_VBUS", "USB_PRESENT")
     s.r("33k", "USB_PRESENT", "GND")
-    # I2C0: the threshold DAC here, and Task 13's ambient sensor.
+    # I2C0: the threshold DAC (sheet "edges") and the ambient sensor's cable (sheet "ambient").
     s.r("4.7k", "+3V3", "I2C_SDA")
     s.r("4.7k", "+3V3", "I2C_SCL")
     s.note("USB VBUS powers nothing: programming over USB needs a pack seated.",

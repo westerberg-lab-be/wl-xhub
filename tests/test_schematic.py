@@ -1,4 +1,5 @@
-"""The hub's schematic and the stand-in's adapter, read the way KiCad reads them (Task 12).
+"""The hub's schematic, the stand-in's adapter and the ambient sensor's board, read the way KiCad
+reads them (Tasks 12 and 13).
 
 Everything here asks `kicad-cli` for the facts: the electrical rules check as JSON, and the netlist
 KiCad itself builds from the generated files (`sch export netlist`, its own s-expression format).
@@ -26,6 +27,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 HUB = ROOT / "hardware" / "hub" / "hub.kicad_sch"
 STANDIN = ROOT / "hardware" / "standin" / "standin.kicad_sch"
+AMB = ROOT / "hardware" / "amb" / "amb.kicad_sch"
 PINMAP = ROOT / "hardware" / "hub" / "pinmap.toml"
 PARTS_MD = ROOT / "docs" / "hardware" / "parts.md"
 LOCAL_FP = ROOT / "hardware" / "lib"
@@ -34,10 +36,12 @@ LOCAL_FP = ROOT / "hardware" / "lib"
 # would still pass ERC, so each is required by name and must hold at least one symbol.
 SHEETS = {
     "hub": ["hub.kicad_sch", "power.kicad_sch", "mcu.kicad_sch", "adc.kicad_sch", "link.kicad_sch",
-            "edges.kicad_sch", "panel.kicad_sch"],
+            "edges.kicad_sch", "panel.kicad_sch", "mics.kicad_sch", "analog.kicad_sch", "booth.kicad_sch",
+            "ambient.kicad_sch"],
     "standin": ["standin.kicad_sch"],
+    "amb": ["amb.kicad_sch"],
 }
-PROJECTS = {"hub": HUB, "standin": STANDIN}
+PROJECTS = {"hub": HUB, "standin": STANDIN, "amb": AMB}
 
 DRIVING = {"output", "bidirectional", "tri_state", "power_out", "open_collector", "open_emitter"}
 
@@ -272,7 +276,8 @@ def test_convst_has_one_driver(netlists):
 # Symbols, footprints and the data sheets' pin tables
 # --------------------------------------------------------------------------------------------------
 
-CHECKED_PARTS = ["ADS8588S", "RP2354A", "AFBR-1624Z", "AFBR-2624Z", "HFBR-1414TZ", "HFBR-2412TZ", "LM74700"]
+CHECKED_PARTS = ["ADS8588S", "RP2354A", "AFBR-1624Z", "AFBR-2624Z", "HFBR-1414TZ", "HFBR-2412TZ", "LM74700",
+                 "OPA2197", "THAT1512", "INA181", "TPS2553", "ESD2CAN24", "OPT4001", "PCA9615DP"]
 
 
 def _footprint_dirs() -> list[Path]:
@@ -367,3 +372,365 @@ def test_generated_files_are_current():
     run = subprocess.run([sys.executable, str(ROOT / "hardware" / "gen" / "gen_hub.py"), "--check"],
                          capture_output=True, text=True)
     assert run.returncode == 0, run.stdout + run.stderr
+
+
+# --------------------------------------------------------------------------------------------------
+# The front ends (Task 13; design section 5)
+# --------------------------------------------------------------------------------------------------
+
+GROUNDS = {"AGND", "GND", "CASE"}
+RAILS = GROUNDS | {"+5V0", "+3V3", "+12V_A", "-12V_A", "+12V_PH", "+5V_A", "+14V", "-14V"}
+ANALOG_SHEETS = ("/mics/", "/analog/", "/booth/")
+FRONT_END_SHEETS = ANALOG_SHEETS + ("/ambient/",)
+
+
+def ohms(text: str) -> float:
+    """A drawn value as a number: "2.15k", "1M", "470u 6.3V", "10p"."""
+    scale = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "M": 1e6}
+    t = text.split()[0]
+    return float(t[:-1]) * scale[t[-1]] if t[-1] in scale else float(t)
+
+
+def _two(net: Netlist, ref: str, pin: str) -> str:
+    """The net at the other end of a two-pin part."""
+    return net.net_of(ref, "1" if pin == "2" else "2")
+
+
+def _on(net: Netlist, name: str, part: str) -> list[tuple]:
+    return [n for n in net.nets.get(name, []) if net.parts[n[0]]["part"] == part]
+
+
+def _resistors(net: Netlist, name: str) -> list[tuple[str, float, str]]:
+    """(ref, ohms, far net) for each fitted resistor on a net."""
+    return [(r, ohms(net.parts[r]["value"]), _two(net, r, p)) for r, p, _, _ in _on(net, name, "R")
+            if net.parts[r]["value"] != "DNP"]
+
+
+def _connectors(net: Netlist, sheets=FRONT_END_SHEETS) -> list[str]:
+    return sorted(r for r, d in net.parts.items() if r.startswith("J") and d["sheet"] in sheets)
+
+
+def _function(net: Netlist, ref: str) -> str:
+    return net.parts[ref]["fields"].get("Function", "")
+
+
+def _connector(net: Netlist, function: str) -> str:
+    found = [r for r in _connectors(net) if _function(net, r) == function]
+    assert len(found) == 1, f"connectors for {function!r}: {found}"
+    return found[0]
+
+
+def _follower(net: Netlist, plus_net: str) -> str:
+    """The output net of the one OPA2197 follower whose + input is plus_net, the net's only other node."""
+    plus = [(r, f) for r, _, f, _ in net.nets[plus_net] if net.parts[r]["part"] == "OPA2197"]
+    assert len(plus) == 1 and plus[0][1].startswith("+IN_"), f"{plus_net}: {plus}"
+    ref, unit = plus[0][0], plus[0][1][-1]
+    pins = {name: num for num, (name, _) in net.pins_of(ref).items()}
+    out = net.net_of(ref, pins["OUT_" + unit])
+    assert net.net_of(ref, pins["-IN_" + unit]) == out, f"{ref} unit {unit} is not a follower"
+    return out
+
+
+def _single_ended_front_end(net: Netlist, inp: str) -> dict:
+    """The joystick's front end from its connector net: what loads it, the series resistor, the follower."""
+    loads = _resistors(net, inp)
+    to_ground = [(v, far) for _, v, far in loads if far in GROUNDS]
+    series = [(v, far) for _, v, far in loads if far not in RAILS]
+    assert len(series) == 1, f"{inp}: series resistors {series}"
+    others = [n for n in net.nets[series[0][1]] if net.parts[n[0]]["part"] != "R"]
+    out = _follower(net, series[0][1])
+    return {"to_ground": sorted(to_ground), "series": series[0][0], "into": len(others),
+            "out": out, "out_parts": sorted(net.parts[r]["part"] for r, _, _, _ in net.nets[out]
+                                            if net.parts[r]["part"] not in ("OPA2197", "ADS8588S"))}
+
+
+def test_shook_has_1M_pulldown_and_one_load(netlists):
+    net = netlists["hub"]
+    j = _connector(net, "Shook")
+    inp = net.net_of(j, "1")
+    assert net.net_of(j, "2") == "AGND"
+    fe = _single_ended_front_end(net, inp)
+    # Its loads: the 1 MOhm to AGND, and a follower's + input behind a series resistor; a resistor
+    # into a high-impedance input draws nothing. Besides those, only the ESD diode.
+    assert fe["to_ground"] == [(1e6, "AGND")], fe
+    assert fe["into"] == 1, fe
+    kinds = sorted(net.parts[r]["part"] for r, _, _, _ in net.nets[inp])
+    assert kinds == ["Conn_Coaxial", "ESD2CAN24", "R", "R"], kinds
+    # The follower drives the first-order filter, whose capacitor is the ADC's input's only other load.
+    rs = [(v, far) for _, v, far in _resistors(net, fe["out"])]
+    assert len(rs) == 1 and rs[0][1] == "ADC_SHOOK", rs
+    caps = [_two(net, r, p) for r, p, _, _ in _on(net, "ADC_SHOOK", "C")]
+    assert caps == ["AGND"], caps
+    pm = tomllib.loads(PINMAP.read_text())
+    assert pm["adc"]["channels"]["2"] == "ADC_SHOOK"
+
+
+def _tias(net: Netlist) -> dict[str, str]:
+    """TIA output net -> its summing junction: an OPA2197 unit whose output returns to its - input
+    through a resistor and a capacitor, with its + input on AGND."""
+    found = {}
+    for ref in net.refs_of("OPA2197"):
+        pins = {name: num for num, (name, _) in net.pins_of(ref).items()}
+        for u in "AB":
+            out, minus = net.net_of(ref, pins["OUT_" + u]), net.net_of(ref, pins["-IN_" + u])
+            if out == minus or net.net_of(ref, pins["+IN_" + u]) != "AGND":
+                continue
+            rf = [r for r, _, far in _resistors(net, out) if far == minus]
+            cf = [r for r, p, _, _ in _on(net, out, "C") if _two(net, r, p) == minus]
+            if rf and cf:
+                found[out] = minus
+    return found
+
+
+def test_comparator_watches_the_tia_before_the_filter(netlists):
+    net = netlists["hub"]
+    tias = _tias(net)
+    assert len(tias) == 2, f"TIAs: {sorted(tias)}"
+    pm = tomllib.loads(PINMAP.read_text())
+    adc_nets = set(pm["adc"]["channels"].values())
+    watched = set()
+    for cmp_ref in net.refs_of("TLV3502"):
+        for num, (name, _) in net.pins_of(cmp_ref).items():
+            if not name.startswith("+IN"):
+                continue
+            node = net.net_of(cmp_ref, num)
+            # The comparator's input divider: its upper resistor's far end is a TIA's output itself.
+            sources = [far for _, _, far in _resistors(net, node) if far in tias]
+            assert len(sources) == 1, f"{cmp_ref} {name} on {node}: fed from {sources}, not one TIA output"
+            assert not [n for n in net.nets[node] if net.parts[n[0]]["part"] == "C"], f"{node} is filtered"
+            watched.add(sources[0])
+    assert watched == set(tias), f"TIAs no comparator watches: {sorted(set(tias) - watched)}"
+    for out in tias:
+        assert out not in adc_nets, f"{out} goes straight to the ADC, unfiltered"
+        # The ADC sees it only through the filter: a resistor, a second, and the follower driving the ADC.
+        nxt = [far for _, _, far in _resistors(net, out) if far != tias[out] and not _on(net, far, "TLV3502")]
+        assert len(nxt) == 1, f"{out}: {nxt}"
+        plus = [far for _, _, far in _resistors(net, nxt[0]) if far != out]
+        assert len(plus) == 1, f"{nxt[0]}: {plus}"
+        assert _follower(net, plus[0]) in adc_nets, f"{out}'s filter does not reach the ADC"
+
+
+def test_every_analog_connector_is_protected(netlists):
+    net = netlists["hub"]
+    checked = 0
+    for j in _connectors(net):
+        analog = net.parts[j]["sheet"] in ANALOG_SHEETS
+        for pin in net.pins_of(j):
+            name = net.net_of(j, pin)
+            if name in GROUNDS or name.startswith("unconnected-"):
+                continue
+            checked += 1
+            # ESD: a diode at the connector, on the net itself.
+            assert _on(net, name, "ESD2CAN24"), f"{j} pin {pin} ({name}): no ESD diode"
+            if not analog:
+                continue
+            # +-15 V: walk from the connector through resistors under 1 kOhm and through capacitors;
+            # an IC pin reached that way must be one that is meant to take it.
+            seen, todo = {name}, [(name, False)]
+            while todo:
+                here, blocked = todo.pop()
+                for ref, p, func, _ in net.nets[here]:
+                    part = net.parts[ref]["part"]
+                    if part in ("R", "C", "CP", "C_Polarized"):
+                        far = _two(net, ref, p)
+                        if far in RAILS or far in seen:
+                            continue
+                        if part == "R" and net.parts[ref]["value"] != "DNP" and ohms(net.parts[ref]["value"]) >= 1e3:
+                            continue  # current-limited from here on
+                        seen.add(far)
+                        todo.append((far, blocked or part != "R"))
+                    elif part in ("ESD2CAN24", "D", "BAT54S") or ref == j:
+                        continue
+                    elif part == "TPS2553":
+                        assert func == "OUT", f"{name}: {ref} {func}"  # the current-limited supply itself
+                    elif part == "INA181":
+                        # The phantom sense: its input sits on the feed's node, held to +12V_PH by the shunt.
+                        shunt = [v for _, v, far in _resistors(net, here) if far == "+12V_PH"]
+                        assert shunt and shunt[0] <= 10, f"{name}: {ref} on {here}"
+                    elif part == "THAT1512":
+                        # Behind the blocking capacitor, with THAT's clamps to both supplies (600031 Fig. 5).
+                        diodes = [_two(net, r, pp) for r, pp, _, _ in _on(net, here, "D")]
+                        assert blocked and {"+12V_A", "-12V_A"} <= set(diodes), f"{here}: clamps {diodes}"
+                    else:
+                        raise AssertionError(f"{j} pin {pin} ({name}) reaches {ref} {part} {func} on {here} unprotected")
+    assert checked >= 14, checked
+
+
+def test_xlr_pin1_and_bnc_shells_meet_the_star_point(netlists):
+    net = netlists["hub"]
+    xlrs = net.refs_of("XLR3_Ground")
+    bncs = net.refs_of("Conn_Coaxial")
+    assert len(xlrs) == 2 and len(bncs) == 5, (xlrs, bncs)
+    for j in xlrs:
+        assert net.net_of(j, "1") == "AGND" and net.net_of(j, "G") == "CASE", j
+    for j in bncs:
+        assert net.net_of(j, "2") == "AGND", j
+    for j in net.refs_of("RJ45_Shielded"):
+        assert net.net_of(j, "SH") == "CASE", j
+    # AGND meets GND and CASE at the net ties and through no other part.
+    ties = set()
+    for ref, d in net.parts.items():
+        if len(net.pins_of(ref)) != 2:
+            continue  # a two-pin part is what could bridge them; an IC's ground pins are its own
+        nets = {net.net_of(ref, p) for p in net.pins_of(ref) if (ref, p) in net.pin_net}
+        if "AGND" in nets and nets & {"GND", "CASE"}:
+            assert d["part"] == "NetTie_2", f"{ref} {d['part']} joins AGND to {sorted(nets & {'GND', 'CASE'})}"
+            ties.add(ref)
+    assert len(ties) == 2, ties
+
+
+def _parts_md_number(pattern: str) -> float:
+    m = re.findall(pattern, PARTS_MD.read_text())
+    assert len(m) == 1, f"parts.md: {pattern!r} found {len(m)} times"
+    return float(m[0])
+
+
+def test_mic_gain_is_34_within_2_percent(netlists):
+    net = netlists["hub"]
+    # parts.md quotes the 1512's gain equation, AV = <a> + <b> kOhm / RG (THAT 600031 Rev 09, p.3).
+    a = _parts_md_number(r"AV = ([0-9.]+) \+ [0-9.]+ kOhm / RG")
+    b = _parts_md_number(r"AV = [0-9.]+ \+ ([0-9.]+) kOhm / RG") * 1e3
+    pres = net.refs_of("THAT1512")
+    assert len(pres) == 2
+    for u in pres:
+        rg1, rg2 = net.net_of(u, "1"), net.net_of(u, "8")
+        # RG1 -> RG -> CG -> RG2: one resistor and one capacitor in series, and no other path.
+        rs = [(v, far) for _, v, far in _resistors(net, rg1)]
+        assert len(rs) == 1, f"{u} RG1: {rs}"
+        rg, mid = rs[0]
+        caps = [_two(net, r, p) for r, p, _, _ in _on(net, mid, "C")]
+        assert caps == [rg2], f"{u}: CG {caps}"
+        gain = a + b / rg
+        assert abs(gain / 34 - 1) <= 0.02, f"{u}: gain {gain:.2f} with RG {rg}"
+        assert net.net_of(u, "5") == "AGND"  # Ref: "normally connected to analog ground" (p.7)
+
+
+def test_phantom_feed_matches_parts_md(netlists):
+    net = netlists["hub"]
+    feed = _parts_md_number(r"P12 feed: ([0-9.]+) ohm per leg")
+    shunt = _parts_md_number(r"phantom current sense: ([0-9.]+) ohm shunt")
+    rail = re.findall(r"P12 feed: [0-9.]+ ohm per leg from ([+\w]+)", PARTS_MD.read_text())
+    assert rail == ["+12V_PH"], rail
+    for j in net.refs_of("XLR3_Ground"):
+        nodes = set()
+        for pin in ("2", "3"):
+            fr = [(v, far) for _, v, far in _resistors(net, net.net_of(j, pin)) if v < 1e3]
+            assert len(fr) == 1 and fr[0][0] == feed, f"{j} pin {pin}: {fr}"
+            nodes.add(fr[0][1])
+        assert len(nodes) == 1, f"{j}: the legs are fed from {nodes}"
+        node = nodes.pop()
+        sh = [v for _, v, far in _resistors(net, node) if far == "+12V_PH"]
+        assert sh == [shunt], f"{j}: shunt {sh}"
+        ina = _on(net, node, "INA181")
+        assert len(ina) == 1 and ina[0][2] == "IN-", ina
+        assert net.net_of(ina[0][0], "3") == "+12V_PH"
+
+
+def _booth(net: Netlist) -> tuple[str, dict[str, str]]:
+    j = _connector(net, "booth: lever and button")
+    return j, {p: net.net_of(j, p) for p in net.pins_of(j)}
+
+
+def booth_pinout() -> dict[str, tuple[str, str]]:
+    """parts.md's "The booth connector" table: pin -> (signal, net)."""
+    rows, on = {}, False
+    for line in PARTS_MD.read_text().splitlines():
+        if line.startswith("#### Booth connector pinout"):
+            on = True
+            continue
+        if on:
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if line.startswith("|") and cells[0].isalnum() and cells[0] != "Pin":
+                rows[cells[0]] = (cells[1], cells[2].strip("`"))
+            elif not line.startswith("|") and rows:
+                break
+    return rows
+
+
+def _switch_out(net: Netlist, name: str) -> str:
+    sw = _on(net, name, "TPS2553")
+    assert len(sw) == 1 and sw[0][2] == "OUT", f"{name}: {sw}"
+    return sw[0][0]
+
+
+def test_booth_inputs_are_pulled_up_protected_and_in_series(netlists):
+    net = netlists["hub"]
+    pm = tomllib.loads(PINMAP.read_text())
+    mcu = pm["mcu"]["ref"]
+    rows = booth_pinout()
+    inputs = [p for p, (sig, _) in rows.items() if sig in ("button contact", "lever presence", "button presence")]
+    assert len(inputs) == 3, rows
+    _, pins = _booth(net)
+    supply = pins[[p for p, (sig, _) in rows.items() if sig == "lever supply"][0]]
+    for p in inputs:
+        name = pins[p]
+        assert _on(net, name, "ESD2CAN24"), f"{name}: no ESD"
+        rs = _resistors(net, name)
+        ups = [v for _, v, far in rs if far == supply]
+        series = [(v, far) for _, v, far in rs if far != supply]
+        assert len(ups) == 1 and len(series) == 1, f"{name}: {rs}"
+        _switch_out(net, supply)
+        v, mcu_net = series[0]
+        assert v >= 4.7e3, f"{name}: {v} ohm in series"
+        assert mcu_net in pm["gpio"], f"{mcu_net} is not in pinmap.toml"
+        others = {net.parts[r]["part"] for r, _, _, _ in net.nets[mcu_net]} - {"R"}
+        assert others <= {"RP2354A", "BAT54S"}, f"{mcu_net}: {others}"
+        assert (mcu, _gpio_pin(net.pins_of(mcu), pm["gpio"][mcu_net])) in {(r, pp) for r, pp, _, _ in net.nets[mcu_net]}
+
+
+def test_booth_supply_is_current_limited_and_its_fault_reaches_the_mcu(netlists):
+    net = netlists["hub"]
+    pm = tomllib.loads(PINMAP.read_text())
+    mcu = pm["mcu"]["ref"]
+    rows = booth_pinout()
+    j, pins = _booth(net)
+    supply = pins[[p for p, (sig, _) in rows.items() if sig == "lever supply"][0]]
+    sw = _switch_out(net, supply)
+    assert net.net_of(sw, "1") == "+5V0"  # IN: 5.0 V at most to the sensor (design section 5.6)
+    rilim = [v for _, v, far in _resistors(net, net.net_of(sw, "5")) if far == "GND"]
+    limit = _parts_md_number(r"booth switch: RILIM ([0-9.]+) kOhm") * 1e3
+    assert rilim == [limit], rilim
+    # Its loads: the lever's sensor (the connector's supply pin) and the three pull-ups.
+    assert (j, [p for p, (sig, _) in rows.items() if sig == "lever supply"][0]) in {(r, p) for r, p, _, _ in net.nets[supply]}
+    assert len(_resistors(net, supply)) == 3
+    fault = net.net_of(sw, "4")
+    assert fault in pm["gpio"], f"{fault} is not in pinmap.toml"
+    assert (mcu, _gpio_pin(net.pins_of(mcu), pm["gpio"][fault])) in {(r, p) for r, p, _, _ in net.nets[fault]}
+    assert [far for _, _, far in _resistors(net, fault)] == ["+3V3"], "FAULT is open drain: one pull-up"
+
+
+def test_lever_position_has_the_joystick_front_end(netlists):
+    net = netlists["hub"]
+    pm = tomllib.loads(PINMAP.read_text())
+    rows = booth_pinout()
+    _, pins = _booth(net)
+    lever = _single_ended_front_end(net, pins[[p for p, (sig, _) in rows.items() if sig == "lever position"][0]])
+    for axis in ("X", "Y"):
+        joy = _single_ended_front_end(net, net.net_of(_connector(net, f"joystick {axis}"), "1"))
+        assert {k: v for k, v in joy.items() if k != "out"} == {k: v for k, v in lever.items() if k != "out"}, \
+            (axis, joy, lever)
+        assert joy["to_ground"][0][0] >= 100e3  # design section 5.3
+        assert joy["out_parts"] == [], f"joystick {axis}: a filter after the follower: {joy['out_parts']}"
+    assert lever["out"] == pm["adc"]["channels"]["8"], lever
+    adc = pm["adc"]["ref"]
+    want = f"AIN_{pm['adc']['input']['8']}P"
+    assert [f for r, _, f, _ in net.nets[lever["out"]] if r == adc] == [want]
+
+
+def test_each_booth_input_has_a_presence_pin(netlists):
+    net = netlists["hub"]
+    rows = booth_pinout()
+    _, pins = _booth(net)
+    # The table and the netlist agree, pin for pin.
+    assert set(rows) == {p for p in pins if p != "MP"}, (sorted(rows), sorted(pins))
+    for p, (sig, name) in rows.items():
+        got = pins[p] if not pins[p].startswith("unconnected-") else "-"
+        assert got == name, f"pin {p} ({sig}): parts.md {name}, netlist {got}"
+    sigs = {sig: p for p, (sig, _) in rows.items()}
+    for which in ("lever", "button"):
+        presence = pins[sigs[f"{which} presence"]]
+        ret = pins[sigs[f"{which} return"]]
+        assert ret in GROUNDS, f"{which} return: {ret}"
+        assert presence not in GROUNDS and presence != pins[sigs["button contact"]], which
+        # A presence pin is a pulled-up input: open reads not measured.
+        assert any(far == pins[sigs["lever supply"]] for _, _, far in _resistors(net, presence)), which

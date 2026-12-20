@@ -4,15 +4,14 @@
 #
 # [gpio]  net = GPIO number. The pin must be that GPIO and the only MCU pin on the net.
 # [fixed] net = the RP2354A's pin numbers on it (RP2350 datasheet, QFN-60 pinout, printed p.15).
-# GPIO18-25 and GPIO28-29 are unconnected here: Task 13 takes GPIO18-25 for the booth inputs and
-# GPIO28-29 (ADC2, ADC3) for the two mics' phantom currents.
+# GPIO23-25 are unconnected (spare).
 
 [mcu]
 ref = "U201"
 part = "RP2354A"
 
 [gpio]
-I2C_SDA = 0         # I2C0: the PD threshold DAC (MCP4728), Task 13's ambient sensor
+I2C_SDA = 0         # I2C0: the PD threshold DAC (MCP4728) and the ambient sensor, through its PCA9615
 I2C_SCL = 1
 TICK_RX = 2         # the board's ticks, from the AFBR-2624Z; tick_rx's input
 CONVST = 3          # the ADC's CONVSTA and CONVSTB: tick_rx's and sample_timer's side-set pin
@@ -30,8 +29,15 @@ EXP_SCLK = 14
 EXP_MOSI = 15
 USB_PRESENT = 16    # USB VBUS through 22k/33k: 3.0 V when a cable is in (sub-slot 8)
 STATUS_LED = 17     # the rear status LED, behind its own switch
+BUTTON_N = 18       # the booth button's contact: low = pressed (sheet "booth"; 10k pull-up to BOOTH_5V, 10k in series)
+LEVER_PRESENT_N = 19    # the lever plug's presence pin: low = plugged in; high = not measured (design section 5.6)
+BUTTON_PRESENT_N = 20   # the button plug's presence pin: the same
+BOOTH_FAULT_N = 21  # the booth switch's FAULT (TPS2553, open drain, 10k to +3V3): low = limiting
+AMB_FAULT_N = 22    # the ambient cable's switch FAULT: low = limiting (sheet "ambient")
 BAY_A_SENSE = 26    # ADC0: bay A's voltage through 1M/390k (x 0.2806)
 BAY_B_SENSE = 27    # ADC1: bay B's
+MIC1_PH_I = 28      # ADC2: mic 1's phantom current, INA181A1 across 10 ohm: 0.2 V/mA (sheet "mics")
+MIC2_PH_I = 29      # ADC3: mic 2's
 
 [fixed]
 "+3V3" = [1, 11, 20, 30, 38, 45, 44, 49, 53, 54]   # IOVDD x6, ADC_AVDD, VREG_VIN, USB_OTP_VDD, QSPI_IOVDD
