@@ -32,6 +32,11 @@ COPIED = {
     "export_fab.py": "b1bc061fc759eceae9b2991671ae32d9c3c289570add648fe978294f8d3d4d7a",
     "silk_art.py": "56ae0607a33cc5067ce4d9434097b31f0f9027e681a80b906be8cc12f66cd33d",
 }
+# sha256 of wl-shook's at 649a59d1e23b1509ffcd0c3348b021036482e815 (wl.yaml, forked_from), read the
+# same way on 2026-12-19 (Task 15).
+COPIED_FROM_SHOOK = {
+    "board_schematic_diff.py": "3a3aaf0d250abea73fb034ed8b467d249b6513aaa5a4699d0ebaa26191a347cd",
+}
 
 
 def test_a1_budget_is_within_the_limit():
@@ -51,11 +56,12 @@ def test_parts_md_quotes_the_budget_as_computed():
 
 
 def test_copied_generators_are_wl_syncs():
-    for name, digest in COPIED.items():
-        lines = (ROOT / "hardware" / "gen" / name).read_bytes().splitlines(keepends=True)
-        assert lines[0].startswith(b"# Copied from wl-sync"), name
-        body = b"".join(lines[HEADER_LINES:])
-        assert hashlib.sha256(body).hexdigest() == digest, name
+    for origin, copied in ((b"wl-sync", COPIED), (b"wl-shook", COPIED_FROM_SHOOK)):
+        for name, digest in copied.items():
+            lines = (ROOT / "hardware" / "gen" / name).read_bytes().splitlines(keepends=True)
+            assert lines[0].startswith(b"# Copied from " + origin + b" "), name
+            body = b"".join(lines[HEADER_LINES:])
+            assert hashlib.sha256(body).hexdigest() == digest, name
 
 
 def test_parts_md_quotes_the_front_ends_as_computed():

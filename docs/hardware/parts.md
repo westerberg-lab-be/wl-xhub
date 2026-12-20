@@ -854,3 +854,34 @@ its limit. A hub's own figures come from the bench tests (A2, A4, P1).
   600 mV dropouts), +12V_A 12.028 V, +12V_PH 12.028 V, +5V_A 5.056 V, -12V_A -12.156 V. Each pack 0.2
   ohm inside, and the converters' stand-ins hold their outputs while they have headroom (XH-035).
 
+
+## The boards (Task 15)
+
+`hardware/gen/gen_pcb.py` places the three boards from KiCad's own netlist of each schematic;
+`hardware/gen/route_pcb.py` routes them with KiCadRoutingTools (`wl.yaml`, XH-038); each board's
+rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.kicad_dru` by
+`gen_hub.py`. `tests/test_layout.py` holds the result, `kicad-cli pcb drc` the copper.
+
+- **Rules.** 0.15 mm clearance in every class (the TPS7A49's MSOP pads stand 0.15 mm apart; the
+  RP2354A's QFN-60 at 0.4 mm pitch leaves 0.2 mm). Tracks: Default 0.15 mm on the hub, 0.2 mm on
+  the small boards; RAIL 0.25 mm on the hub, 0.3 mm on the small boards; POWER 0.5 mm; each power and
+  rail class held to its width by a DRC rule, narrowing only inside the courtyard of the TPS62913
+  (0.2 mm), the TPS65131 (0.25 mm) and the RP2354A (0.2 mm), to their own pins' widths. Vias 0.6/0.3
+  mm, none in a pad or its paste opening; parts' own holes from 0.2 mm (the TPS65131's thermal vias;
+  PCBWay drills 0.15 mm); copper 0.5 mm from the edge (PCBWay asks 0.3 mm).
+- **The hub** (245 x 115 mm, four layers). The 13 panel connectors on the front edge, mating faces
+  at its line, left to right: XLR J701-J702, BNC J801-J805, the booth header J901 (1.25 mm in, for
+  its mounting pads' edge clearance), the ambient cable's RJ45 J1001, the Versatile Link pair
+  U401-U402, the ST transmitters U503-U504. The fiber transmitters are housed parts; their light
+  leaves only into the fiber. AGND (left) and GND (right) are split planes on In1 and In2, the
+  split on the booth header's line; they meet only at NT301, the star point at the ADC's corner,
+  and AGND meets the case only at NT302 beside it, with H301, the case stud. The switching
+  converters (U103, U104 and their inductors) sit at the rear right, over 120 mm from the XLRs'
+  pins. The status LED D601 and its switch SW601 are on the rear edge, as are USB (J202), the
+  bays' connector J101 and the expansion header J601. **Not routed** (XH-037).
+- **The ambient sensor's board** (34 x 34 mm, two layers): the RJ45 at one corner, the OPT4001 on
+  the opposite edge, a GND pour on B.Cu. Routed, DRC clean.
+- **The stand-in's adapter** (64 x 80 mm, two layers): the four fiber ports on the front edge, the
+  Pico 2 at the rear with its USB off the rear edge, a GND pour on B.Cu. Routed, DRC clean.
+- **The NP-F bays.** Both bays reach the hub through one 4-pin JST XH, J101 (1 BAY_A, 2-3 GND, 4
+  BAY_B), the holders' own wiring meeting there; the holder is not chosen (XH-022).

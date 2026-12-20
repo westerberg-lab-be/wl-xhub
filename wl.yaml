@@ -141,6 +141,18 @@ third_party:
       never committed) and labeled stand-ins. A separate program the tests
       call; nothing of it is linked, copied or shipped. Developed on
       ngspice-47; CI installs Ubuntu's package (ci.yml, XH-033).
+  - name: kicadroutingtools
+    constraint: "==3235ba66e5a87117a2ccc71f77dc459be3fe98ff"
+    why: >-
+      Routes the three boards (the plan's Task 15): hardware/gen/route_pcb.py
+      runs its py_router/route.py (v0.24.5, its Rust router built from source)
+      on the placement gen_pcb.py writes, with the boards' own rules and none
+      relaxed, and writes the committed boards (the ambient sensor's and the
+      stand-in's; the hub is routed by hand, XH-037). Pinned to the commit that
+      routed them, which hardware/<board>/route.json records: another commit
+      routes differently, so a re-route is a new review, not a refresh. Only
+      route_pcb.py needs it, with numpy, scipy and shapely in its Python; the
+      tests, DRC and the fab outputs read the committed boards. MIT.
   - name: pytest
     why: >-
       Runs the Python tests (pyproject.toml's dev extra), among them the check
@@ -256,8 +268,8 @@ tools:
     topics: [kicad, pcb]
     what: >-
       wl-sync's helpers that write .kicad_pcb files from Python, copied
-      unchanged below a header naming its origin (Call 17), for the hub's
-      board (Task 15); nothing uses it yet.
+      unchanged below a header naming its origin (Call 17);
+      hardware/gen/gen_pcb.py places the three boards on it (Task 15).
     forked_from:
       package: wl-sync
       at: hardware/gen/kicad_pcb.py
@@ -279,8 +291,19 @@ tools:
     what: >-
       wl-sync's reader for wl-style's outlined lockups as KiCad silkscreen,
       copied unchanged below a header naming its origin (Call 17), for the
-      hub's board (Task 15); nothing uses it yet.
+      hub.s board (Task 15); nothing uses it yet.
     forked_from:
       package: wl-sync
       at: hardware/gen/silk_art.py
       commit: a49ee29aa32b450192996dac60505ea4941e5253
+  - name: board-schematic-diff
+    at: hardware/gen/board_schematic_diff.py
+    topics: [kicad, pcb, testing]
+    what: >-
+      wl-shook's comparison of a board's designators (value, footprint) with
+      the schematic's, copied unchanged below a header naming its origin, for
+      tests/test_layout.py's test_board_matches_schematic (the plan's Task 15).
+    forked_from:
+      package: wl-shook
+      at: hardware/gen/board_schematic_diff.py
+      commit: 649a59d1e23b1509ffcd0c3348b021036482e815

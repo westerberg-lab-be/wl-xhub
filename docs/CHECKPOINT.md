@@ -2,9 +2,9 @@
 
 Rewritten in place at the end of every session; what moved is in `git log`.
 
-## Where the build is (2026-12-19)
+## Where the build is (2026-12-20)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 14 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
+to 15 and 5b of 24 are done, Task 15 with the hub placed but not routed (XH-037). Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
 LEVER_THRESH (opcode 3) and slow-word sub-slots 17 and 24-28 (design §5.6, §8.3-§8.5, §8.8). **The code
@@ -199,6 +199,25 @@ written yet, and its rev B board is still being laid out.
   benches cut at the THAT's output, as ngspice-47 will not solve THAT's and TI's models together
   (XH-036). Figures: `docs/hardware/parts.md`, "Simulation". New: ngspice (`wl.yaml`, `ci.yml`,
   `docs/dependencies.md`; XH-033, XH-034); XH-009 closed; XH-035 the swap's builder figures.
+- **(Task 15) the boards' layout.** `hardware/gen/gen_pcb.py` places all three from KiCad's netlist
+  (a raster placer round fixed parts: the panel connectors packed on the front edge, mating faces on
+  its line; the star point NT301 at the ADC's corner on the AGND/GND split, the case bond NT302 and
+  stud H301 beside it; the switchers at the rear right; the LED, USB, bays' connector and expansion
+  header on the rear edge); `hardware/gen/route_pcb.py` routes with KiCadRoutingTools at `3235ba66`
+  (MIT; `wl.yaml`, XH-038), no rule relaxed, no via in a pad, and refills the zones;
+  `hardware/gen/board_rules.py` writes each board's `.kicad_pro` and `.kicad_dru` (via `gen_hub.py`):
+  a canary rule naming the file in every DRC report, 0.15 mm clearance, class widths held by DRC with
+  necks only inside three fine-pitch parts' courtyards. **The ambient sensor's board and the stand-in's
+  adapter are routed and DRC-clean with their own rules; the hub is placed, not routed** (XH-037: the
+  router's best run left 19 power and rail connections open at pins narrower than their classes;
+  `route_pcb.py` refuses the hub). The bays are wired to one 4-pin connector, J101 (XH-022).
+  `tests/test_layout.py` (22 cases, each hand-broken): DRC clean with the board's own rules (refilled,
+  with schematic parity), the board is the schematic (wl-shook's `board_schematic_diff.py`, copied),
+  parts where the generator put them, routed from the current placement by the pinned router, every
+  panel connector on the front edge, the grounds meeting once, no front LED, the switchers away from
+  the mics, one bay connector, no via in a pad; the hub's DRC, via and routed-from cases are strict
+  expected failures naming XH-037. Figures: `docs/hardware/parts.md`, "The boards". Open: XH-039 to
+  XH-042 (connector drawings, the BNC shells on a metal panel, the stack-up, the BOM's net ties).
 - **What `Hub` leaves to its callers (Task 16):** calling `on_tick` from the tick's interrupt with that tick's
   samples, `clip_in` from each `Decimator::input_clipped()`, the booth's raw reading and core 1's latest
   `Housekeeping` (the battery report, the temperature, `Ambient::raw()`, the phantom currents saturated at
@@ -230,15 +249,15 @@ written yet, and its rev B board is still being laid out.
   CI runs the same target build; Task 16 adds `-p xhub-fw`.
 
 ## What is next
-1. Tasks 15 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
+1. XH-037: route the hub by hand (the power pins inside their necks first), then the rest with
+   `route_pcb.py`; no fab output for the hub before it. Then Tasks 16 and 17 in order on `build-1`;
+   the hardware tasks wait for boards the PI orders.
 2. At the first push, read CI's ngspice version and whether TI's site serves its model fetches
    (XH-033, XH-034).
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI
-**To ask: ngspice's license.** Its own code is BSD-3-Clause, but the binary carries LGPL parts (KLU,
-numparam) and one GPLv2+ file (`docs/dependencies.md`); the dependency rule wants the PI's yes for a
-copyleft license. It is a tool the tests run, never linked or shipped. **XH-020 is decided** (the PI,
+ngspice's license was approved by the PI on 2026-12-19 ("Approve"; `docs/decisions.md`). **XH-020 is decided** (the PI,
 2026-12-19): the mics stay on ±5 V and the FIR equalizes the ADC's filter per hub from A2 (Task 14 built
 the design's taps from the simulated chain; each hub's own from A2 are still to do); the A1 budget with it is 2.78 µV of 2.8 on paper, bench A1/A2 to confirm before a second
 board is ordered. With wl-sync: the fallback's alternate-frame layout is recorded in v1.2, and

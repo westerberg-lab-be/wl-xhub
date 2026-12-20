@@ -25,9 +25,6 @@ BULK = "Capacitor_THT:CP_Radial_D10.0mm_P5.00mm"
 
 def _bay(s: Sheet, bay: str) -> None:
     pack = f"BAY_{bay}"
-    s.part("Connector_Generic", "Conn_01x02", f"NP-F bay {bay}", {"1": pack, "2": "GND"},
-           "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical", "J",
-           {"Note": "wired to the NP-F holder's contacts; holder part UNVERIFIED (XH-022)"})
     s.part("Power_Management", "LM74700", "LM74700-Q1",
            {"6": pack, "4": "VBUS", "5": f"P_GATE_{bay}", "1": f"P_VCAP_{bay}", "3": pack, "2": "GND"},
            "Package_TO_SOT_SMD:SOT-23-6", "U", {"MPN": "LM74700QDBVRQ1"})
@@ -42,6 +39,11 @@ def _bay(s: Sheet, bay: str) -> None:
 
 
 def build(s: Sheet) -> None:
+    # Both bays' wiring comes to the board at one connector (the plan's Task 15): the holders sit on
+    # the case, reachable without moving it (design section 10), and each pack's return has its own pin.
+    s.part("Connector_Generic", "Conn_01x04", "NP-F bays", {"1": "BAY_A", "2": "GND", "3": "GND", "4": "BAY_B"},
+           "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical", "J",
+           {"Note": "wired to the two NP-F holders' contacts; holder part UNVERIFIED (XH-022)"})
     _bay(s, "A")
     _bay(s, "B")
     s.newline()

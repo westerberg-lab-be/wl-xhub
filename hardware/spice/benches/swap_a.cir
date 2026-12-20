@@ -21,7 +21,7 @@ wl-xhub bench: pack swap, bay A pulled
 *   U107 TPS7A4901 (TPS7A4901): maker TPS7A4901_TRANS (tps7a4901)
 *   U108 TPS7A3001 (TPS7A3001): maker TPS7A3001_TRANS (tps7a3001)
 *   U109 TPS7A2033 (TPS7A20xxxDBV): stand-in TPS7A2033_SI
-* Terminals (the bench drives their nets): J101 (NP-F bay A), J102 (NP-F bay B)
+* Terminals (the bench drives their nets): J101 (NP-F bays)
 .include ../standins.lib
 .include ../models/fetched/tps7a4901/TPS7A4901_TRANS.LIB
 .include ../models/fetched/tps7a3001/TPS7A3001_TRANS.LIB

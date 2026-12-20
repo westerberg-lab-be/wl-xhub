@@ -28,6 +28,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import board_rules  # noqa: E402
 import hub_common  # noqa: E402
 import hub_lib  # noqa: E402
 import kicad_sch as ks  # noqa: E402
@@ -57,11 +58,12 @@ FP_LIB_TABLE = """(fp_lib_table
 \t(lib (name "wl-xhub") (type "KiCad") (uri "${KIPRJMOD}/../lib/wl-xhub.pretty") (options "") (descr "wl-xhub's own footprints, hardware/gen/hub_lib.py"))
 )
 """
-PROJECT = '{"board":{},"schematic":{}}\n'
 
 
 def _project(name: str) -> dict[str, str]:
-    return {f"{name}.kicad_pro": PROJECT, "sym-lib-table": SYM_LIB_TABLE, "fp-lib-table": FP_LIB_TABLE}
+    """The project files beside each schematic; the board's rules are board_rules.py's (Task 15)."""
+    return {f"{name}.kicad_pro": board_rules.project_json(name), f"{name}.kicad_dru": board_rules.dru_text(name),
+            "sym-lib-table": SYM_LIB_TABLE, "fp-lib-table": FP_LIB_TABLE}
 
 
 def build() -> dict[Path, str]:
