@@ -1,0 +1,166 @@
+* wl-xhub: STAND-IN models for parts with no maker model ngspice can read (Task 14).
+* Written for this repository (Apache-2.0), not by any maker. Each says what it models, from which
+* data-sheet rows (read 2026-12-19/20, docs/hardware/parts.md), and what it leaves out. A figure a
+* bench takes from one of these is only as good as the stand-in: hardware/spice/models.py says why
+* each maker's own model was not used.
+*
+* Port order follows the KiCad symbol's pin numbers (hardware/spice/gen_benches.py's PARTS table),
+* so a bench instance reads its nets from the exported netlist pin by pin.
+
+* ---------------------------------------------------------------------------------------------
+* ADS8588S, one channel's input on the +-5 V range: STAND-IN.
+* Models: the 1 MOhm input impedance (TI's product page, design section 6) from AIN_nP to AIN_nGND,
+* and the on-chip third-order Butterworth low-pass, -3 dB at FC (16 kHz typical, SBAS642A p.9, no
+* limits given) as a unity-gain ideal cascade: CODE is the voltage the conversion sees.
+* Leaves out: sampling, the converter's noise and offset, the filter's real topology.
+.subckt ADS8588S_AIN AINP AING CODE params: FC=16k
+Rin AINP AING 1Meg
+Ebuf b0 AING AINP AING 1
+R1 b0 b1 10k
+C1 b1 AING {1/(2*3.14159265358979*FC*10e3)}
+Ebuf2 b2 AING b1 AING 1
+R2 b2 b3 10k
+R3 b3 b4 10k
+C2 b3 CODE {2/(2*3.14159265358979*FC*10e3)}
+C3 b4 AING {1/(2*2*3.14159265358979*FC*10e3)}
+Eout CODE AING b4 AING 1
+.ends ADS8588S_AIN
+
+* ---------------------------------------------------------------------------------------------
+* ESD2CAN24-Q1: STAND-IN. Ports 1 IO, 2 IO, 3 GND (SLVSFW5D).
+* Models: each IO's line capacitance to GND, 3 pF typical (p.1), and a leakage of 1 nA at 24 V
+* ("ILEAK is less than 1 nA at -55 C and 25 C", Figure 5-6). Leaves out: breakdown (25.5 V minimum,
+* p.6); no bench drives an IO past its 24 V stand-off.
+.subckt ESD2CAN24_SI IO1 IO2 GND
+C1 IO1 GND 3p
+R1 IO1 GND 24G
+C2 IO2 GND 3p
+R2 IO2 GND 24G
+.ends ESD2CAN24_SI
+
+* ---------------------------------------------------------------------------------------------
+* Diodes: STAND-INS, generic silicon (rectifier, signal) and Schottky. Their data sheets are not read
+* (XH-023, XH-031); in the benches they sit reverse-biased (clamps, the boost's and inverter's catch
+* diodes, which the converters' stand-ins below do not switch).
+.model D_RECT_SI D(Is=10n N=1.9 Rs=0.03 Cjo=15p BV=400 IBV=5u)
+.model D_SIG_SI D(Is=2.5n N=1.75 Rs=0.6 Cjo=2p BV=75 IBV=1u)
+.model D_SCHOTTKY_SI D(Is=20u N=1.05 Rs=0.05 Cjo=50p BV=20 IBV=100u)
+
+* HFBR-1414TZ's LED (AV02-0176EN p.20, "VF 1.48 1.70 2.09 V IF = 60 mA dc", typical 1.84 V at
+* 100 mA): STAND-IN, a diode through both typical points (ARITH: N = 2 chosen, then Rs = 2.84 ohm
+* and Is = 8.4e-15 A solve them). Ports: anode, cathode. Leaves out: light, speed, temperature.
+.subckt HFBR1414_SI A K
+D1 A K D_LED_SI
+.model D_LED_SI D(Is=8.4e-15 N=2 Rs=2.84)
+.ends HFBR1414_SI
+
+* ---------------------------------------------------------------------------------------------
+* IRLML0030: STAND-IN. Ports D G S (KiCad pins 3, 1, 2). Infineon PD-96278B p.1-2: VGS(th) 1.7 V
+* typical; RDS(on) 27 mOhm max at VGS = 10 V and 40 mOhm max at 4.5 V, both met exactly by a level-1
+* channel with KP 18.2 A/V^2 and 20.4 mOhm in series (ARITH: R = Rs + 1/(KP (VGS - VT)));
+* Ciss 382 pF, Crss 39 pF, Coss 84 pF (p.2, VDS 15 V); body diode VSD 1.0 V max at 1.6 A (p.2).
+* Leaves out: the capacitances' voltage dependence, temperature.
+.subckt IRLML0030_SI D G S
+M1 Di G S S NCH_SI L=1u W=1u
+Rd D Di 0.0204
+Cgs G S 343p
+Cgd G D 39p
+Cds D S 45p
+Dbody S D D_BODY_SI
+.model NCH_SI NMOS(Level=1 VTO=1.7 KP=18.2)
+.model D_BODY_SI D(Is=1e-12 N=1.0 Rs=0.05)
+.ends IRLML0030_SI
+
+* ---------------------------------------------------------------------------------------------
+* LM74700-Q1 ideal diode controller: STAND-IN. Ports in KiCad pin order: 1 VCAP, 2 GND, 3 EN,
+* 4 CATHODE, 5 GATE, 6 ANODE (SNOSD17G). EN is tied to ANODE on the hub, so always enabled.
+* Models (SNOSD17G pp.6-7, the least drive the table allows): the gate amplifier regulating
+* V(ANODE) - V(CATHODE) to 20 mV with 1200 uA/V (Gm minimum), sinking at most 26 uA there; above
+* 50 mV (full conduction) the 3 mA minimum peak source current; below the -11 mV reverse threshold
+* the discharge switch, 2 Ohm maximum, from GATE to ANODE; the gate held at most 12.1 V above
+* ANODE (the charge pump's typical turn-on voltage) ; 130 uA of quiescent current (maximum).
+* Written continuous so Newton can solve it: the amplifier's current is clipped linearly (its
+* 3 mA ceiling reached at 50 mV is the full-conduction source), the discharge switch turns on over
+* 1 mV around -11 mV, and the 12.1 V hold is a 1 S clamp above it.
+* Leaves out: the charge pump's own dynamics (VCAP is a plain load), the 0.75 us blocking delay,
+* enable thresholds, temperature.
+.subckt LM74700_SI VCAP GND EN CATHODE GATE ANODE
+Iq ANODE GND 130u
+Bg ANODE GATE I = min(max(1.2m*(V(ANODE,CATHODE)-0.02), -26u), 3m)
++   - V(GATE,ANODE)/2 * 0.5*(1 + tanh((-0.011 - V(ANODE,CATHODE))/1m))
++   - max(V(GATE,ANODE) - 12.1, 0)
+.ends LM74700_SI
+
+* ---------------------------------------------------------------------------------------------
+* TPS62913 buck: STAND-IN, averaged (no switching). Ports in KiCad pin order: 1 EN/SYNC, 2 SW, 3 VO,
+* 4 PGND, 5 PG, 6 VIN, 7 PSNS, 8 NR/SS, 9 FB, 10 S-CONF (SLVSFP4B).
+* Models: VO held at VSET while enabled, or lower in 100 % duty (SLVSFP4B section 7.4.3, Equation 2:
+* VIN(min) = VOUT + IOUT (RDS(on) + RL)), with RDS(on) 95 mOhm (high side, maximum, p.6) and the
+* inductor's resistance RL (UNVERIFIED: its data sheet is unread, XH-023); input current
+* VSW IL / (EFF VIN). Enabled while EN/SYNC is above VEN_OFF, the falling threshold (pass the
+* data sheet's maximum, 0.93 V, p.5, for the earliest turn-off). VSET is passed in by the bench,
+* computed from the FB divider in the netlist and the 0.8 V reference (p.6).
+* Leaves out: switching and its ripple, the control loop's dynamics, soft start, current limit.
+.subckt TPS62913_SI EN SW VO PGND PG VIN PSNS NRSS FB SCONF params: VSET=5 VEN_OFF=0.93 RL=0.1 EFF=0.85
+* Averaged: the switch node's mean voltage behind the high side's on-resistance and the inductor's
+* resistance in series (RL, as the drawn inductor is ideal). In regulation the source rises by the
+* drop at the current, low-passed at 1 kHz (well below the output filter's resonance, so that series
+* resistance damps it as the real loop would), so VO sits at VSET at DC; in dropout it is VIN, so
+* VO = VIN - IOUT (RDS(on) + RL), the 100 % mode's Equation 2 (p.21), RDS(on) 95 mOhm maximum (p.6).
+Bsw swi PGND V = V(EN,PGND) > VEN_OFF ? max(min(VSET + V(ilf,PGND)*(0.095+RL), V(VIN,PGND)), 0) : 0
+Rser swi swr {0.095+RL}
+Vil swr SW 0
+Bif ilr PGND V = I(Vil)
+Rif ilr ilf 1k
+Cif ilf PGND 159n
+Bin VIN PGND I = max(V(swi,PGND)*I(Vil), 0) / (EFF * max(V(VIN,PGND), 0.5))
+.ends TPS62913_SI
+
+* ---------------------------------------------------------------------------------------------
+* TPS65131 boost and inverter: STAND-IN, averaged. Ports in KiCad pin order 1-25 (SLVS493E Table
+* 5-1): 1 INP, 2 PGND, 3 PGND, 4 VIN, 5 INN, 6 INN, 7 BSW, 8 ENP, 9 PSP, 10 ENN, 11 PSN, 12 NC,
+* 13 OUTN, 14 OUTN, 15 VNEG, 16 FBN, 17 VREF, 18 CN, 19 AGND, 20 NC, 21 CP, 22 FBP, 23 VPOS,
+* 24 INP, 25 PAD.
+* Models: VPOS and VNEG held at their set points (passed in by the bench from the FB dividers in the
+* netlist and VREF 1.213 V, p.13) while VIN is above the undervoltage lockout's 2.7 V maximum (p.5);
+* VREF driven at 1.213 V; both converters' input current drawn at INN, P / (EFF V), each output's
+* power low-passed at 16 kHz (a converter's input does not follow its output's current faster
+* than its loop). The boost's input current is drawn at INN, not INP: drawn at INP it would be a
+* current forced through the netlist's inductor (L102 from +5V0), which with no switch to give it
+* a path makes the transient analysis stiff. On the hub INN is that same +5V0, so the rail carries
+* the same load. EFF is the builder's conservative figure (UNVERIFIED: the data sheet's front
+* page says "up to 89%" and "up to 81%").
+* Leaves out: switching, ripple, the loops, current limits; the catch diodes and inductors stay
+* in the bench and carry nothing.
+.subckt TPS65131_SI INP PGND1 PGND2 VIN INN1 INN2 BSW ENP PSP ENN PSN NC1 OUTN1 OUTN2 VNEG FBN VREF CN AGND NC2
++ CP FBP VPOS INP2 PAD params: VPOS_SET=14 VNEG_SET=-14 EFF=0.75
+Bp vp PGND1 V = V(VIN,PGND1) > 2.7 ? VPOS_SET : 0
+Vip vp VPOS 0
+Bn vn PGND1 V = V(VIN,PGND1) > 2.7 ? VNEG_SET : 0
+Vin_ vn VNEG 0
+Vref VREF AGND 1.213
+Bpp pp PGND1 V = max(V(VPOS,PGND1)*I(Vip), 0) + max(-V(VNEG,PGND1)*(-I(Vin_)), 0)
+Rpp pp ppf 1k
+Cpp ppf PGND1 10n
+Bin INN1 PGND1 I = V(ppf,PGND1) / (EFF * max(V(INN1,PGND1), 0.5))
+.ends TPS65131_SI
+
+* ---------------------------------------------------------------------------------------------
+* TPS7A2033 (fixed 3.3 V): STAND-IN. Ports in KiCad pin order 1 IN, 2 GND, 3 EN, 4 NC, 5 OUT
+* (SBVS338H p.4). Models: OUT = min(3.3 V, IN - VDO) while EN is high, VDO 145 mV (maximum at 300 mA,
+* VOUT 2.5-5.5 V, DBV, p.6); input current = output current. Leaves out: its own 6.5 uA, PSRR,
+* noise, current limit, the loop.
+.subckt TPS7A2033_SI IN GND EN NC OUT
+Bo o GND V = V(EN,GND) > 0.9 ? max(min(3.3, V(IN,GND) - 0.145), 0) : 0
+Vo o OUT 0
+Bi IN GND I = max(I(Vo), 0)
+.ends TPS7A2033_SI
+
+* ---------------------------------------------------------------------------------------------
+* INA181A1's inputs only: STAND-IN. Ports 3 IN+, 4 IN-, 2 GND (SBOS793H). Models: the input bias
+* current, 75 uA typical into each input (IIB, p.8; no maximum given), as sinks to GND. Leaves out
+* the amplifier: no bench reads its output.
+.subckt INA181_IN_SI INP INM GND
+Ip INP GND 75u
+Im INM GND 75u
+.ends INA181_IN_SI

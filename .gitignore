@@ -23,3 +23,6 @@ _autosave-*
 # The mutation tools' working files
 /mutants.out*/
 .coverage*
+
+# SPICE models fetched from their makers at test time (hardware/spice/models.py): not ours to commit
+/hardware/spice/models/fetched/

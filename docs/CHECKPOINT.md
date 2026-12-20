@@ -2,9 +2,9 @@
 
 Rewritten in place at the end of every session; what moved is in `git log`.
 
-## Where the build is (2026-12-20)
+## Where the build is (2026-12-19)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 13 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
+to 14 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
 LEVER_THRESH (opcode 3) and slow-word sub-slots 17 and 24-28 (design §5.6, §8.3-§8.5, §8.8). **The code
@@ -43,10 +43,11 @@ written yet, and its rev B board is still being laid out.
   Sample`, `input_clipped`), `R` (**3**, chosen in Task 12 from the ADC's timing, preflight F2d), `group_delay_100ns(r)`
   for sub-slot 5 and `delay_100ns`. The taps are `fir_coeffs.rs`, written by `tools/design_fir.py` (scipy
   `firls`, Q15 rounded, centre tap set so they sum to 32768, shortest design meeting ±0.05 dB and 66 dB, inside
-  §6's ±0.1 dB and 60 dB); its header records the command, which `tests/test_fir_design.py` reruns. Computed
-  from the quantized taps: R = 2: 37 taps, +0.015/−0.047 dB, 66.98 dB down, 180.0 µs; R = 3: 59 taps,
-  +0.012/−0.039 dB, 66.44 dB, 193.3 µs; R = 4: 75 taps, +0.013/−0.040 dB, 66.79 dB, 185.0 µs. The passband stays
-  0-20 kHz. `--analog <csv>` equalizes an analog filter's droop (Call 15, for Task 14; XH-009).
+  §6's ±0.1 dB and 60 dB); its header records the command, which `tests/test_fir_design.py` reruns. **Since
+  Task 14 the taps equalize the mic chain as simulated** (`--analog hardware/spice/mic_analog.csv`, Call 15):
+  with it, R = 2: 45 taps, +0.007/−0.021 dB, 67.43 dB down, 220.0 µs; R = 3: 69 taps, +0.008/−0.024 dB,
+  66.74 dB, 226.7 µs; R = 4: 97 taps, +0.005/−0.012 dB, 67.07 dB, 240.0 µs. `firmware/core/tests/fir.rs`
+  judges its passband tones on the FIR times that response, fed at the level the chain hands the ADC.
 - **(Task 7) `core::battery`, the two NP-F bays (design §9; Calls 6 and 10):** `Battery::new(&ChargeTable)`
   (panics on a table `ChargeTable::is_valid` refuses, so the hub will not start on a table it would misread) and
   `update(bay_mv: [Option<u16>; 2], supplying, usb) -> BatteryReport { bay_mv, charge_pct, bits }`, sub-slots 6-9.
@@ -182,6 +183,22 @@ written yet, and its rev B board is still being laid out.
   case against 2.8, 2.34 µV typical.** ERC: 0 errors on all three projects. `tests/test_schematic.py`
   now 19 tests (the 11 new ones each hand-broken), `tests/test_hardware_docs.py` 5. Parts unread:
   XH-031.
+- **(Task 14) the analog chains and the pack swap in ngspice (SIMULATION).** `hardware/spice/`:
+  `gen_benches.py` writes seven benches from KiCad's netlist (`netlist.py`; `--check`), each a region of
+  the schematic from the nets it names out to the rails, every part on a model or the generator stops;
+  `run.py` runs one in a temporary folder and refuses any ngspice error; `models.py` fetches the makers'
+  models at test time, held to SHA-256 (OPA2197, THAT 1512, TLV3502, TPS7A4901, TPS7A3001: none may be
+  redistributed, none committed); `standins.lib` holds our labeled stand-ins (the ADS8588S's input and
+  16 kHz filter, the converters averaged, LM74700, IRLML0030, diodes, ESD2CAN24, INA181's inputs).
+  `tests/test_spice.py` (10 tests, each hand-broken): mic with the FIR −0.058/+0.012 dB 20 Hz-20 kHz,
+  71.4 dB down at 130 kHz (R = 2 would give 50.6 at 80 kHz, short of 60); phantom 10.367 V at 4.8 mA,
+  12.047 open (P12 limits UNVERIFIED, XH-004); Shook gain 0.9999998, open input 17 µV; joystick and
+  lever 19.98 µs against 20 (no margin, XH-021); PD one rise and one fall on a 1 ms ramp with 176.9 µV of
+  noise against the TIA's own 142.9; the pack pulled at 5.96 W of most-case load, the other at 7.2 V and
+  6.6 V: bus 7.011/6.393 V, buck EN 1.125/1.026 V against 0.93, no rail moves 1 %. The mic chain is two
+  benches cut at the THAT's output, as ngspice-47 will not solve THAT's and TI's models together
+  (XH-036). Figures: `docs/hardware/parts.md`, "Simulation". New: ngspice (`wl.yaml`, `ci.yml`,
+  `docs/dependencies.md`; XH-033, XH-034); XH-009 closed; XH-035 the swap's builder figures.
 - **What `Hub` leaves to its callers (Task 16):** calling `on_tick` from the tick's interrupt with that tick's
   samples, `clip_in` from each `Decimator::input_clipped()`, the booth's raw reading and core 1's latest
   `Housekeeping` (the battery report, the temperature, `Ambient::raw()`, the phantom currents saturated at
@@ -213,15 +230,17 @@ written yet, and its rev B board is still being laid out.
   CI runs the same target build; Task 16 adds `-p xhub-fw`.
 
 ## What is next
-1. Task 14: the analog chains and the pack swap in simulation (ngspice), from the netlists Task 13
-   draws; its mic-band test is where the FIR's per-hub equalization of the ADC's filter is built (XH-020,
-   the PI's decision of 2026-12-20; with XH-009 and Call 15).
-2. Tasks 15 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
+1. Tasks 15 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
+2. At the first push, read CI's ngspice version and whether TI's site serves its model fetches
+   (XH-033, XH-034).
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI
-**XH-020 is decided** (the PI, 2026-12-20): the mics stay on ±5 V and the FIR equalizes the ADC's filter
-per hub from A2; the A1 budget with it is 2.78 µV of 2.8 on paper, bench A1/A2 to confirm before a second
+**To ask: ngspice's license.** Its own code is BSD-3-Clause, but the binary carries LGPL parts (KLU,
+numparam) and one GPLv2+ file (`docs/dependencies.md`); the dependency rule wants the PI's yes for a
+copyleft license. It is a tool the tests run, never linked or shipped. **XH-020 is decided** (the PI,
+2026-12-19): the mics stay on ±5 V and the FIR equalizes the ADC's filter per hub from A2 (Task 14 built
+the design's taps from the simulated chain; each hub's own from A2 are still to do); the A1 budget with it is 2.78 µV of 2.8 on paper, bench A1/A2 to confirm before a second
 board is ordered. With wl-sync: the fallback's alternate-frame layout is recorded in v1.2, and
 keeping it or dropping it waits on test L1 (XH-008); the v1.2 golden set and the readings it pins (byte 2
 judged layout first, `unknown_inputs` per frame, the debounce's rules) are asked of wl-sync in

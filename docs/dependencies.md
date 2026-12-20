@@ -28,6 +28,7 @@ also declared under `tools:` in `wl.yaml` with `forked_from` at the full commit 
 | scipy | `==1.16.3` | `pyproject.toml`, the `dev` extra | `tools/design_fir.py`: `scipy.signal.firls` designs the mic FIR whose rounded taps are committed in `firmware/core/src/fir_coeffs.rs`; only those integers reach the firmware. `tests/test_bench_tools.py`: `scipy.integrate.quad` integrates the A-weighting for A1's known answer | BSD-3-Clause, read from scipy 1.16.3's own `LICENSE.txt` (in its installed `dist-info`), 2026-12-19. Libraries a PyPI wheel bundles beside it carry their own licenses, not read here (UNVERIFIED); nothing of scipy is distributed with the firmware |
 | pytest | any | `pyproject.toml`, the `dev` extra | Runs the Python tests | MIT, read from pytest 9.0.2's own `LICENSE` (in its installed `dist-info`), 2026-12-19 |
 | KiCad (kicad-cli, its symbol and footprint libraries) | `==10.0.5` | `wl.yaml`; installed in `ci.yml` | The hub's schematic and the stand-in's adapter are generated into KiCad sources (`hardware/gen/gen_hub.py`), and `tests/test_schematic.py` runs kicad-cli's ERC and netlist export on them. The generated sheets embed copies of the library symbols they place (KiCad's format does so); nothing of KiCad reaches the firmware | UNVERIFIED: the macOS build installed here ships no license file of its own (`Contents/Resources/Licenses` holds only Python's), so neither the program's license nor the libraries' (whose symbols the sheets embed) was read, 2026-12-19 (XH-030) |
+| ngspice | `>=42` (developed on ngspice-47) | `wl.yaml`; installed in `ci.yml` | Simulates the hub's analog chains and its pack swap (Task 14): `tests/test_spice.py` runs the benches `hardware/spice/gen_benches.py` writes from KiCad's netlist. A separate program the tests call; nothing of it is linked, copied into this repository or shipped with a hub | ngspice's own code is the Modified BSD (BSD-3-Clause) license; its `COPYING` (ngspice-47, Homebrew's install, read 2026-12-19) lists parts under others: `src/maths/KLU` LGPLv2, `src/frontend/numparam` LGPLv2 or newer, `src/tclspice.c` LGPLv2, `src/osdi` MPL-2.0, XSPICE public domain except `src/xspice/icm/table` GPLv2 or newer, `src/maths/sparse` an MIT-style license. The binary run here reports "Compiled with KLU", so it carries LGPL parts. **Copyleft: the PI's yes is asked for it** (the rule above), as a tool run beside the repository, never linked or distributed |
 
 ## Copied files
 
@@ -39,3 +40,24 @@ also declared under `tools:` in `wl.yaml` with `forked_from` at the full commit 
 | `hardware/gen/kicad_pcb.py` | wl-sync, `hardware/gen/kicad_pcb.py` at `a49ee29aa32b450192996dac60505ea4941e5253` (2026-12-19; the plan's Call 17; `wl.yaml` `tools:`, `forked_from`) | Apache-2.0, wl-sync's `LICENSE` (read 2026-12-19), the same as this repository's | Nothing below its 12-line header, which names its origin; for the board (Task 15); unused yet |
 | `hardware/gen/export_fab.py` | wl-sync, `hardware/gen/export_fab.py` at `a49ee29aa32b450192996dac60505ea4941e5253` (2026-12-19; the plan's Call 17; `wl.yaml` `tools:`, `forked_from`) | Apache-2.0, wl-sync's `LICENSE` (read 2026-12-19), the same as this repository's | Nothing below its 12-line header, which names its origin; for the board (Task 15); unused yet |
 | `hardware/gen/silk_art.py` | wl-sync, `hardware/gen/silk_art.py` at `a49ee29aa32b450192996dac60505ea4941e5253` (2026-12-19; the plan's Call 17; `wl.yaml` `tools:`, `forked_from`) | Apache-2.0, wl-sync's `LICENSE` (read 2026-12-19), the same as this repository's | Nothing below its 12-line header, which names its origin; for the board (Task 15); unused yet |
+
+## SPICE models
+
+The makers' models the benches run (`hardware/spice/models.py`, the only place their versions and
+hashes are kept). **None is in this repository**: Texas Instruments' files carry "(C) Copyright ...
+Texas Instruments Incorporated. All rights reserved." and THAT Corporation's download page provides its
+models "as a service to our customers", neither with a grant to redistribute (read 2026-12-19). Each is
+fetched from its maker when the tests run, held to the archive's SHA-256, into
+`hardware/spice/models/fetched/` (ignored by git; cached in CI, XH-034).
+
+| Part on the hub | Maker's model | Version (from the file) | Fetched from | Terms read (2026-12-19) |
+|---|---|---|---|---|
+| OPA2197 | TI, OPAx197 PSpice Model, SBOMA34D | Final 1.3, 23JUN2022 | `https://www.ti.com/lit/mo/sboma34d/sboma34d.zip` | All rights reserved; no redistribution grant |
+| THAT 1512 | THAT Corporation, THAT Macro Models (`1512_Macro_01.lib`) | File Revision 05; member Rev 01, 5-10-17 | `https://thatcorp.com/wp-content/uploads/2020/11/THATMacroModels-Rev05.zip` | Provided "as a service to our customers", "AS IS"; no redistribution grant |
+| TLV3502 (each half) | TI, TLV3501 PSpice Model, SBOMBU5 | Version 2.0, 07/26/2021 | `https://www.ti.com/lit/mo/sbombu5/sbombu5.zip` | All rights reserved; no redistribution grant |
+| TPS7A4901 | TI, TPS7A4901 Unencrypted PSpice Transient Model, SBVM528A | Final 1.2, 28FEB2017 | `https://www.ti.com/lit/mo/sbvm528a/sbvm528a.zip` | All rights reserved; no redistribution grant |
+| TPS7A3001 | TI, TPS7A3001 Unencrypted PSpice Transient Model, SBVM664 | as its file header | `https://www.ti.com/lit/mo/sbvm664/sbvm664.zip` | All rights reserved; no redistribution grant |
+
+Every other part a bench meets runs on a stand-in of ours (`hardware/spice/standins.lib`, Apache-2.0
+with the repository), each labeled STAND-IN with what it models, from which data sheet page, and what it
+leaves out; `models.py`'s `NOT_USED` says why the maker's model, where one exists, is not used.

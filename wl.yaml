@@ -132,6 +132,15 @@ third_party:
       release the files were written and checked with (2026-12-19), wl-shook's
       pin: another version may read, number or check them differently.
       Regenerate and review, then move it. CI installs it (ci.yml).
+  - name: ngspice
+    constraint: ">=42"
+    why: >-
+      Simulates the hub's analog chains and its pack swap (the plan's Task 14):
+      tests/test_spice.py runs the benches hardware/spice/gen_benches.py writes
+      from KiCad's netlist, on the makers' SPICE models (fetched at test time,
+      never committed) and labeled stand-ins. A separate program the tests
+      call; nothing of it is linked, copied or shipped. Developed on
+      ngspice-47; CI installs Ubuntu's package (ci.yml, XH-033).
   - name: pytest
     why: >-
       Runs the Python tests (pyproject.toml's dev extra), among them the check

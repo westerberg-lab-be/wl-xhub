@@ -8,7 +8,7 @@ wl-sync), and with them link format v1.2 (§5.6, §8.8), agreed with wl-sync the
 bit (PI, "Position + pressed bit", via wl-sync). Its position is channel 8, so a v1.2 frame carries 9
 channels, and its threshold travels in a new command, LEVER_THRESH (§5.6, §8.3–§8.5, §8.8). Since no
 v1.2 frame has been sent, these changes go into v1.2 itself.
-**Amended 2026-12-20 (Task 13, the front ends drawn):** the mics' band decided by the PI (§6, XH-020);
+**Amended 2026-12-19 (Task 13, the front ends drawn):** the mics' band decided by the PI (§6, XH-020);
 the joystick's and lever's anti-alias is the ADC's own filter (§5.3, §5.6); the photodiodes' TIA and
 filter values and the whole path's response at 10 kHz (§5.4). Details in `docs/hardware/parts.md`,
 "Front ends".
@@ -339,10 +339,11 @@ should recreate (§8.3). Every analog input is protected against ±15 V and ESD 
   2026-12-19). All channels use the ±5 V range. Its eight inputs: mic 1, mic 2, Shook, joystick X and
   Y, the PD1 and PD2 waveforms, and the lever's position (§5.6); ambient light is digital (§5.5), so
   no input is spare.
-- **Decided (PI, 2026-12-20, XH-020): the mics stay on the ADS8588S's ±5 V range, and the mic FIR
+- **Decided (PI, 2026-12-19, XH-020): the mics stay on the ADS8588S's ±5 V range, and the mic FIR
   equalizes the ADC's own low-pass per hub, from that hub's bench measurement (test A2), keeping
-  0–20 kHz flat.** A separate audio ADC and the ±10 V range were both declined. The equalization is
-  built in Task 14 and Call 15. The mics' analog filter (below) is designed with the ADC's filter in
+  0–20 kHz flat.** A separate audio ADC and the ±10 V range were both declined. The design's taps
+  (Task 14, Call 15) equalize the chain as simulated, `hardware/spice/mic_analog.csv`: with them the
+  mic is −0.058/+0.012 dB from 20 Hz to 20 kHz (SIMULATION); each hub's own come from test A2 (XH-020). The mics' analog filter (below) is designed with the ADC's filter in
   its response: a unity-gain Sallen-Key at 49.9 kHz, Q 0.74, +0.01 dB at 20 kHz on its own; with the
   ADC's, −6.8 dB at 20 kHz (equalized) and −71.2 dB at 130 kHz, where R = 3's folding band begins
   (ARITH, `tools/frontend_response.py`). The A1 budget with the equalization: 2.78 µV worst case
@@ -720,6 +721,11 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
   swapped mid-session with no gap; the console shows each pack's charge and warns when low.
 - **[call] Ideal-diode OR** of the two bays (an ideal-diode controller per bay, no priority logic),
   with bulk capacitance sized so pulling the supplying pack causes no reset and no missed frame.
+  Task 14 simulates the pull at the full estimated load (every part at its data sheet's maximum, both
+  booth switches at their current limits: 5.96 W, far above the typical load below), the other pack at
+  7.2 V and at 6.6 V: the bus stays above the buck's enable threshold and every rail within 1 %
+  (SIMULATION, converters as averaged stand-ins; `docs/hardware/parts.md`, "Simulation").
+  Test P1 measures it.
 - **Load:** about 1.5–2 W (ARITH from assumed currents, unmeasured), about 20 h per large pack. The
   fiber LEDs are a large share; the PD edge LEDs draw only while lit. Test P2 replaces the estimate.
 - **Rails [call]:** switching pre-regulators from the pack bus, then low-noise linear regulators for

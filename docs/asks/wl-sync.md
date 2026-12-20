@@ -142,7 +142,7 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
   tick (ARITH: 6.667 µs to the next conversion, then 3.45 µs of reading). Your 68.8 µs total (27-byte
   frames) becomes about 93 µs, before Task 13 decides whether the ADC's own filter can stand for
   the hub's second-order anti-alias on the joystick and lever (which would give back up to 20 µs).
-  Test L4 measures it. **Task 13 (2026-12-20): it does.** The joystick's and the lever's front end is
+  Test L4 measures it. **Task 13 (2026-12-19): it does.** The joystick's and the lever's front end is
   1 MΩ, 10 kΩ and a unity-gain follower into the ADC, with no filter of its own; the ADC's
   third-order filter (19.9 µs, ARITH; 19 µs typical) is their anti-alias, and it rejects more at
   49 kHz than a 20 µs second-order filter would (−29.2 against −25.6 dB). So drop your 20 µs hub

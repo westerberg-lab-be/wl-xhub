@@ -28,11 +28,11 @@ fn sine<const RATIO: usize>(freq: f64, amp: f64) -> impl Fn(usize) -> i16 {
 }
 
 /// The tone's gain through the decimator, rms out over rms in, over 0.2 s after the filter has
-/// filled (10,000 frames: a whole number of cycles of every tone used here).
-fn gain_db<const RATIO: usize>(freq: f64) -> f64 {
+/// filled (10,000 frames: a whole number of cycles of every tone used here), at `amp` peak.
+fn gain_db<const RATIO: usize>(freq: f64, amp: f64) -> f64 {
     let settle = taps(RATIO).len().div_ceil(RATIO) + 1;
     let frames = 10_000;
-    let x = sine::<RATIO>(freq, HALF_SCALE);
+    let x = sine::<RATIO>(freq, amp);
     let mut d = Decimator::<RATIO>::new();
     let (mut e_in, mut e_out) = (0.0f64, 0.0f64);
     for b in 0..settle + frames {
@@ -48,14 +48,49 @@ fn gain_db<const RATIO: usize>(freq: f64) -> f64 {
     20.0 * (rms_out / rms_in).log10()
 }
 
+/// The taps' generated file, and the analog response it may equalize (Call 15, Task 14): when its
+/// command names `--analog hardware/spice/mic_analog.csv`, the FIR is flat only times that
+/// response, so the passband is judged on the two together, as tests/test_fir_design.py does.
+const COEFFS: &str = include_str!("../src/fir_coeffs.rs");
+const ANALOG_CSV: &str = include_str!("../../../hardware/spice/mic_analog.csv");
+const ANALOG_ARG: &str = "--analog hardware/spice/mic_analog.csv";
+
+/// The analog chain's gain at `freq` (dB, linear between the CSV's rows), or 0 if the taps were
+/// designed without one.
+fn analog_db(freq: f64) -> f64 {
+    let command = COEFFS.lines().find(|l| l.starts_with("// Command: ")).expect("the file records its command");
+    if !command.contains("--analog") {
+        return 0.0;
+    }
+    assert!(command.ends_with(ANALOG_ARG) || command.contains(&format!("{ANALOG_ARG} ")),
+            "the taps equalize an analog response this test does not read: {command}");
+    let rows: Vec<(f64, f64)> = ANALOG_CSV
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        .map(|l| {
+            let (f, g) = l.split_once(',').expect("rows of f_hz, gain_db");
+            (f.trim().parse().unwrap(), g.trim().parse().unwrap())
+        })
+        .collect();
+    let i = rows.iter().position(|&(f, _)| f >= freq).expect("the CSV runs past every passband tone");
+    if i == 0 {
+        return rows[0].1;
+    }
+    let ((f0, g0), (f1, g1)) = (rows[i - 1], rows[i]);
+    g0 + (g1 - g0) * (freq - f0) / (f1 - f0)
+}
+
 fn tones<const RATIO: usize>() {
     for f in [1_000.0, 19_900.0] {
-        let g = gain_db::<RATIO>(f);
-        assert!(g.abs() <= 0.1, "R = {RATIO}: {f} Hz came out at {g:+.4} dB, outside ±0.1 dB");
+        // At the level the analog chain hands the ADC a −6 dBFS sound at its input: the FIR's
+        // boost restores it, so no tone here reaches full scale and clips.
+        let a = analog_db(f);
+        let g = gain_db::<RATIO>(f, HALF_SCALE * 10f64.powf(a / 20.0)) + a;
+        assert!(g.abs() <= 0.1, "R = {RATIO}: {f} Hz came out at {g:+.4} dB with the analog chain, outside ±0.1 dB");
     }
     // 30.1 kHz folds to 19.9 kHz; R × 25 kHz − 100 Hz is the last tone below the input's Nyquist.
     for f in [30_100.0, RATIO as f64 * 25_000.0 - 100.0] {
-        let g = gain_db::<RATIO>(f);
+        let g = gain_db::<RATIO>(f, HALF_SCALE);
         assert!(g <= -60.0, "R = {RATIO}: {f} Hz came out at {g:+.2} dB, not 60 dB down");
     }
 }
@@ -105,9 +140,9 @@ fn test_group_delay_reported() {
     delay::<2>();
     delay::<3>();
     delay::<4>();
-    // Hand-worked from the committed tables (fir_coeffs.rs: 37, 59 and 75 taps): 18 samples at
-    // 100 kS/s, 29 at 150 kS/s, 37 at 200 kS/s.
-    assert_eq!([group_delay_100ns(2), group_delay_100ns(3), group_delay_100ns(4)], [1800, 1933, 1850]);
+    // Hand-worked from the committed tables (fir_coeffs.rs: 45, 69 and 97 taps, equalizing the
+    // analog chain since Task 14): 22 samples at 100 kS/s, 34 at 150 kS/s, 48 at 200 kS/s.
+    assert_eq!([group_delay_100ns(2), group_delay_100ns(3), group_delay_100ns(4)], [2200, 2267, 2400]);
     // The rounding, over every odd length the tool may write (the tables above never land on a
     // fraction of one half or more for R = 3, so they alone would not show it).
     for r in 2..=4 {
