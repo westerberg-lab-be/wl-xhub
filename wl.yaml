@@ -122,6 +122,16 @@ third_party:
       integrates the A-weighting with scipy.integrate.quad. Pinned to the version that wrote
       them (2026-12-19), for the same reason as numpy. BSD-3-Clause
       (docs/dependencies.md).
+  - name: kicad
+    constraint: "==10.0.5"
+    why: >-
+      The hub's schematic and the stand-in's adapter are generated from Python
+      into KiCad sources (hardware/gen/gen_hub.py, the plan's Task 12), and
+      tests/test_schematic.py runs kicad-cli's ERC and netlist export on them
+      and reads KiCad's own symbol and footprint libraries. Pinned to the
+      release the files were written and checked with (2026-12-19), wl-shook's
+      pin: another version may read, number or check them differently.
+      Regenerate and review, then move it. CI installs it (ci.yml).
   - name: pytest
     why: >-
       Runs the Python tests (pyproject.toml's dev extra), among them the check
@@ -220,3 +230,48 @@ tools:
       package: rp-hal
       at: rp235x-hal-examples/memory.x
       commit: 95ac6b7d593bddb0f0b3ac33b912b7bf672798ec
+  - name: kicad-sch
+    at: hardware/gen/kicad_sch.py
+    topics: [kicad, pcb]
+    what: >-
+      wl-sync's helpers that write KiCad 10 .kicad_sch files from Python
+      (symbols on a grid, connectivity by global label), copied unchanged
+      below a header naming its origin (the plan's Call 17).
+      hardware/gen/hub_common.py and gen_hub.py build the hub's sheets on it.
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/kicad_sch.py
+      commit: a49ee29aa32b450192996dac60505ea4941e5253
+  - name: kicad-pcb
+    at: hardware/gen/kicad_pcb.py
+    topics: [kicad, pcb]
+    what: >-
+      wl-sync's helpers that write .kicad_pcb files from Python, copied
+      unchanged below a header naming its origin (Call 17), for the hub's
+      board (Task 15); nothing uses it yet.
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/kicad_pcb.py
+      commit: a49ee29aa32b450192996dac60505ea4941e5253
+  - name: export-fab
+    at: hardware/gen/export_fab.py
+    topics: [kicad, pcb, fab]
+    what: >-
+      wl-sync's fabrication and assembly outputs through kicad-cli, copied
+      unchanged below a header naming its origin (Call 17), for the hub's
+      board (Task 15); nothing uses it yet.
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/export_fab.py
+      commit: a49ee29aa32b450192996dac60505ea4941e5253
+  - name: silk-art
+    at: hardware/gen/silk_art.py
+    topics: [kicad, pcb, brand]
+    what: >-
+      wl-sync's reader for wl-style's outlined lockups as KiCad silkscreen,
+      copied unchanged below a header naming its origin (Call 17), for the
+      hub's board (Task 15); nothing uses it yet.
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/silk_art.py
+      commit: a49ee29aa32b450192996dac60505ea4941e5253

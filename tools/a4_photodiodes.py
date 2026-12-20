@@ -22,7 +22,9 @@ What it computes:
   threshold in force with no lit EDGE on its line within 1 ms (§5.4's [call]) marks that line dead
   for that step. Pass: at least one such step on the pulled line inside the pulled span, and none
   anywhere else. The threshold in force, a 12-bit code, is taken as code × 5.000 V / 4096 at the
-  waveform (UNVERIFIED: the DAC's scale is not in the design; 819, the default, is then 1.0 V).
+  waveform: the MCP4728's 0.5 mV a code through the hub's 14.7k/10.2k divider (docs/hardware/parts.md,
+  XH-019; nominal, the DAC's reference, gain and offset errors move it a few per cent per unit), so
+  819, the default, is 1.0 V.
 """
 
 from __future__ import annotations
@@ -43,7 +45,7 @@ ACK_SUB = 13
 MIN_STEPS = 10_000  # §13 A4: over 10⁴ steps
 WINDOW_S = 1e-3  # §5.4: the waveform-against-edge window [call]
 READBACK_FRAMES = 2 * bench.SLOW_SUBS + 16  # ARITH, the builder's bound (UNVERIFIED)
-THRESH_V_PER_CODE = 5.0 / 4096  # UNVERIFIED: the PD threshold DAC's scale is not in the design
+THRESH_V_PER_CODE = 5.0 / 4096  # nominal: MCP4728 0.5 mV/code over x0.40964 (parts.md, XH-019)
 MIN_S = 0.1  # UNVERIFIED: the builder's call
 
 
@@ -133,7 +135,7 @@ def analyze(path, delays_path, pulled) -> bench.Outcome:
               f"{READBACK_FRAMES} frames (UNVERIFIED: the builder's bound)",
               f"a rise with no edge within {WINDOW_S * 1e3:g} ms is 'edge line dead' (§5.4 [call])",
               f"delay over ≥ {MIN_STEPS} steps (§13 A4); fixed part and spread recorded, no limit",
-              "threshold volts = code × 5.000 V / 4096 (UNVERIFIED)"]
+              "threshold volts = code × 5.000 V / 4096 (nominal, docs/hardware/parts.md)"]
     return bench.judged(failures, lines, values, limits)
 
 

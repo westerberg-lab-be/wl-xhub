@@ -2,9 +2,9 @@ name: CI
 
 # The repository's suites, on every push and pull request. The manifest has its own workflow
 # (manifest.yml). Later tasks add to this job: the hub's firmware to the target build (Task 16), and
-# the KiCad 10.0.5 and ngspice installs (Tasks 12 and 14) before their
-# first marked tests. XHUB_REQUIRE_TOOLS=1 is set from the start, so a marked test that lands
-# before its tool's install fails here rather than skipping.
+# the ngspice install (Task 14) before its first marked tests; KiCad 10.0.5 is installed below (Task
+# 12). XHUB_REQUIRE_TOOLS=1 is set from the start, so a marked test that lands before its tool's
+# install fails here rather than skipping.
 
 on:
   push:
@@ -40,7 +40,21 @@ jobs:
       - name: Python test dependencies
         run: pip install pytest numpy==2.3.5 scipy==1.16.3
 
+      # KiCad 10.0.5 (wl.yaml), for tests/test_schematic.py: kicad-cli and KiCad's own symbol and
+      # footprint libraries, which the tests read from /usr/share/kicad. From KiCad's stable PPA for
+      # 10.0 (its name UNVERIFIED, backlog XH-027); the step fails unless the installed kicad-cli
+      # reports 10.0.5, since another version may check the files differently.
+      - name: KiCad 10.0.5
+        run: |
+          sudo add-apt-repository --yes ppa:kicad/kicad-10.0-releases
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends kicad kicad-symbols kicad-footprints
+          kicad-cli version
+          test "$(kicad-cli version)" = "10.0.5"
+
       - name: pytest
         env:
           XHUB_REQUIRE_TOOLS: "1"
+          KICAD10_SYMBOL_DIR: /usr/share/kicad/symbols
+          KICAD10_FOOTPRINT_DIR: /usr/share/kicad/footprints
         run: pytest -q

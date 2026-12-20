@@ -27,10 +27,11 @@ use crate::sample::Sample;
 
 pub use crate::fir_coeffs::{N_MAX, taps};
 
-/// The ADC's conversions per frame for the mics (design §6: 2, 3 or 4). **Provisional:** Task 12
-/// chooses it from the ADC's readout timing and records why in `parts.md` (Task 14 may change it,
-/// with a reason); this line is the one place it is set (preflight F2d). 3 is a placeholder in
-/// the middle until then.
+/// The ADC's conversions per frame for the mics (design §6: 2, 3 or 4). Chosen in Task 12 from the
+/// ADS8588S's timing (`docs/hardware/parts.md`, "Timing, R and the readout"): at 3 the conversions
+/// are 6.667 µs apart, room for tCYC (5 µs), acquisition (2.77 µs against 1 µs) and the serial
+/// read of all eight channels during the next conversion; 4 meets tCYC exactly. Task 14 may change
+/// it, with a reason; this line is the one place it is set (preflight F2d).
 pub const R: usize = 3;
 
 /// The decimator's output rate, one sample a frame.

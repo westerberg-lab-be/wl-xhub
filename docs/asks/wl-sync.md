@@ -133,3 +133,19 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
   receiver will want the same (`firmware/standin/frame_rx.pio`, `tests/test_standin_pio.py`).
 - **Down, on the hub's side:** the hub counts the link as Down when no tick has come for 5.5 frame
   periods (110 µs); four lost ticks are a break, five are Down (§8.7, the hub's own call).
+- **The joystick budget's hub terms** (Task 12, `docs/hardware/parts.md`; backlog XH-021): your
+  ruling 177 (b) takes 5 µs for "hub conversion and readout to the frame's start" and 20 µs of hub
+  anti-alias delay. From the ADS8588S data sheet (SBAS642A, read 2026-12-19): the ADC has its own
+  third-order low-pass on every channel, 19 µs of group delay on ±5 V (p.9, typical, no limit
+  given), in addition to any filter before it; and with R = 3 conversions a frame and the serial
+  read during the next conversion, the tick's sample is in the hub's MCU about 10.1 µs after the
+  tick (ARITH: 6.667 µs to the next conversion, then 3.45 µs of reading). Your 68.8 µs total (27-byte
+  frames) becomes about 93 µs, before Task 13 decides whether the ADC's own filter can stand for
+  the hub's second-order anti-alias on the joystick and lever (which would give back up to 20 µs).
+  Test L4 measures it.
+- **`kicad_sch.py`'s `_find_balanced` counts parentheses inside quoted strings** (found in Task 12 at
+  `a49ee29a`): a stock symbol whose text holds an unbalanced "(" or ")" inside a string is cut in
+  the wrong place, and the sheet it is flattened into will not load. KiCad's `kicad-cli` then reports
+  that child sheet as empty, with no ERC violations. Here it was the stock TPS65131RGE (its
+  Description, in KiCad 10.0.5's `Regulator_Switching`, ends "1950mA typ),), 2.7-5.5V": one ")" too many); the hub draws that part from its own library instead and keeps
+  your file unchanged. A string-aware scan (skip from `"` to the next unescaped `"`) fixes it.

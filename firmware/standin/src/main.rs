@@ -8,6 +8,12 @@
 //!   GP3  frames in from the hub
 //!   GP4  PD1's edge line, GP5 PD2's
 //!
+//! The adapter (`hardware/standin/`, Task 12) puts an AFBR-1624Z on GP2 and an AFBR-2624Z on GP3,
+//! both non-inverting (light on for a 1, a 1 out for light), and an HFBR-2412TZ on each of GP4 and
+//! GP5, whose open-collector output is low while lit (Broadcom AV02-0176EN p.26). Those two pins'
+//! inputs are inverted in the pad (`InputOverride::Invert`, GPIO_CTRL.INOVER), so `edge_stamp` and
+//! every record still read 1 = lit (`EDGE_LEVEL`).
+//!
 //! PIO0: SM0 `tick_tx` (GP2), SM1 `frame_rx` (GP3). PIO1: SM0 and SM1 `edge_stamp` A and B on
 //! GP4, SM2 and SM3 on GP5. All six start in one system cycle: the write that enables PIO0's
 //! two also enables PIO1's four (CTRL's NEXTPREV_SM_ENABLE with NEXT_PIO_MASK, and the clock
@@ -101,8 +107,11 @@ mod pico {
         let pins = Pins::new(pac.IO_BANK0, pac.PADS_BANK0, sio.gpio_bank0, &mut pac.RESETS);
         let _tick = pins.gpio2.into_function::<FunctionPio0>();
         let _frame = pins.gpio3.into_function::<FunctionPio0>();
-        let _pd1 = pins.gpio4.into_function::<FunctionPio1>();
-        let _pd2 = pins.gpio5.into_function::<FunctionPio1>();
+        // The HFBR-2412TZ pulls its line low while lit: invert at the pad so the PIO sees 1 = lit.
+        let mut _pd1 = pins.gpio4.into_function::<FunctionPio1>();
+        let mut _pd2 = pins.gpio5.into_function::<FunctionPio1>();
+        _pd1.set_input_override(hal::gpio::InputOverride::Invert);
+        _pd2.set_input_override(hal::gpio::InputOverride::Invert);
 
         let (mut pio0, sm00, sm01, _, _) = pac.PIO0.split(&mut pac.RESETS);
         let (mut pio1, sm10, sm11, sm12, sm13) = pac.PIO1.split(&mut pac.RESETS);
