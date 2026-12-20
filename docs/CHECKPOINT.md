@@ -4,7 +4,7 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-20)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 16 and 5b of 24 are done, Task 15 with the hub placed but not routed (XH-037), Task 16's firmware
+to 16, 5b and 15b of 24 are done, Task 15 with the hub placed, its power on fills, but not routed (XH-037), Task 16's firmware
 built for the RP2354A but never run (no board exists). Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
@@ -219,6 +219,22 @@ written yet, and its rev B board is still being laid out.
   the mics, one bay connector, no via in a pad; the hub's DRC, via and routed-from cases are strict
   expected failures naming XH-037. Figures: `docs/hardware/parts.md`, "The boards". Open: XH-039 to
   XH-042 (connector drawings, the BNC shells on a metal panel, the stack-up, the BOM's net ties).
+- **(Task 15b) the hub on power fills** (the PI's ruling of 2026-12-19, superseding "by hand";
+  `docs/decisions.md`). `gen_pcb.py` draws In1.Cu as the solid split ground plane (the split now just
+  right of the booth header), the supplies as fills (In2.Cu +12V_A, +5V_A, +3V3; B.Cu -12V_A), F.Cu
+  fills and fingers at the TPS62913's, TPS65131's and RP2354A's narrow power pins with 0.2 mm spokes
+  (`board_rules.SPOKED`), and the analog area as a rule area that DRC closes to digital nets
+  (`board_rules.py`'s ANALOG and ASUPPLY classes). `route_pcb.py --freerouting JAR --try FILE` runs
+  Freerouting 2.6.0 as a trial. **No router run was DRC-clean**: KiCadRoutingTools 13 open and 16
+  narrow tracks (r2), 27 and 5 (r3); Freerouting 44 open (f1); so the hub keeps its expected failures
+  and its committed board is the placement (XH-037 says exactly what is open). New tests: the ANALOG
+  class is the analog nets, (a) each analog supply one fill and no digital supply's fill over the
+  analog side, (b) no analog trace off its plane, (c) the analog area holds the analog parts and no
+  digital pad, and no digital track or via in it, (d) the grounds meet once, In1 only; (b) and (c)'s
+  copper half are expected failures on the unrouted hub, each check hand-broken (on trial r3 for the
+  copper ones). The EMC check (kicad-happy) on r3: XH-050 to XH-053. LTspice 26.0.2 against ngspice-47
+  on the mic and photodiode benches, `tools/ltspice_crosscheck.py` (by hand, not CI): equal to 1.1e-5 dB
+  (`docs/hardware/parts.md`). wl-sync's ruling 182 is in design §13 L4 and XH-021.
 - **(Task 16) the hub's firmware, `firmware/hub` (`xhub-fw`).** Built for `thumbv8m.main-none-eabihf`,
   **never run.** `build.rs` takes every pin from `hardware/hub/pinmap.toml` (a missing net, the booth's
   four included, or a pin a PIO program cannot read fails the build). The library (`no_std`, host-tested
@@ -256,15 +272,17 @@ written yet, and its rev B board is still being laid out.
   default member).
 
 ## What is next
-1. XH-037: route the hub by hand (the power pins inside their necks first), then the rest with
-   `route_pcb.py`; no fab output for the hub before it. Then Task 17 on `build-1`; the hardware tasks
-   wait for boards the PI orders, and Task 18 runs Task 16's firmware for the first time (XH-043 to
-   XH-046 are its checks).
+1. XH-037: route the hub's signals clean on its fills. First XH-050 and XH-051 (decoupling and
+   ESD parts placed beside their pins) and the RP2354A's fingers joined, then a router run, one at a
+   time; XH-052 and XH-053 with it. No fab output for the hub before it. Then Task 17 on `build-1`;
+   the hardware tasks wait for boards the PI orders, and Task 18 runs Task 16's firmware for the first
+   time (XH-043 to XH-046 are its checks).
 2. At the first push, read CI's ngspice version and whether TI's site serves its model fetches
    (XH-033, XH-034).
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI
+**Freerouting is GPL-3.0** (its repository's `LICENSE`, read 2026-12-20): asked with Task 15b's report whether it may route a committed board; until then it runs as a trial only (`docs/dependencies.md`). LTspice (closed) is used at his direction, by hand only.
 ngspice's license was approved by the PI on 2026-12-19 ("Approve"; `docs/decisions.md`). **XH-020 is decided** (the PI,
 2026-12-19): the mics stay on ±5 V and the FIR equalizes the ADC's filter per hub from A2 (Task 14 built
 the design's taps from the simulated chain; each hub's own from A2 are still to do); the A1 budget with it is 2.78 µV of 2.8 on paper, bench A1/A2 to confirm before a second

@@ -867,6 +867,28 @@ its limit. A hub's own figures come from the bench tests (A2, A4, P1).
   ohm inside, and the converters' stand-ins hold their outputs while they have headroom (XH-035).
 
 
+### LTspice cross-check (Task 15b)
+
+**SIMULATION**, run by hand on 2026-12-20 with `tools/ltspice_crosscheck.py` (never in CI; the PI's
+direction of 2026-12-19): the committed benches' circuits, on the same makers' models and stand-ins,
+swept 1 Hz to 1 MHz at 200 points a decade in LTspice 26.0.2 and in ngspice-47, each figure computed
+from each sweep the same way. The two agree to 1.1e-5 dB and 1.1e-4 degrees everywhere from 1 Hz to
+100 kHz (largest: `pd1`; the mic halves within 6.4e-7 dB), so every figure below is the same in both to
+the digits shown. Two simulators agreeing on one set of models checks the simulation, not the models
+or a hub.
+
+| Bench | Path | Gain at 1 kHz | -3 dB low | -3 dB high | At 10 kHz | At 20 kHz |
+|---|---|---|---|---|---|---|
+| `mic1_front` | XLR to the THAT 1512's output | 29.297 dB | 2.463 Hz | none below 1 MHz | 0.000 dB | 0.000 dB |
+| `mic1_back` | the THAT's output to the ADC's code | 0.000 dB | none | 16.03 kHz | -0.227 dB | -6.812 dB |
+| `mic1_front` x `mic1_back` | XLR to the ADC's code | 29.298 dB | 2.464 Hz | 16.03 kHz | -0.227 dB | -6.812 dB |
+| `pd1` | photodiode current to the ADC's code | 105.112 dB re 1 V/A | none | 16.58 kHz | +0.226 dB | -6.975 dB |
+
+The droop at 10 kHz is the ADC's filter stand-in (16 kHz, 3rd order), -0.227 dB, against the -0.25 dB
+wl-sync's photodiode figure assumes (ruling 182; XH-021, test L4); the photodiode path's TIA lifts it
+to +0.226 dB there.
+
+
 ## The boards (Task 15)
 
 `hardware/gen/gen_pcb.py` places the three boards from KiCad's own netlist of each schematic;
@@ -878,19 +900,46 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
   RP2354A's QFN-60 at 0.4 mm pitch leaves 0.2 mm). Tracks: Default 0.15 mm on the hub, 0.2 mm on
   the small boards; RAIL 0.25 mm on the hub, 0.3 mm on the small boards; POWER 0.5 mm; each power and
   rail class held to its width by a DRC rule, narrowing only inside the courtyard of the TPS62913
-  (0.2 mm), the TPS65131 (0.25 mm) and the RP2354A (0.2 mm), to their own pins' widths. Vias 0.6/0.3
+  (0.2 mm), the TPS65131 (0.25 mm) and the RP2354A (0.2 mm), to their own pins' widths. On the hub
+  the analog signals are class ANALOG (0.15 mm) and the analog supplies ASUPPLY (0.25 mm), the two
+  `tests/test_layout.py` reads as analog. Vias 0.6/0.3
   mm, none in a pad or its paste opening; parts' own holes from 0.2 mm (the TPS65131's thermal vias;
   PCBWay drills 0.15 mm); copper 0.5 mm from the edge (PCBWay asks 0.3 mm).
 - **The hub** (245 x 115 mm, four layers). The 13 panel connectors on the front edge, mating faces
   at its line, left to right: XLR J701-J702, BNC J801-J805, the booth header J901 (1.25 mm in, for
   its mounting pads' edge clearance), the ambient cable's RJ45 J1001, the Versatile Link pair
   U401-U402, the ST transmitters U503-U504. The fiber transmitters are housed parts; their light
-  leaves only into the fiber. AGND (left) and GND (right) are split planes on In1 and In2, the
-  split on the booth header's line; they meet only at NT301, the star point at the ADC's corner,
-  and AGND meets the case only at NT302 beside it, with H301, the case stud. The switching
-  converters (U103, U104 and their inductors) sit at the rear right, over 120 mm from the XLRs'
-  pins. The status LED D601 and its switch SW601 are on the rear edge, as are USB (J202), the
-  bays' connector J101 and the expansion header J601. **Not routed** (XH-037).
+  leaves only into the fiber. In1.Cu is the solid ground plane, AGND (left) and GND (right), split
+  just right of the booth header (whose analog pins are at its right end); they meet only at
+  NT301, the star point at the ADC's corner, and AGND meets the case only at NT302 beside it, with
+  H301, the case stud. The power is on fills (the PI's ruling, 2026-12-19; Task 15b): In2.Cu
+  +12V_A over the analog area, +5V_A under the ADC's corner, +3V3 under the digital half; B.Cu
+  -12V_A over the analog area; F.Cu fills at the switchers' power pins and fingers at the
+  RP2354A's, each joined to its pin by a 0.2 mm spoke. The analog area (the mics' and front ends'
+  parts, drawn round them in `gen_pcb.analog_area`) is a rule area no digital net's track or via
+  may enter (`board_rules.py`, DRC). The photodiodes' comparator resistors R502 and R507 stand
+  across the split, so the TIA outputs never cross it. The switching converters (U103, U104 and
+  their inductors) sit at the rear right, over 120 mm from the XLRs' pins; the analog LDOs just
+  right of the split. The status LED D601 and its switch SW601 are on the rear edge, as are USB
+  (J202), the bays' connector J101 and the expansion header J601. **Not routed** (XH-037): no
+  trial was DRC-clean (below).
+- **The hub's routing trials** (Task 15b, 2026-12-20; signals on F.Cu and B.Cu, power on its fills,
+  each run alone and held to `kicad-cli pcb drc` with the board's own rules). KiCadRoutingTools
+  r2: 13 connections open, 16 tracks under their class (its power-tap neck-down at 0.15 mm), no
+  short. r3 (the R502/R507 bridge, the fills' 0.15 mm clearance and 0.2 mm neck, the RP2354A's
+  fingers, neck-down off): 27 open (the RP2354A's +3V3 and +1V1, the ADC's AGND, the LDOs' pins),
+  5 under their class. Freerouting 2.6.0 f1 (r2's placement): 44 open, 10 digital items in the
+  analog area, 5 clearance errors. On r3 the layout checks find no digital copper in the analog area
+  and six analog segments off their plane (PD1_TIA round R502's pad over the split; SHOOK_IN between
+  a BNC's shell pads). The boards and reports are kept out of the repository (XH-037).
+- **EMC check** (kicad-happy's `emc`, on trial r3, EN 55032 Class B; a risk analysis of an
+  unfinished board, not a prediction): 24 errors, 83 warnings, 18 notes. Real, and filed: decoupling
+  far from U705 and U401/U402 (XH-050); the BNC's ESD parts far from their connectors, with no ground
+  via at their ground pads (XH-051); the ADC's digital lines crossing the split away from the star
+  point (XH-052); the USB pair changing layers and unmatched (XH-053). Not real: the HFBR-1414TZ
+  transmitters "without decoupling" (they have no supply pin), and the -12V_A rail's PDN
+  "anti-resonance" (the check takes a negative target impedance from the negative rail). Noted for
+  the test plan: the TPS62913's 2.2 MHz harmonics fall across 30-88 MHz (SW-001).
 - **The ambient sensor's board** (34 x 34 mm, two layers): the RJ45 at one corner, the OPT4001 on
   the opposite edge, a GND pour on B.Cu. Routed, DRC clean.
 - **The stand-in's adapter** (64 x 80 mm, two layers): the four fiber ports on the front edge, the

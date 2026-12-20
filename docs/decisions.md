@@ -26,6 +26,7 @@ engineering choices, not his, and are not listed here.
 | 2026-12-19 | This repository is public: code and firmware Apache-2.0, board CERN-OHL-P (§3) | "wl-xhub, public" |
 | 2026-12-19 | The mics stay on the ADS8588S's ±5 V range; the mic FIR equalizes the ADC's own low-pass per hub, from that hub's bench measurement (test A2), keeping 0–20 kHz flat. A separate audio ADC and the ±10 V range were declined (§6, XH-020) | In the question dialog, relayed with Task 13's brief |
 | 2026-12-19 | ngspice may be a test-time dependency, though its binary carries LGPL parts and one GPLv2+ file: a tool the tests run, never linked or shipped (`docs/dependencies.md`) | "Approve", relayed with Task 15's brief |
+| 2026-12-19 | The hub's power is routed as copper fills, the analog supply its own island and In1.Cu solid ground; a router routes the signals only, Freerouting tried alongside KiCadRoutingTools, one run at a time. No trained person checks it: scripted layout checks as tests, the kicad-happy EMC check, an independent hardware review and the bench noise tests do. LTspice, where installed, cross-checks the key analog simulations; ngspice stays the tests' simulator. Supersedes a "by hand" answer the same day, a wrong click (XH-037) | A ruling, relayed by the build's controller |
 
 ## Approval
 The design was approved on 2026-12-19: "Approve, write the plan". That covers creating this public

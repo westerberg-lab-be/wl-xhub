@@ -848,7 +848,11 @@ Results go under the repository's `docs/measurements/`, each from a script in `t
    - **L2** tick-to-sample delay per unit (into sub-slot 4); jitter against the 10 ns TARGET.
    - **L3** pull each fiber: sentinel on all 9 within 5 ms; recovery on reconnect.
    - **L4 Joystick and lever latency:** a step at the joystick's BNC, and at the lever's input, to
-     the board's DAC settled, ≥ 10⁴ steps each; the 99.9th percentile against 100 µs.
+     the board's DAC settled, ≥ 10⁴ steps each; the 99.9th percentile against 100 µs. **L4 also
+     measures the ADC's passband at 10 kHz** (wl-sync's ruling 182, 2026-12-19), not only its delay:
+     wl-sync's photodiode figure assumes −0.25 dB of ADC droop at 10 kHz, taken from a 3rd-order
+     Butterworth fitted at 16 kHz, not from SBAS642A, and its 1 dB limit tolerates 0.23 dB more droop
+     with the ADC's cutoff 10 % low, or 0.44 dB at the typical cutoff (XH-021, XH-032).
 4. **Power:** **P1** 100 hot swaps under load, no reset, no lost frame; **P2** a full discharge per
    pack type: runtime and the voltage-to-charge table.
 5. **In the booth:** **B1** mic noise in situ, hub audible or not; **B2** grounding strap open versus

@@ -161,11 +161,29 @@ third_party:
       runs its py_router/route.py (v0.24.5, its Rust router built from source)
       on the placement gen_pcb.py writes, with the boards' own rules and none
       relaxed, and writes the committed boards (the ambient sensor's and the
-      stand-in's; the hub is routed by hand, XH-037). Pinned to the commit that
+      stand-in's; the hub's signals once a run is DRC-clean, XH-037). Pinned to the commit that
       routed them, which hardware/<board>/route.json records: another commit
       routes differently, so a re-route is a new review, not a refresh. Only
       route_pcb.py needs it, with numpy, scipy and shapely in its Python; the
       tests, DRC and the fab outputs read the committed boards. MIT.
+  - name: freerouting
+    constraint: "==2.6.0"
+    why: >-
+      The second router the PI's ruling of 2026-12-19 asked to be tried on
+      the hub beside KiCadRoutingTools (Task 15b): route_pcb.py --freerouting
+      runs its release jar (held to its SHA-256) headless on KiCad's Specctra
+      DSN of the placed hub, under a Java runtime, and reads its session back
+      through KiCad, into a trial file only. A separate program; nothing of it
+      is linked, copied or shipped. GPL-3.0: copyleft, so it waits on the
+      PI's yes before it routes a committed board (docs/dependencies.md).
+  - name: ltspice
+    why: >-
+      An independent cross-check of the mic chain's and the photodiode path's
+      benches against ngspice (the PI's direction, 2026-12-19):
+      tools/ltspice_crosscheck.py runs both simulators on the committed
+      benches and docs/hardware/parts.md records the comparison. Run by hand,
+      never in CI; ngspice stays the tests' simulator. Analog Devices'
+      freeware, closed source, used at the PI's direction.
   - name: pytest
     why: >-
       Runs the Python tests (pyproject.toml's dev extra), among them the check

@@ -74,9 +74,45 @@
         "line_style": 0,
         "microvia_diameter": 0.3,
         "microvia_drill": 0.1,
-        "name": "GROUND",
+        "name": "ANALOG",
         "pcb_color": "rgba(0, 0, 0, 0.000)",
         "priority": 0,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.15,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.15,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.15,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "ASUPPLY",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 1,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.25,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.15,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.15,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "GROUND",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 2,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.4,
         "via_diameter": 0.6,
@@ -94,7 +130,7 @@
         "microvia_drill": 0.1,
         "name": "POWER",
         "pcb_color": "rgba(0, 0, 0, 0.000)",
-        "priority": 1,
+        "priority": 3,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.5,
         "via_diameter": 0.6,
@@ -112,7 +148,7 @@
         "microvia_drill": 0.1,
         "name": "RAIL",
         "pcb_color": "rgba(0, 0, 0, 0.000)",
-        "priority": 2,
+        "priority": 4,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.25,
         "via_diameter": 0.6,
@@ -124,6 +160,266 @@
       "version": 4
     },
     "netclass_patterns": [
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_JOYX"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_JOYY"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_LEVER"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_MIC1"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_MIC2"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_PD1"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_PD2"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_REFCAP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_REFIO"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_REGCAP1"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_REGCAP2"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_SHOOK"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "JOYX_BUF_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "JOYX_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "JOYY_BUF_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "JOYY_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "LEVER_BUF_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "LEVER_POS"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_CG"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_COLD"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_COLD_C"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_HOT"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_HOT_C"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_INM"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_INP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_PRE"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_RF"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_RG1"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_RG2"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_SKN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_SKP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_TB"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_CG"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_COLD"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_COLD_C"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_HOT"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_HOT_C"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_INM"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_INP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_PRE"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_RF"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_RG1"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_RG2"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_SKN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_SKP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_TB"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD1_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD1_SJ"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD1_SKN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD1_SKP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD1_TIA"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD2_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD2_SJ"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD2_SKN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD2_SKP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD2_TIA"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "SHOOK_BUF"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "SHOOK_BUF_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "SHOOK_IN"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "+12V_A"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "-12V_A"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "+5V_A"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "+12V_PH"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "MIC1_PH"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "MIC2_PH"
+      },
       {
         "netclass": "GROUND",
         "pattern": "GND"
@@ -173,10 +469,6 @@
         "pattern": "P14_LN"
       },
       {
-        "netclass": "POWER",
-        "pattern": "P14_VIN"
-      },
-      {
         "netclass": "RAIL",
         "pattern": "+3V3"
       },
@@ -187,22 +479,6 @@
       {
         "netclass": "RAIL",
         "pattern": "MCU_VREG_LX"
-      },
-      {
-        "netclass": "RAIL",
-        "pattern": "+12V_A"
-      },
-      {
-        "netclass": "RAIL",
-        "pattern": "-12V_A"
-      },
-      {
-        "netclass": "RAIL",
-        "pattern": "+5V_A"
-      },
-      {
-        "netclass": "RAIL",
-        "pattern": "+12V_PH"
       },
       {
         "netclass": "RAIL",
@@ -238,11 +514,7 @@
       },
       {
         "netclass": "RAIL",
-        "pattern": "MIC1_PH"
-      },
-      {
-        "netclass": "RAIL",
-        "pattern": "MIC2_PH"
+        "pattern": "P14_VIN"
       }
     ]
   },

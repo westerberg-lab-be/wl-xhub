@@ -1,23 +1,26 @@
 """Route a board that gen_pcb.py places, and write the committed board (the plan's Task 15).
 
-    python3 hardware/gen/route_pcb.py hub|amb|standin --krt DIR [--krt-python PY]
+    python3 hardware/gen/route_pcb.py hub|amb|standin --krt DIR [--krt-python PY] [--try FILE]
+    python3 hardware/gen/route_pcb.py hub --freerouting JAR --try FILE     # a Freerouting trial
 
 The routing is KiCadRoutingTools' (MIT, https://github.com/drandyhaas/KiCadRoutingTools), its router
 `py_router/route.py` run on the placed board with every net, the board's own rules and nothing
 relaxed: `--escalation off` (no rule lowered to fit), `--no-fix-drc-settings` (it writes no rules of
-its own into the project). The plane nets (GND, AGND) reach the split planes gen_pcb.py draws on
-the inner layers; on the two-layer boards, the GND pour on B.Cu. KiCad then fills the zones
+its own into the project). The plane and fill nets reach the zones gen_pcb.py draws (on the hub, the
+split ground plane on In1.Cu and the supply fills); on the two-layer boards, the GND pour on B.Cu. KiCad then fills the zones
 (`kicad-cli pcb drc --refill-zones --save-board`) and the board is written to
 hardware/<board>/<board>.kicad_pcb, with hardware/<board>/route.json saying how it was made.
 
 Only this script needs the router: the tests, DRC and the fab outputs read the committed board.
 The router's own report is not the arbiter; `kicad-cli pcb drc` is (tests/test_layout.py).
 
-The hub does not route clean yet (XH-037): its power and rail pins on the TPS62913, the TPS65131
-and the RP2354A are narrower than their classes, the router reads no courtyard-scoped neck rule, and
-its best run (F.Cu, In2.Cu and B.Cu, then a 0.05 mm grid on what failed) left 19 connections open,
-all on power and rail nets. Its committed board is gen_pcb.py's placement, unrouted, and this script
-refuses it until XH-037 is closed.
+The hub does not route clean yet (XH-037). Its power is on copper fills (the PI's ruling of
+2026-12-19; gen_pcb.py) and the router takes its signals only, on F.Cu and B.Cu. Task 15b's trials
+(2026-12-20), each held to `kicad-cli pcb drc` with the board's own rules: KiCadRoutingTools left 13
+connections open and 16 tracks under their class (r2), then 27 open and 5 under (r3, its power-tap
+neck-down off); Freerouting 2.6.0 (`--freerouting JAR --try FILE`, GPL-3.0, a trial only) left 44
+open, 10 digital items in the analog area and 5 clearance errors. Its committed board is
+gen_pcb.py's placement, unrouted, and this script refuses to write it until XH-037 is closed.
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -40,10 +44,78 @@ HARDWARE = HERE.parent
 # Every net, no rule relaxed, and no via in a pad or its paste opening (solder would wick down it):
 # --same-net-pad-clearance keeps each via 0.1 mm off its own net's pads.
 ROUTER_ARGS = ["--nets", "*", "--escalation", "off", "--no-fix-drc-settings", "--same-net-pad-clearance", "0.1"]
-# The hub's signals on F.Cu, In2.Cu and B.Cu (In2's two pours fill round them); In1 stays the solid
-# split plane under every signal on F.Cu.
-LAYERS = {"hub": ["--layers", "F.Cu", "In2.Cu", "B.Cu"], "amb": [], "standin": []}
-UNROUTABLE = {"hub": "XH-037: the hub is routed by hand; gen_pcb.py writes its placed board"}
+# The hub's signals on F.Cu and B.Cu only: In2.Cu carries the supply fills and is in the via span but
+# closed to tracks (a negative layer cost), and In1.Cu is the solid ground plane under both (the PI's
+# ruling of 2026-12-19, Task 15b).
+# On the hub no power tap is necked down: the router necks to the layer's default width (0.15 mm),
+# under every class and neck rule of board_rules.py; the narrow pins have fills instead (gen_pcb.py).
+LAYERS = {"hub": ["--layers", "F.Cu", "In2.Cu", "B.Cu", "--layer-costs", "1", "-1", "1",
+                  "--no-power-tap-neckdown"], "amb": [], "standin": []}
+UNROUTABLE = {"hub": "XH-037: no router run of the hub is DRC-clean yet; gen_pcb.py writes its placed board"}
+
+
+# Freerouting (GPL-3.0, https://github.com/freerouting/freerouting), the second router the PI's ruling
+# of 2026-12-19 asked to be tried on the hub: run headless on KiCad's Specctra DSN of the placed board,
+# its session read back by KiCad (pcbnew's ExportSpecctraDSN and ImportSpecctraSES). Pinned to the
+# release jar by its SHA-256 (GitHub's release v2.6.0), as wl-touchtrain pins it.
+FREEROUTING_JAR_SHA256 = "a2929fe37767a71d119f52ac99a1615a9aa2b0538742fa514ddafd72a7785729"
+FREEROUTING_VERSION = "2.6.0"
+FREEROUTING_ARGS = [
+    "--router.autorouter.max_passes=100",
+    # No via in an SMD pad or touching one (2.6 does not read the DSN's via_at_smd), no fan-out (it
+    # sets a via against every SMD pin), and no automatic neck-down (it thins tracks below the classes).
+    "--router.autorouter.via_in_pad=false", "--router.autorouter.via_touching_pad=false",
+    "--router.fanout.enabled=false", "--router.automatic_neckdown=false",
+    "--router.autorouter.start_necked=false",
+    "--router.autorouter.fallback_strategies=direct-first,no-fanout,continue-no-neck",
+    "--router.autorouter.item_order_seed=0", "--router.autorouter.max_threads=4",
+]
+_PCBNEW = """import sys, pcbnew
+mode, board, other = sys.argv[1:4]
+b = pcbnew.LoadBoard(board)
+if mode == "dsn":
+    ok = pcbnew.ExportSpecctraDSN(b, other)
+else:
+    ok = pcbnew.ImportSpecctraSES(b, other) and pcbnew.SaveBoard(board, b)
+sys.exit(0 if ok else 1)
+"""
+
+
+def freeroute(board: str, jar: Path, kicad_python: str, scratch: Path) -> int:
+    """Route `board` with Freerouting into `scratch` (a trial; its log beside it)."""
+    if hashlib.sha256(jar.read_bytes()).hexdigest() != FREEROUTING_JAR_SHA256:
+        print(f"{jar} is not freerouting-{FREEROUTING_VERSION}.jar")
+        return 2
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        for name in (f"{board}.kicad_pro", f"{board}.kicad_dru"):
+            shutil.copy(HARDWARE / board / name, work / name)
+        pcb = work / f"{board}.kicad_pcb"
+        pcb.write_text(gen_pcb.build(board))
+        helper = work / "pcbnew_io.py"
+        helper.write_text(_PCBNEW)
+        dsn, ses = work / f"{board}.dsn", work / f"{board}.ses"
+        subprocess.run([kicad_python, str(helper), "dsn", str(pcb), str(dsn)], check=True)
+        # Specctra has no keepout for some nets only: KiCad exports the analog area (a rule area for
+        # digital nets, board_rules.py) as a keepout for every net, which would shut the analog nets
+        # out of their own area. It is taken out of the DSN; DRC holds the rule on what comes back.
+        text = dsn.read_text()
+        text, n = re.subn(r'\(keepout "[^"]*" \(polygon [^()]*\)\)', "", text)
+        dsn.write_text(text)
+        print(f"DSN: {n} rule-area keepouts taken out (DRC holds them)")
+        with open(Path(scratch).with_suffix(".log"), "w") as fh:
+            subprocess.run(["java", "-jar", str(jar), "-de", str(dsn), "-do", str(ses), *FREEROUTING_ARGS],
+                           stdout=fh, stderr=subprocess.STDOUT, cwd=work)
+        if not ses.exists():
+            print("Freerouting wrote no session; nothing written")
+            return 1
+        subprocess.run([kicad_python, str(helper), "ses", str(pcb), str(ses)], check=True)
+        subprocess.run(["kicad-cli", "pcb", "drc", "--refill-zones", "--save-board", "-o", str(work / "fill.rpt"),
+                        str(pcb)], capture_output=True, text=True)
+        shutil.copy(pcb, scratch)
+        shutil.copy(dsn, Path(scratch).with_suffix(".dsn"))
+        print(f"wrote {scratch} (a Freerouting trial: not the committed board)")
+    return 0
 
 
 def route(board: str, krt: Path, python: str, scratch: Path | None = None) -> int:
@@ -78,6 +150,7 @@ def route(board: str, krt: Path, python: str, scratch: Path | None = None) -> in
             return 1
         if scratch is not None:
             shutil.copy(out, scratch)
+            shutil.copy(work / "route.log", Path(scratch).with_suffix(".log"))
             print(f"wrote {scratch} (a trial: not the committed board)")
             return 0
         commit = subprocess.run(["git", "-C", str(krt), "rev-parse", "HEAD"], capture_output=True,
@@ -99,14 +172,24 @@ def route(board: str, krt: Path, python: str, scratch: Path | None = None) -> in
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("board", choices=sorted(gen_pcb.PLANS))
-    ap.add_argument("--krt", type=Path, required=True, help="a KiCadRoutingTools checkout, its router built")
+    ap.add_argument("--krt", type=Path, help="a KiCadRoutingTools checkout, its router built")
     ap.add_argument("--krt-python", default=sys.executable, help="a Python with numpy, scipy and shapely")
     ap.add_argument("--try", dest="scratch", type=Path, metavar="FILE",
                     help="write the routed board to FILE only (a trial; a board in UNROUTABLE needs it)")
+    ap.add_argument("--freerouting", type=Path, metavar="JAR",
+                    help="a trial with Freerouting's jar instead (needs --try)")
+    ap.add_argument("--kicad-python", default="/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework"
+                    "/Versions/Current/bin/python3", help="a Python with KiCad's pcbnew (for --freerouting)")
     a = ap.parse_args(argv)
+    if a.freerouting:
+        if a.scratch is None:
+            ap.error("--freerouting writes a trial only: give --try FILE")
+        return freeroute(a.board, a.freerouting.resolve(), a.kicad_python, a.scratch)
     if a.board in UNROUTABLE and a.scratch is None:
         print(f"{a.board}: {UNROUTABLE[a.board]}", file=sys.stderr)
         return 2
+    if a.krt is None:
+        ap.error("--krt is required")
     return route(a.board, a.krt.resolve(), a.krt_python, a.scratch)
 
 

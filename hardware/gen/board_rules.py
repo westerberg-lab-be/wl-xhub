@@ -39,10 +39,26 @@ EDGE = 0.5  # copper to the board edge; PCBWay asks 0.3 (above)
 CLASSES = {
     "hub": {
         "POWER": (0.5, 0.15, ["VBUS", "BAY_A", "BAY_B", "+5V0", "+14V", "-14V", "P5V0_SW", "P14_LP",
-                             "P14_LN", "P14_VIN"]),
-        "RAIL": (0.25, 0.15, ["+3V3", "+1V1", "MCU_VREG_LX", "+12V_A", "-12V_A", "+5V_A", "+12V_PH",
-                             "EDGE1_A", "EDGE1_K", "EDGE2_A", "EDGE2_K", "BOOTH_5V", "AMB_5V",
-                             "LINK_VCCR", "LINK_VCCT", "MIC1_PH", "MIC2_PH"]),
+                             "P14_LN"]),
+        # P14_VIN is the TPS65131's own supply, fed from +5V0 through R109's 100 ohms (Task 15b): at
+        # 10 mA it would drop 1 V there, so it carries milliamperes, and a rail's width is its pins'.
+        "RAIL": (0.25, 0.15, ["+3V3", "+1V1", "MCU_VREG_LX", "EDGE1_A", "EDGE1_K", "EDGE2_A", "EDGE2_K",
+                             "BOOTH_5V", "AMB_5V", "LINK_VCCR", "LINK_VCCT", "P14_VIN"]),
+        # The analog supplies (Task 15b): a rail's width, a class of their own so the analog area's
+        # rule (below) can let them in and keep every digital rail out.
+        "ASUPPLY": (0.25, 0.15, ["+12V_A", "-12V_A", "+5V_A", "+12V_PH", "MIC1_PH", "MIC2_PH"]),
+        # The analog signals: the mics', the photodiodes', the joystick's, the lever's and the Shook's
+        # chains from their connectors to the ADC's inputs, and the ADC's own reference and
+        # regulator pins. At the Default width; tests/test_layout.py holds this list to the board's
+        # nets of those names (ANALOG_SIGNAL_PATTERN there).
+        "ANALOG": (TRACK["hub"], 0.15, [
+            "ADC_JOYX", "ADC_JOYY", "ADC_LEVER", "ADC_MIC1", "ADC_MIC2", "ADC_PD1", "ADC_PD2", "ADC_REFCAP",
+            "ADC_REFIO", "ADC_REGCAP1", "ADC_REGCAP2", "ADC_SHOOK", "JOYX_BUF_IN", "JOYX_IN", "JOYY_BUF_IN",
+            "JOYY_IN", "LEVER_BUF_IN", "LEVER_POS",
+            *(f"MIC{i}_{s}" for i in (1, 2) for s in ("CG", "COLD", "COLD_C", "HOT", "HOT_C", "INM", "INP",
+                                                       "PRE", "RF", "RG1", "RG2", "SKN", "SKP", "TB")),
+            *(f"PD{i}_{s}" for i in (1, 2) for s in ("IN", "SJ", "SKN", "SKP", "TIA")),
+            "SHOOK_BUF", "SHOOK_BUF_IN", "SHOOK_IN"]),
         "GROUND": (0.4, 0.15, ["GND", "AGND", "CASE"]),
     },
     "amb": {
@@ -54,6 +70,56 @@ CLASSES = {
         "GROUND": (0.4, 0.15, ["GND"]),
     },
 }
+
+
+# The analog area (Task 15b): a rule area gen_pcb.py draws round the hub's analog front ends, named
+# so, which no digital net's track or via may enter. Only the analog classes and the two grounds of
+# the analog side may: AGND, and CASE, whose bond NT302 sits beside the star point.
+ANALOG_AREA = "ANALOG"
+ANALOG_AREA_NETS = {"hub": ("ANALOG", "ASUPPLY", ("AGND", "CASE"))}
+
+
+# The parts whose power pins a fill on F.Cu reaches by spokes (gen_pcb.switcher_fills: the switchers
+# and the MCU's fingers), and the
+# spoke: as wide as their narrowest pin, and one is enough (each pin's tip is its only side open).
+SPOKED = {"hub": (("U103", "U104", "U201"), 0.2)}
+# The parts those fills join solid (gen_pcb.switcher_fills): inductors, diodes, capacitors.
+SOLID = {"hub": ("L101", "L102", "L103", "D101", "D102", "C107", "C108", "C121", "C122")}
+
+
+def _spokes(board: str) -> str:
+    if board not in SPOKED:
+        return ""
+    refs, width = SPOKED[board]
+    cond = " || ".join(f"A.Reference == '{r}'" for r in refs)
+    solid = " || ".join(f"A.Reference == '{r}'" for r in SOLID[board])
+    return f"""# The switchers' pins join their F.Cu fills by thermal-relief spokes no wider than the pins (Task 15b).
+(rule "switcher pins by spokes"
+  (condition "A.Type == 'Pad' && ({cond}) && B.Layer == 'F.Cu'")
+  (constraint zone_connection thermal_reliefs)
+  (constraint thermal_spoke_width (opt {width}mm))
+  (constraint thermal_relief_gap (opt 0.2mm))
+  (constraint min_resolved_spokes 1))
+
+# The inductors', diodes' and capacitors' pads join those fills solid.
+(rule "switcher parts solid"
+  (condition "A.Type == 'Pad' && ({solid}) && B.Layer == 'F.Cu'")
+  (constraint zone_connection solid))
+
+"""
+
+
+def _analog_area(board: str) -> str:
+    if board not in ANALOG_AREA_NETS:
+        return ""
+    a, b, nets = ANALOG_AREA_NETS[board]
+    allowed = " || ".join([f"A.NetClass == '{a}'", f"A.NetClass == '{b}'", *(f"A.NetName == '{n}'" for n in nets)])
+    return f"""# No digital net's copper in the analog area (gen_pcb.py's rule area '{ANALOG_AREA}'; Task 15b).
+(rule "no digital copper in the analog area"
+  (condition "A.intersectsArea('{ANALOG_AREA}') && !({allowed})")
+  (constraint disallow track via))
+
+"""
 
 
 CANARY_REF = {"hub": "H301", "amb": "U103", "standin": "U101"}
@@ -153,7 +219,7 @@ def dru_text(board: str) -> str:
   (condition "A.Type == 'Track'")
   (constraint track_width (min {TRACK_MIN}mm)))
 
-{_own_holes(board)}{_class_widths(board)}
+{_own_holes(board)}{_class_widths(board)}{_analog_area(board)}{_spokes(board)}
 # Copper to the board edge.
 (rule "edge"
   (constraint edge_clearance (min {EDGE}mm)))

@@ -22,6 +22,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,10 +34,10 @@ from board_schematic_diff import compare  # noqa: E402
 
 BOARDS = ("hub", "amb", "standin")
 
-# The hub is placed, not routed (XH-037): its committed board is gen_pcb.py's placement, which DRC
-# must refuse (every connection open) and which holds no via. Strict, so the day it routes clean
-# these fail until the mark comes off.
-UNROUTED = pytest.mark.xfail(strict=True, reason="XH-037: the hub is placed, not routed; it is routed by hand")
+# The hub is placed, not routed (XH-037): its committed board is gen_pcb.py's placement, power on its
+# fills, which DRC must refuse (every signal open) and which holds no via and no track. Strict, so the
+# day it routes clean these fail until the mark comes off.
+UNROUTED = pytest.mark.xfail(strict=True, reason="XH-037: the hub is placed, not routed; no router run is DRC-clean yet")
 ROUTED = [pytest.param("hub", marks=UNROUTED), "amb", "standin"]
 
 pytestmark = pytest.mark.kicad
@@ -114,10 +115,11 @@ def board(name: str) -> dict:
                             courtyard.append((float(sub[1]), float(sub[2])))
                         if isinstance(sub, list) and sub and sub[0] == "pts":
                             courtyard += [(float(p[1]), float(p[2])) for p in kids(sub, "xy")]
+        sheetfile = kid(fp, "sheetfile")
         fps[props["Reference"]] = {
             "lib_id": fp[1], "value": props.get("Value"), "x": x, "y": y, "rot": rot % 360,
             "layer": kid(fp, "layer")[1], "pads": pads, "courtyard_local": courtyard,
-            "net_tie": kid(fp, "net_tie_pad_groups"),
+            "net_tie": kid(fp, "net_tie_pad_groups"), "sheetfile": sheetfile[1] if sheetfile else None,
         }
     edges = []
     for g in kids(tree, "gr_rect"):
@@ -126,19 +128,54 @@ def board(name: str) -> dict:
             edges.append((float(s[1]), float(s[2]), float(e[1]), float(e[2])))
     assert len(edges) == 1, f"{name}: expected one rectangular outline, found {len(edges)}"
     x0, y0, x1, y1 = edges[0]
+    zones = _zones(tree)
+    names = _net_table(tree)
+    vias = []
+    for v in kids(tree, "via"):
+        at, size = kid(v, "at"), kid(v, "size")
+        vias.append({"x": float(at[1]), "y": float(at[2]), "d": float(size[1]), "net": _net(v, names)})
+    tracks = []  # (net, layer, width, (x0, y0), (x1, y1)); an arc as its two chords
+    for t in kids(tree, "segment") + kids(tree, "arc"):
+        ends = [(float(kid(t, k)[1]), float(kid(t, k)[2])) for k in ("start", "mid", "end") if kid(t, k)]
+        for a, b_ in zip(ends, ends[1:]):
+            tracks.append((_net(t, names), kid(t, "layer")[1], float(kid(t, "width")[1]), a, b_))
+    assert fps, f"{name}: no footprints read"
+    return {"outline": (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)), "fps": fps, "zones": zones,
+            "vias": vias, "tracks": tracks}
+
+
+def _net_table(tree) -> dict[str, str]:
+    """The board's net table, number -> name, where the file has one (KiCad writes the names only in
+    the newer form, `(net "NAME")`)."""
+    return {n[1]: n[2] for n in kids(tree, "net") if len(n) >= 3}
+
+
+def _net(node, names) -> str | None:
+    n = kid(node, "net")
+    if n is None:
+        return None
+    if len(n) >= 3:
+        return n[2]
+    return names.get(n[1], n[1])
+
+
+def _zones(tree) -> list[dict]:
+    """Each zone: its net, layers, outline, name, whether it is a rule area, and its fill (a list of
+    (layer, polygon) as KiCad last filled it; a polygon's holes are joined to its outline by KiCad's
+    zero-width cuts, so the even-odd rule reads it)."""
+    names = _net_table(tree)
     zones = []
     for z in kids(tree, "zone"):
         net = kid(z, "net_name")
         layers = kid(z, "layer") or kid(z, "layers")
         pts = [(float(p[1]), float(p[2])) for p in kids(kid(kid(z, "polygon"), "pts"), "xy")]
-        zones.append({"net": net[1] if net else "", "layers": layers[1:], "pts": pts})
-    vias = []
-    for v in kids(tree, "via"):
-        at, size, net = kid(v, "at"), kid(v, "size"), kid(v, "net")
-        vias.append({"x": float(at[1]), "y": float(at[2]), "d": float(size[1]), "net": net[-1] if net else None})
-    assert fps, f"{name}: no footprints read"
-    return {"outline": (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)), "fps": fps, "zones": zones,
-            "vias": vias}
+        fill = [(kid(f, "layer")[1], np.array([(float(p[1]), float(p[2])) for p in kids(kid(f, "pts"), "xy")]))
+                for f in kids(z, "filled_polygon")]
+        zname = kid(z, "name")
+        zones.append({"net": net[1] if net else (_net(z, names) or ""), "layers": layers[1:], "pts": pts,
+                      "name": zname[1] if zname else "", "rule_area": kid(z, "keepout") is not None,
+                      "fill": fill})
+    return zones
 
 
 def courtyard_box(fp):
@@ -297,17 +334,218 @@ def test_ground_nets_meet_once():
     gap = math.hypot(max(box[0] - star["x"], 0, star["x"] - box[2]), max(box[1] - star["y"], 0, star["y"] - box[3]))
     assert gap <= 8.0, f"the star point is {gap:.1f} mm from the ADC's courtyard"
     assert math.dist((star["x"], star["y"]), (case["x"], case["y"])) <= 8.0
-    # The planes: on each inner layer AGND and GND are each one rectangle, side by side, the split
-    # between them running through the star point.
-    for layer in ("In1.Cu", "In2.Cu"):
-        zs = {z["net"]: z for z in b["zones"] if layer in z["layers"]}
-        assert set(zs) == {"AGND", "GND"}, f"{layer}: {sorted(zs)}"
-        a_x = max(x for x, _ in zs["AGND"]["pts"])
-        g_x = min(x for x, _ in zs["GND"]["pts"])
-        assert a_x < star["x"] < g_x, f"{layer}: the split does not pass the star point"
-        assert g_x - a_x >= 0.5
-    # Nothing else carries a ground zone, and the outer layers pour none.
-    assert all(set(z["layers"]) <= {"In1.Cu", "In2.Cu"} for z in b["zones"])
+    # The ground plane (In1.Cu, solid): AGND and GND each one rectangle, side by side, the split between
+    # them running through the star point. No other layer carries a ground zone.
+    zs = {z["net"]: z for z in b["zones"] if "In1.Cu" in z["layers"] and not z["rule_area"]}
+    assert set(zs) == {"AGND", "GND"}, f"In1.Cu: {sorted(zs)}"
+    a_x = max(x for x, _ in zs["AGND"]["pts"])
+    g_x = min(x for x, _ in zs["GND"]["pts"])
+    assert a_x < star["x"] < g_x, "In1.Cu: the split does not pass the star point"
+    assert g_x - a_x >= 0.5
+    grounds = [(z["net"], z["layers"]) for z in b["zones"] if z["net"] in ("AGND", "GND", "CASE")]
+    assert sorted(grounds) == [("AGND", ["In1.Cu"]), ("GND", ["In1.Cu"])], grounds
+    # The star point's two pads stand one over each plane, so it is the one joint.
+    pads = {p["net"]: p["x"] for p in star["pads"]}
+    assert pads["AGND"] < a_x + 0.5 and pads["GND"] > g_x - 0.5, pads
+
+
+# --------------------------------------------------------------------------------------------------
+# The planes and fills as filled, and what may run over them (Task 15b; the PI's ruling 2026-12-19)
+# --------------------------------------------------------------------------------------------------
+
+# The analog signals, by name: the mics', photodiodes', joystick's, lever's and Shook's chains and the
+# ADC's inputs and reference pins (the spec of board_rules.py's ANALOG class, written out again here so
+# the class cannot drift from it unseen).
+ANALOG_SIGNAL = re.compile(
+    r"^(MIC[12]_(CG|COLD|COLD_C|HOT|HOT_C|INM|INP|PRE|RF|RG1|RG2|SKN|SKP|TB)|PD[12]_(IN|SJ|SKN|SKP|TIA)"
+    r"|JOY[XY]_(IN|BUF_IN)|LEVER_(POS|BUF_IN)|SHOOK_(IN|BUF_IN|BUF)"
+    r"|ADC_(MIC[12]|PD[12]|JOYX|JOYY|LEVER|SHOOK|REFCAP|REFIO|REGCAP[12]))$")
+ANALOG_SUPPLIES = {"+12V_A", "-12V_A", "+5V_A", "+12V_PH", "MIC1_PH", "MIC2_PH"}
+ANALOG_GROUNDS = {"AGND", "CASE"}
+ANALOG_SHEETS = {"mics.kicad_sch", "analog.kicad_sch"}
+
+
+def _board_nets(b) -> set[str]:
+    return {p["net"] for fp in b["fps"].values() for p in fp["pads"]
+            if p["net"] and not p["net"].startswith("unconnected-")}
+
+
+def digital_nets(b) -> set[str]:
+    """Every net of the board that is neither an analog signal, an analog supply nor AGND or CASE."""
+    return {n for n in _board_nets(b) if not ANALOG_SIGNAL.match(n) and n not in ANALOG_SUPPLIES | ANALOG_GROUNDS}
+
+
+def supply_nets(cls_names=("POWER", "RAIL")) -> set[str]:
+    return {n for c in cls_names for n in board_rules.CLASSES["hub"][c][2]}
+
+
+@lru_cache(maxsize=None)
+def filled(name: str) -> list[dict]:
+    """The committed board's zones as KiCad fills them now (a copy, refilled, with its own rules)."""
+    import shutil
+    import tempfile
+    tmp = Path(tempfile.mkdtemp(prefix=f"xhub-fill-{name}-"))
+    for ext in ("kicad_pcb", "kicad_pro", "kicad_dru"):
+        shutil.copy(HARDWARE / name / f"{name}.{ext}", tmp / f"{name}.{ext}")
+    subprocess.run(["kicad-cli", "pcb", "drc", "--refill-zones", "--save-board", "-o", str(tmp / "drc.rpt"),
+                    str(tmp / f"{name}.kicad_pcb")], capture_output=True, text=True)
+    zones = _zones(parse_sexpr((tmp / f"{name}.kicad_pcb").read_text()))
+    shutil.rmtree(tmp)
+    assert any(z["fill"] for z in zones), f"{name}: KiCad filled no zone"
+    return zones
+
+
+def inside(poly: np.ndarray, pts: np.ndarray) -> np.ndarray:
+    """Which of `pts` lie inside `poly` (even-odd, so a fill's cut-in holes read as holes)."""
+    x, y = pts[:, :1], pts[:, 1:2]
+    x1, y1 = poly[None, :, 0], poly[None, :, 1]
+    x2, y2 = np.roll(poly[:, 0], -1)[None, :], np.roll(poly[:, 1], -1)[None, :]
+    crosses = (y1 > y) != (y2 > y)
+    dy = np.where(y2 == y1, 1.0, y2 - y1)
+    return (crosses & (x < x1 + (y - y1) * (x2 - x1) / dy)).sum(1) % 2 == 1
+
+
+def samples(a, b_, step=0.1) -> np.ndarray:
+    n = max(2, int(math.ceil(math.dist(a, b_) / step)) + 1)
+    t = np.linspace(0.0, 1.0, n)[:, None]
+    return np.asarray(a) * (1 - t) + np.asarray(b_) * t
+
+
+def analog_area(b) -> np.ndarray:
+    areas = [z for z in b["zones"] if z["rule_area"] and z["name"] == board_rules.ANALOG_AREA]
+    assert len(areas) == 1, f"one rule area named {board_rules.ANALOG_AREA!r}, found {len(areas)}"
+    return np.array(areas[0]["pts"])
+
+
+def test_analog_class_is_the_analog_nets():
+    """board_rules.py's ANALOG and ASUPPLY classes are this file's analog nets, no more and no fewer."""
+    nets = _board_nets(board("hub"))
+    assert set(board_rules.CLASSES["hub"]["ANALOG"][2]) == {n for n in nets if ANALOG_SIGNAL.match(n)}
+    assert set(board_rules.CLASSES["hub"]["ASUPPLY"][2]) == ANALOG_SUPPLIES <= nets
+
+
+def test_analog_supply_is_its_own_fill():
+    """(a) The analog supplies are fills of their own, one island each, and no digital supply's fill lies
+    anywhere over the analog side (the AGND plane's outline)."""
+    zones = filled("hub")
+    analog = {}
+    for z in zones:
+        if z["net"] in ANALOG_SUPPLIES:
+            for layer, poly in z["fill"]:
+                analog.setdefault((z["net"], layer), []).append(poly)
+    assert ("+12V_A", "In2.Cu") in analog, "no +12V_A fill on In2.Cu"
+    for (net, layer), polys in analog.items():
+        assert len(polys) == 1, f"{net} on {layer} fills as {len(polys)} islands, not one"
+    agnd = np.array(next(z["pts"] for z in zones if z["net"] == "AGND" and "In1.Cu" in z["layers"]))
+    xs = np.arange(agnd[:, 0].min(), agnd[:, 0].max(), 0.5)
+    ys = np.arange(agnd[:, 1].min(), agnd[:, 1].max(), 0.5)
+    grid = np.array([(x, y) for x in xs for y in ys])
+    grid = grid[inside(agnd, grid)]
+    digital = supply_nets() - ANALOG_SUPPLIES
+    over = []
+    for z in zones:
+        if z["net"] in digital:
+            for layer, poly in z["fill"]:
+                hit = grid[inside(poly, grid)]
+                if len(hit):
+                    over.append(f"{z['net']} on {layer} over the analog side at {tuple(hit[0])}")
+    assert not over, "\n".join(over)
+
+
+def _fill_under(zones, layer):
+    return [(z["net"], poly) for z in zones for lyr, poly in z["fill"] if lyr == layer]
+
+
+@UNROUTED
+def test_analog_traces_keep_their_reference_plane():
+    """(b) No analog signal's track crosses a gap or an edge of the plane under it: every point of each
+    segment lies over one AGND fill on In1.Cu, and a segment on B.Cu also over one analog-supply fill on
+    In2.Cu (its adjacent layer). Sampled every 0.1 mm along the segment's centre line. The plane's
+    own clearance holes round the net's vias and through-hole pads are not gaps: a point within
+    0.5 mm of the edge of one of those is passed over (the clearance, 0.15 mm, and the fill's rounding)."""
+    b = board("hub")
+    zones = filled("hub")
+    refs = {"F.Cu": ["In1.Cu"], "B.Cu": ["In1.Cu", "In2.Cu"]}
+    allowed = {"In1.Cu": {"AGND"}, "In2.Cu": ANALOG_SUPPLIES}
+    under = {layer: _fill_under(zones, layer) for layer in ("In1.Cu", "In2.Cu")}
+    holes = {}  # net -> (centres, radii) of its vias and pads
+    for v in b["vias"]:
+        holes.setdefault(v["net"], []).append((v["x"], v["y"], v["d"] / 2))
+    for fp in b["fps"].values():
+        for pd in fp["pads"]:
+            holes.setdefault(pd["net"], []).append((pd["x"], pd["y"], math.hypot(pd["w"], pd["h"]) / 2))
+    bad, n = [], 0
+    for net, layer, _, a, b_ in b["tracks"]:
+        if not (net and ANALOG_SIGNAL.match(net)):
+            continue
+        assert layer in refs, f"{net}: an analog track on {layer}"
+        n += 1
+        pts = samples(a, b_)
+        own = np.array(holes.get(net, [(0.0, 0.0, -1.0)]))
+        dist = np.hypot(pts[:, None, 0] - own[None, :, 0], pts[:, None, 1] - own[None, :, 1]) - own[None, :, 2]
+        pts = pts[(dist > 0.5).all(1)]
+        if not len(pts):
+            continue
+        for ref in refs[layer]:
+            whole = [fnet for fnet, poly in under[ref] if inside(poly, pts).all()]
+            if not whole or not set(whole) <= allowed[ref]:
+                bad.append(f"{net} on {layer} {a}->{b_}: not over one {'/'.join(sorted(allowed[ref]))} fill on {ref}")
+    assert n, "no analog track read"
+    assert not bad, f"{len(bad)} of {n} analog segments leave their plane:\n" + "\n".join(bad[:30])
+
+
+def test_analog_area_holds_the_analog_front_ends():
+    """(c, the area) The analog area is drawn round the analog sheets' parts: every part of the mics'
+    and front ends' sheets that carries an analog signal and no digital net stands wholly inside it
+    (the part of its courtyard over the board: the front connectors overhang the edge), and no pad of a
+    digital net lies inside it. The phantom supply's sense resistors carry only supplies and stand by
+    their regulator, on the digital side."""
+    b = board("hub")
+    area = analog_area(b)
+    digital = digital_nets(b)
+    ox0, oy0, ox1, oy1 = b["outline"]
+    edge = 0.5
+    outside, digital_in = [], []
+    for ref, fp in b["fps"].items():
+        nets = {p["net"] for p in fp["pads"] if p["net"] and not p["net"].startswith("unconnected-")}
+        signal = any(ANALOG_SIGNAL.match(n) for n in nets)
+        if fp["sheetfile"] in ANALOG_SHEETS and fp["courtyard_local"] and signal and not nets & digital:
+            x0, y0, x1, y1 = courtyard_box(fp)
+            x0, y0 = max(x0, ox0 + edge), max(y0, oy0 + edge)
+            x1, y1 = min(x1, ox1 - edge), min(y1, oy1 - edge)
+            if not inside(area, np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])).all():
+                outside.append(ref)
+        for p in fp["pads"]:
+            if p["net"] in digital and inside(area, np.array([(p["x"], p["y"])]))[0]:
+                digital_in.append(f"{ref}.{p['num']} ({p['net']})")
+    assert not outside, f"analog parts outside the analog area: {sorted(outside)}"
+    assert not digital_in, f"digital pads inside the analog area: {digital_in}"
+    assert sum(fp["sheetfile"] in ANALOG_SHEETS for fp in b["fps"].values()) > 50
+
+
+@UNROUTED
+def test_no_digital_copper_in_the_analog_area():
+    """(c) No digital net's track or via lies in the analog area (DRC holds the same rule from
+    board_rules.py; this reads the copper itself): each track's centre line and both its edges, every
+    0.1 mm, and each via's ring."""
+    b = board("hub")
+    area = analog_area(b)
+    digital = digital_nets(b)
+    found = []
+    for net, layer, w, a, b_ in b["tracks"]:
+        if net not in digital:
+            continue
+        pts = samples(a, b_)
+        d = np.asarray(b_) - np.asarray(a)
+        nrm = np.array([-d[1], d[0]]) / (np.hypot(*d) or 1.0) * w / 2
+        if inside(area, np.vstack([pts, pts + nrm, pts - nrm])).any():
+            found.append(f"{net} track on {layer} {a}->{b_}")
+    ring = np.array([(math.cos(t), math.sin(t)) for t in np.linspace(0, 2 * math.pi, 16, endpoint=False)])
+    for v in b["vias"]:
+        if v["net"] in digital and inside(area, np.array([v["x"], v["y"]]) + ring * v["d"] / 2).any():
+            found.append(f"{v['net']} via at ({v['x']}, {v['y']})")
+    assert b["tracks"], "no tracks read"
+    assert not found, f"{len(found)} digital items in the analog area:\n" + "\n".join(found[:30])
 
 
 # --------------------------------------------------------------------------------------------------

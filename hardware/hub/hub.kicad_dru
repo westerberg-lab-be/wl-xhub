@@ -25,6 +25,14 @@
 (rule "RAIL width"
   (condition "A.Type == 'Track' && A.NetClass == 'RAIL'")
   (constraint track_width (min 0.25mm)))
+# ASUPPLY: no track narrower than the class's 0.25 mm.
+(rule "ASUPPLY width"
+  (condition "A.Type == 'Track' && A.NetClass == 'ASUPPLY'")
+  (constraint track_width (min 0.25mm)))
+# ANALOG: no track narrower than the class's 0.15 mm.
+(rule "ANALOG width"
+  (condition "A.Type == 'Track' && A.NetClass == 'ANALOG'")
+  (constraint track_width (min 0.15mm)))
 # POWER at U103: the part's own pads are 0.2 mm wide, so its tracks narrow to that inside its
 # courtyard only.
 (rule "POWER neck at U103"
@@ -40,6 +48,24 @@
 (rule "RAIL neck at U201"
   (condition "A.Type == 'Track' && A.NetClass == 'RAIL' && A.intersectsCourtyard('U201')")
   (constraint track_width (min 0.2mm)))
+# No digital net's copper in the analog area (gen_pcb.py's rule area 'ANALOG'; Task 15b).
+(rule "no digital copper in the analog area"
+  (condition "A.intersectsArea('ANALOG') && !(A.NetClass == 'ANALOG' || A.NetClass == 'ASUPPLY' || A.NetName == 'AGND' || A.NetName == 'CASE')")
+  (constraint disallow track via))
+
+# The switchers' pins join their F.Cu fills by thermal-relief spokes no wider than the pins (Task 15b).
+(rule "switcher pins by spokes"
+  (condition "A.Type == 'Pad' && (A.Reference == 'U103' || A.Reference == 'U104' || A.Reference == 'U201') && B.Layer == 'F.Cu'")
+  (constraint zone_connection thermal_reliefs)
+  (constraint thermal_spoke_width (opt 0.2mm))
+  (constraint thermal_relief_gap (opt 0.2mm))
+  (constraint min_resolved_spokes 1))
+
+# The inductors', diodes' and capacitors' pads join those fills solid.
+(rule "switcher parts solid"
+  (condition "A.Type == 'Pad' && (A.Reference == 'L101' || A.Reference == 'L102' || A.Reference == 'L103' || A.Reference == 'D101' || A.Reference == 'D102' || A.Reference == 'C107' || A.Reference == 'C108' || A.Reference == 'C121' || A.Reference == 'C122') && B.Layer == 'F.Cu'")
+  (constraint zone_connection solid))
+
 
 # Copper to the board edge.
 (rule "edge"
