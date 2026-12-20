@@ -12,13 +12,13 @@
         "min_clearance": 0.15,
         "min_copper_edge_clearance": 0.5,
         "min_hole_clearance": 0.25,
-        "min_hole_to_hole": 0.25,
+        "min_hole_to_hole": 0.3,
         "min_silk_clearance": 0.0,
         "min_text_height": 0.8,
         "min_text_thickness": 0.08,
         "min_through_hole_diameter": 0.2,
         "min_track_width": 0.15,
-        "min_via_annular_width": 0.1,
+        "min_via_annular_width": 0.15,
         "min_via_diameter": 0.45
       },
       "track_widths": [
@@ -61,8 +61,26 @@
         "priority": 2147483647,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.15,
-        "via_diameter": 0.6,
-        "via_drill": 0.3,
+        "via_diameter": 0.5,
+        "via_drill": 0.2,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.15,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.15,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "ADCDIG",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 0,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.15,
+        "via_diameter": 0.5,
+        "via_drill": 0.2,
         "wire_width": 6
       },
       {
@@ -76,11 +94,11 @@
         "microvia_drill": 0.1,
         "name": "ANALOG",
         "pcb_color": "rgba(0, 0, 0, 0.000)",
-        "priority": 0,
+        "priority": 1,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.15,
-        "via_diameter": 0.6,
-        "via_drill": 0.3,
+        "via_diameter": 0.5,
+        "via_drill": 0.2,
         "wire_width": 6
       },
       {
@@ -94,7 +112,7 @@
         "microvia_drill": 0.1,
         "name": "ASUPPLY",
         "pcb_color": "rgba(0, 0, 0, 0.000)",
-        "priority": 1,
+        "priority": 2,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.25,
         "via_diameter": 0.6,
@@ -112,7 +130,7 @@
         "microvia_drill": 0.1,
         "name": "GROUND",
         "pcb_color": "rgba(0, 0, 0, 0.000)",
-        "priority": 2,
+        "priority": 3,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.4,
         "via_diameter": 0.6,
@@ -130,7 +148,7 @@
         "microvia_drill": 0.1,
         "name": "POWER",
         "pcb_color": "rgba(0, 0, 0, 0.000)",
-        "priority": 3,
+        "priority": 4,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.5,
         "via_diameter": 0.6,
@@ -148,11 +166,29 @@
         "microvia_drill": 0.1,
         "name": "RAIL",
         "pcb_color": "rgba(0, 0, 0, 0.000)",
-        "priority": 4,
+        "priority": 5,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.25,
         "via_diameter": 0.6,
         "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.15,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.15,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "USB",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 6,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.18,
+        "via_diameter": 0.5,
+        "via_drill": 0.2,
         "wire_width": 6
       }
     ],
@@ -160,6 +196,38 @@
       "version": 4
     },
     "netclass_patterns": [
+      {
+        "netclass": "ADCDIG",
+        "pattern": "CONVST"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_RESET"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_CS"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_SCLK"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_BUSY"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_FRSTDATA"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_DOUTA"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_DOUTB"
+      },
       {
         "netclass": "ANALOG",
         "pattern": "ADC_JOYX"
@@ -515,6 +583,22 @@
       {
         "netclass": "RAIL",
         "pattern": "P14_VIN"
+      },
+      {
+        "netclass": "USB",
+        "pattern": "MCU_USB_DP"
+      },
+      {
+        "netclass": "USB",
+        "pattern": "MCU_USB_DM"
+      },
+      {
+        "netclass": "USB",
+        "pattern": "USB_DP"
+      },
+      {
+        "netclass": "USB",
+        "pattern": "USB_DM"
       }
     ]
   },

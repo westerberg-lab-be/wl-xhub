@@ -4,12 +4,24 @@ widths, the edge, via-to-pad) in `<board>.kicad_dru`. gen_hub.py writes both bes
 `gen_hub.py --check` holds them as it holds the schematics; route_pcb.py routes with them and
 tests/test_layout.py runs DRC with them.
 
-The numbers are the builder's (Task 15), inside the fabricator's published minimums as the lab last
-read them: PCBWay's four-layer track and space 0.09 mm and drill 0.15 mm, and copper at least 0.3 mm
-from the edge (wl-touchtrain's hardware/carrier/floorplan.md, read 2026-12-07; not re-read here). The
-lab's boards use 0.2 mm track and 0.2 mm clearance as their default (wl-sync's breakout); these take
-0.15 mm clearance everywhere, for the 0.4 mm pitch of the MCU's QFN-60, whose pads leave 0.2 mm
-between them, and the hub 0.15 mm track for the same reason (TRACK).
+The numbers are the builder's, inside the fabricator's published minimums. The hub is six layers
+(Task 15c, the PI's ruling of 2026-12-19); its figures were read from PCBWay's own pages on
+2026-12-20 (https://www.pcbway.com/capabilities.html, "PCB Capabilities" and "Advanced PCB
+Capabilities", the normal-process column):
+- track and space: outer layers on 18 um base copper 4/5 mil (0.10/0.127 mm), inner layers on 35 um
+  4/5 mil; and "Min Trace 0.1mm/4mil", "Min Spacing 0.1mm";
+- drill: 0.15 mm least, "smaller than 0.2mm will be subject to extra charges";
+- annular ring: "Min Width of Annular Ring 0.15mm(6mil)" (the advanced table's outer weld ring for a
+  via hole on 18 um copper is 5 mil; the larger is kept);
+- hole to hole: "via (<=0.45mm) >=11MIL", a component hole >=16 mil;
+- an inner layer's copper to a hole ("isolation ring"), six layers: >=8 mil (0.203 mm);
+- copper to the board edge (CNC milling): 0.25 mm.
+The two small boards keep Task 15's figures: PCBWay's four-layer 0.09 mm and drill 0.15 mm, copper
+0.3 mm from the edge, from wl-touchtrain's hardware/carrier/floorplan.md, read 2026-12-07, not
+re-read (they are not re-laid out). The lab's boards use 0.2 mm track and 0.2 mm clearance as their
+default (wl-sync's breakout); these take 0.15 mm clearance everywhere, for the 0.4 mm pitch of the
+MCU's QFN-60, whose pads leave 0.2 mm between them, and the hub 0.15 mm track for the same reason
+(TRACK).
 
 KiCad 10.0.5's DRC report has no line saying which rule file it read. The first rule below names the
 file and raises one warning on the board's mounting hole, so a report that lacks the line
@@ -27,8 +39,19 @@ TRACK = {"hub": 0.15, "amb": 0.2, "standin": 0.2}
 TRACK_MIN = 0.15
 VIA = 0.6
 VIA_DRILL = 0.3
+# The hub's small via (Task 15c), beside fine-pitch pins and inside the MCU's pin ring: a 0.2 mm
+# drill (PCBWay's least without a surcharge, above) and its 0.15 mm ring.
+SMALL_VIA = (0.5, 0.2)
+# Drill to drill, edge to edge, and the least annular ring, by board: the hub's are PCBWay's six-layer
+# figures (above, rounded up); the small boards keep Task 15's.
+HOLE_TO_HOLE = {"hub": 0.3, "amb": 0.25, "standin": 0.25}
+ANNULAR = {"hub": 0.15, "amb": 0.1, "standin": 0.1}
 # The least drilled hole: the parts' own thermal vias are 0.2 mm (the buck-boost's footprint);
-# PCBWay drills 0.15 mm (above). The router's vias stay VIA_DRILL.
+# PCBWay drills 0.15 mm (above). The router's vias stay VIA_DRILL, but for the hub's signals:
+# its signal classes route with the small via (Task 15c: the router found no room for a 0.6 mm via
+# beside the RP2354A's 0.4 mm pitch pins), its supply and ground classes with the full one.
+SIGNAL_VIA = {"hub": SMALL_VIA}
+FULL_VIA_CLASSES = ("POWER", "RAIL", "ASUPPLY", "GROUND")
 HOLE_MIN = 0.2
 EDGE = 0.5  # copper to the board edge; PCBWay asks 0.3 (above)
 
@@ -60,6 +83,14 @@ CLASSES = {
             *(f"PD{i}_{s}" for i in (1, 2) for s in ("IN", "SJ", "SKN", "SKP", "TIA")),
             "SHOOK_BUF", "SHOOK_BUF_IN", "SHOOK_IN"]),
         "GROUND": (0.4, 0.15, ["GND", "AGND", "CASE"]),
+        # The USB pair (Task 15c, XH-053), drawn by gen_pcb.py's generator on F.Cu over In1.Cu's
+        # ground: 0.18 mm lines 0.22 mm apart, about 90 ohm differential on PCBWay's six-layer
+        # build (ARITH, tools/stackup_impedance.py; docs/hardware/parts.md).
+        "USB": (0.18, 0.15, ["MCU_USB_DP", "MCU_USB_DM", "USB_DP", "USB_DM"]),
+        # The ADC's digital lines (Task 15c, XH-052): they cross the ground split only beside the
+        # star point (SPLIT_AREAS below). At the Default width.
+        "ADCDIG": (TRACK["hub"], 0.15, ["CONVST", "ADC_RESET", "ADC_CS", "ADC_SCLK", "ADC_BUSY",
+                                       "ADC_FRSTDATA", "ADC_DOUTA", "ADC_DOUTB"]),
     },
     "amb": {
         "RAIL": (0.3, 0.15, ["SENS_5V", "+3V3"]),
@@ -76,7 +107,27 @@ CLASSES = {
 # so, which no digital net's track or via may enter. Only the analog classes and the two grounds of
 # the analog side may: AGND, and CASE, whose bond NT302 sits beside the star point.
 ANALOG_AREA = "ANALOG"
+
+
+def net_class(board: str, net: str) -> str | None:
+    """The class `net` is in on `board`, or None for Default."""
+    for name, (_, _, nets) in CLASSES[board].items():
+        if net in nets:
+            return name
+    return None
 ANALOG_AREA_NETS = {"hub": ("ANALOG", "ASUPPLY", ("AGND", "CASE"))}
+# The strip along the ground split away from the star point (gen_pcb.py draws it, one rule area on
+# each side of the corridor): no track or via of SPLIT_CLASSES or SPLIT_NETS enters it (Task 15c,
+# XH-052).
+SPLIT_AREAS = ("SPLIT_FRONT", "SPLIT_REAR")
+# What may cross only there: the ADC's digital lines, and +3V3, its digital supply (DVDD), whose
+# return would otherwise go round by the star point.
+SPLIT_CLASSES = ("ADCDIG",)
+SPLIT_NETS = ("+3V3",)
+# Layers the analog classes keep off (Task 15c): In2.Cu lies 0.175 mm from In3.Cu's supply fills and
+# 0.43 mm from In1.Cu's ground (gen_pcb.HUB_STACKUP), so a trace there takes its return in the
+# supply; the analog signals run on F.Cu and B.Cu, each 0.12 mm from a ground plane.
+OUTER_ONLY = {"hub": ("ANALOG", "ASUPPLY")}
 
 
 # The parts whose power pins a fill on F.Cu reaches by spokes (gen_pcb.switcher_fills: the switchers
@@ -125,21 +176,44 @@ def _analog_area(board: str) -> str:
 CANARY_REF = {"hub": "H301", "amb": "U103", "standin": "U101"}
 
 
+def _six_layers(board: str) -> str:
+    if board not in OUTER_ONLY:
+        return ""
+    cond = " || ".join(f"A.NetClass == '{c}'" for c in OUTER_ONLY[board])
+    split = " || ".join(f"A.intersectsArea('{a}')" for a in SPLIT_AREAS)
+    crossing = " || ".join([f"A.NetClass == '{c}'" for c in SPLIT_CLASSES] + [f"A.NetName == '{n}'" for n in SPLIT_NETS])
+    return f"""# The analog classes on the outer layers only (Task 15c): In2.Cu takes its return in In3.Cu's supply.
+(rule "analog off In2.Cu"
+  (layer "In2.Cu")
+  (condition "{cond}")
+  (constraint disallow track))
+
+# The ADC's digital lines, and its digital supply, cross the split only beside the star point
+# (Task 15c, XH-052).
+(rule "ADC lines cross at the star point"
+  (condition "({crossing}) && ({split})")
+  (constraint disallow track via))
+
+"""
+
+
 def canary_rule(board: str) -> str:
     return f"{board}.kicad_dru in force"
 
 
 def project_json(board: str) -> str:
     """The .kicad_pro: KiCad fills every setting not named here with its own default."""
-    classes = [{"name": "Default", "clearance": CLEARANCE, "track_width": TRACK[board], "via_diameter": VIA,
-                "via_drill": VIA_DRILL, "microvia_diameter": 0.3, "microvia_drill": 0.1,
+    via, drill = SIGNAL_VIA.get(board, (VIA, VIA_DRILL))
+    classes = [{"name": "Default", "clearance": CLEARANCE, "track_width": TRACK[board], "via_diameter": via,
+                "via_drill": drill, "microvia_diameter": 0.3, "microvia_drill": 0.1,
                 "diff_pair_width": TRACK[board], "diff_pair_gap": 0.2, "diff_pair_via_gap": 0.25,
                 "bus_width": 12, "wire_width": 6, "line_style": 0, "priority": 2147483647,
                 "pcb_color": "rgba(0, 0, 0, 0.000)", "schematic_color": "rgba(0, 0, 0, 0.000)"}]
     patterns = []
     for i, (name, (width, clearance, nets)) in enumerate(sorted(CLASSES[board].items())):
+        full = {"via_diameter": VIA, "via_drill": VIA_DRILL} if name in FULL_VIA_CLASSES else {}
         classes.append({**classes[0], "name": name, "clearance": clearance, "track_width": width,
-                        "priority": i})
+                        "priority": i, **full})
         patterns += [{"netclass": name, "pattern": net} for net in nets]
     project = {
         "board": {
@@ -148,8 +222,8 @@ def project_json(board: str) -> str:
                              "silk_text_size_v": 1.0, "silk_text_thickness": 0.15},
                 "rules": {"min_clearance": CLEARANCE, "min_track_width": TRACK_MIN,
                           "min_copper_edge_clearance": EDGE, "min_via_diameter": 0.45,
-                          "min_through_hole_diameter": HOLE_MIN, "min_via_annular_width": 0.1,
-                          "min_hole_clearance": 0.25, "min_hole_to_hole": 0.25,
+                          "min_through_hole_diameter": HOLE_MIN, "min_via_annular_width": ANNULAR[board],
+                          "min_hole_clearance": 0.25, "min_hole_to_hole": HOLE_TO_HOLE[board],
                           "min_silk_clearance": 0.0, "min_text_height": 0.8,
                           "min_text_thickness": 0.08},
                 "track_widths": [0.0, 0.15, 0.2, 0.3, 0.4, 0.5],
@@ -179,7 +253,9 @@ def _own_holes(board: str) -> str:
 # its class (the TPS62913's 0.2 mm pins, the TPS65131's 0.25 mm, the RP2354A's 0.2 mm at 0.4 mm pitch), and
 # a track enters a pad no wider than the pad. Each is the narrowest such pad of that part (Task 15).
 NECKS = {
-    "hub": {("POWER", "U103"): 0.2, ("POWER", "U104"): 0.25, ("RAIL", "U201"): 0.2},
+    "hub": {("POWER", "U103"): 0.2, ("POWER", "U104"): 0.25, ("RAIL", "U201"): 0.2,
+            # the LDOs' input pins, 0.5 mm wide and 0.14 mm apart (Task 15c, fanout.ldo_inputs)
+            **{("POWER", r): 0.35 for r in ("U105", "U106", "U107", "U108")}},
     "amb": {},
     "standin": {},
 }
@@ -219,7 +295,7 @@ def dru_text(board: str) -> str:
   (condition "A.Type == 'Track'")
   (constraint track_width (min {TRACK_MIN}mm)))
 
-{_own_holes(board)}{_class_widths(board)}{_analog_area(board)}{_spokes(board)}
+{_own_holes(board)}{_class_widths(board)}{_analog_area(board)}{_six_layers(board)}{_spokes(board)}
 # Copper to the board edge.
 (rule "edge"
   (constraint edge_clearance (min {EDGE}mm)))

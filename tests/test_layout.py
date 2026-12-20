@@ -314,6 +314,9 @@ def test_every_panel_connector_on_the_front_edge(name):
 # Grounding (design section 11)
 # --------------------------------------------------------------------------------------------------
 
+GROUND_PLANES = ("In1.Cu", "In4.Cu")  # Task 15c: F.Cu's reference is In1.Cu, B.Cu's In4.Cu
+
+
 def _between(fp, a, b):
     nets = {p["net"] for p in fp["pads"]}
     return {a, b} <= nets
@@ -334,16 +337,22 @@ def test_ground_nets_meet_once():
     gap = math.hypot(max(box[0] - star["x"], 0, star["x"] - box[2]), max(box[1] - star["y"], 0, star["y"] - box[3]))
     assert gap <= 8.0, f"the star point is {gap:.1f} mm from the ADC's courtyard"
     assert math.dist((star["x"], star["y"]), (case["x"], case["y"])) <= 8.0
-    # The ground plane (In1.Cu, solid): AGND and GND each one rectangle, side by side, the split between
-    # them running through the star point. No other layer carries a ground zone.
-    zs = {z["net"]: z for z in b["zones"] if "In1.Cu" in z["layers"] and not z["rule_area"]}
-    assert set(zs) == {"AGND", "GND"}, f"In1.Cu: {sorted(zs)}"
-    a_x = max(x for x, _ in zs["AGND"]["pts"])
-    g_x = min(x for x, _ in zs["GND"]["pts"])
-    assert a_x < star["x"] < g_x, "In1.Cu: the split does not pass the star point"
-    assert g_x - a_x >= 0.5
+    # The ground planes (In1.Cu and In4.Cu, solid, Task 15c's six layers): on each, AGND and GND one
+    # rectangle each, side by side, the split between them running through the star point; the two
+    # planes split alike. No other layer carries a ground zone.
+    splits = []
+    for layer in GROUND_PLANES:
+        zs = {z["net"]: z for z in b["zones"] if layer in z["layers"] and not z["rule_area"]}
+        assert set(zs) == {"AGND", "GND"}, f"{layer}: {sorted(zs)}"
+        a_x = max(x for x, _ in zs["AGND"]["pts"])
+        g_x = min(x for x, _ in zs["GND"]["pts"])
+        assert a_x < star["x"] < g_x, f"{layer}: the split does not pass the star point"
+        assert g_x - a_x >= 0.5
+        splits.append((a_x, g_x))
+    assert len(set(splits)) == 1, f"the planes split in different places: {splits}"
+    a_x, g_x = splits[0]
     grounds = [(z["net"], z["layers"]) for z in b["zones"] if z["net"] in ("AGND", "GND", "CASE")]
-    assert sorted(grounds) == [("AGND", ["In1.Cu"]), ("GND", ["In1.Cu"])], grounds
+    assert sorted(grounds) == sorted((n, [layer]) for n in ("AGND", "GND") for layer in GROUND_PLANES), grounds
     # The star point's two pads stand one over each plane, so it is the one joint.
     pads = {p["net"]: p["x"] for p in star["pads"]}
     assert pads["AGND"] < a_x + 0.5 and pads["GND"] > g_x - 0.5, pads
@@ -426,21 +435,22 @@ def test_analog_class_is_the_analog_nets():
 
 def test_analog_supply_is_its_own_fill():
     """(a) The analog supplies are fills of their own, one island each, and no digital supply's fill lies
-    anywhere over the analog side (the AGND plane's outline)."""
+    anywhere over the analog area (the rule area: the AGND side less the ADC's corner, where the ADC's
+    digital pins and its digital supply's own small fill stand, Task 15c)."""
     zones = filled("hub")
     analog = {}
     for z in zones:
         if z["net"] in ANALOG_SUPPLIES:
             for layer, poly in z["fill"]:
                 analog.setdefault((z["net"], layer), []).append(poly)
-    assert ("+12V_A", "In2.Cu") in analog, "no +12V_A fill on In2.Cu"
+    assert ("+12V_A", "In3.Cu") in analog, "no +12V_A fill on In3.Cu"
     for (net, layer), polys in analog.items():
         assert len(polys) == 1, f"{net} on {layer} fills as {len(polys)} islands, not one"
-    agnd = np.array(next(z["pts"] for z in zones if z["net"] == "AGND" and "In1.Cu" in z["layers"]))
-    xs = np.arange(agnd[:, 0].min(), agnd[:, 0].max(), 0.5)
-    ys = np.arange(agnd[:, 1].min(), agnd[:, 1].max(), 0.5)
+    area = analog_area(board("hub"))
+    xs = np.arange(area[:, 0].min(), area[:, 0].max(), 0.5)
+    ys = np.arange(area[:, 1].min(), area[:, 1].max(), 0.5)
     grid = np.array([(x, y) for x in xs for y in ys])
-    grid = grid[inside(agnd, grid)]
+    grid = grid[inside(area, grid)]
     digital = supply_nets() - ANALOG_SUPPLIES
     over = []
     for z in zones:
@@ -456,18 +466,20 @@ def _fill_under(zones, layer):
     return [(z["net"], poly) for z in zones for lyr, poly in z["fill"] if lyr == layer]
 
 
-@UNROUTED
 def test_analog_traces_keep_their_reference_plane():
-    """(b) No analog signal's track crosses a gap or an edge of the plane under it: every point of each
-    segment lies over one AGND fill on In1.Cu, and a segment on B.Cu also over one analog-supply fill on
-    In2.Cu (its adjacent layer). Sampled every 0.1 mm along the segment's centre line. The plane's
+    """(b) No analog signal's track crosses a gap or an edge of the plane under it, and none runs on
+    In2.Cu (beside In3.Cu's supplies, not a ground; Task 15c): every point of a segment on F.Cu lies over
+    one AGND fill on In1.Cu, and of one on B.Cu over one AGND fill on In4.Cu, each its adjacent layer.
+    On the placed, unrouted hub there is no analog track to read (XH-037); on Task 15c's best router
+    trial it read 546 and passed, and failed on each of its hand-breaks.
+    Sampled every 0.1 mm along the segment's centre line. The plane's
     own clearance holes round the net's vias and through-hole pads are not gaps: a point within
     0.5 mm of the edge of one of those is passed over (the clearance, 0.15 mm, and the fill's rounding)."""
     b = board("hub")
     zones = filled("hub")
-    refs = {"F.Cu": ["In1.Cu"], "B.Cu": ["In1.Cu", "In2.Cu"]}
-    allowed = {"In1.Cu": {"AGND"}, "In2.Cu": ANALOG_SUPPLIES}
-    under = {layer: _fill_under(zones, layer) for layer in ("In1.Cu", "In2.Cu")}
+    refs = {"F.Cu": ["In1.Cu"], "B.Cu": ["In4.Cu"]}
+    allowed = {"In1.Cu": {"AGND"}, "In4.Cu": {"AGND"}}
+    under = {layer: _fill_under(zones, layer) for layer in ("In1.Cu", "In4.Cu")}
     holes = {}  # net -> (centres, radii) of its vias and pads
     for v in b["vias"]:
         holes.setdefault(v["net"], []).append((v["x"], v["y"], v["d"] / 2))
@@ -523,7 +535,6 @@ def test_analog_area_holds_the_analog_front_ends():
     assert sum(fp["sheetfile"] in ANALOG_SHEETS for fp in b["fps"].values()) > 50
 
 
-@UNROUTED
 def test_no_digital_copper_in_the_analog_area():
     """(c) No digital net's track or via lies in the analog area (DRC holds the same rule from
     board_rules.py; this reads the copper itself): each track's centre line and both its edges, every
@@ -610,7 +621,7 @@ def _via_touches_pad(via, pad) -> bool:
     return math.hypot(ex, ey) < via["d"] / 2
 
 
-@pytest.mark.parametrize("name", ROUTED)
+@pytest.mark.parametrize("name", BOARDS)  # the hub's generated vias, routed or not (Task 15c)
 def test_no_via_in_a_pad(name):
     b = board(name)
     assert b["vias"], f"{name}: no vias read"
@@ -619,3 +630,227 @@ def test_no_via_in_a_pad(name):
               if abs(v["x"] - p["x"]) < 5 and abs(v["y"] - p["y"]) < 5 and _via_touches_pad(v, p)]
     assert not inside, f"{len(inside)} vias in pads:\n" + "\n".join(inside[:40])
 
+
+
+# --------------------------------------------------------------------------------------------------
+# Six layers and the re-placement (Task 15c; the PI's ruling of 2026-12-19)
+# --------------------------------------------------------------------------------------------------
+
+def _stackup(tree) -> list:
+    """The board's copper and dielectric layers from F.Cu down: copper as its thickness (a float),
+    a dielectric as (type, thickness, material, epsilon_r)."""
+    st = kid(kid(tree, "setup"), "stackup")
+    out = []
+    for lyr in kids(st, "layer"):
+        kind = kid(lyr, "type")[1]
+        th = kid(lyr, "thickness")
+        if kind == "copper":
+            out.append(float(th[1]))
+        elif kind in ("core", "prepreg"):
+            out.append((kind, float(th[1]), kid(lyr, "material")[1], float(kid(lyr, "epsilon_r")[1])))
+    return out
+
+
+def test_hub_is_pcbways_six_layer_build():
+    """The hub's stack-up is PCBWay's six-layer build as gen_pcb.HUB_STACKUP gives it (its page, read
+    2026-12-20): six copper layers, In2.Cu a signal layer and In1.Cu, In3.Cu and In4.Cu planes, and the
+    board as thick as its layers."""
+    import gen_pcb
+    text = (HARDWARE / "hub" / "hub.kicad_pcb").read_text()
+    tree = parse_sexpr(text)
+    assert _stackup(tree) == gen_pcb.HUB_STACKUP
+    copper = {c[1]: c[2] for c in kid(tree, "layers")[1:] if c[1].endswith(".Cu")}
+    assert copper == {"F.Cu": "signal", "In1.Cu": "power", "In2.Cu": "signal", "In3.Cu": "power",
+                      "In4.Cu": "power", "B.Cu": "signal"}, copper
+    total = sum(x if isinstance(x, float) else x[1] for x in gen_pcb.HUB_STACKUP) + 2 * 0.01
+    assert abs(float(kid(kid(tree, "general"), "thickness")[1]) - total) < 1e-6
+    # PCBWay's finished thickness for this build: 1.55 mm +-10 %.
+    assert 1.55 * 0.9 <= total <= 1.55 * 1.1, total
+
+
+@lru_cache(maxsize=None)
+def _hub_net_pads() -> dict:
+    pads = {}
+    for ref, fp in board("hub")["fps"].items():
+        for p in fp["pads"]:
+            pads.setdefault(p["net"], []).append((ref, p))
+    return pads
+
+
+# A decoupling capacitor's supply pad from its IC's nearest pin on that supply: each IC's nearest
+# within NEAREST_MM, and every one within DECOUPLING_MM (the builder's calls). The EMC check calls a
+# nearest capacitor past 5 mm "moderately far" (kicad-happy's DC-001); the Versatile Link parts' pins
+# stand some 4 mm inside their own courtyard, so 5.6 mm is as near as a capacitor gets to them; and
+# where an IC has several capacitors on one side, the later ones stand a little further out.
+NEAREST_MM = 6.0
+DECOUPLING_MM = 7.0
+GROUND_VIA_MM = 2.0   # a decoupling or ESD part's ground pad from its own via to the plane
+
+
+def _supplies() -> set[str]:
+    return {n for c in ("POWER", "RAIL", "ASUPPLY") for n in board_rules.CLASSES["hub"][c][2]}
+
+
+def _via_near(net, x, y, within) -> bool:
+    return any(v["net"] == net and math.dist((v["x"], v["y"]), (x, y)) <= within for v in board("hub")["vias"])
+
+
+def test_decoupling_at_its_pins():
+    """(XH-050) Every decoupling capacitor outside the power sheet (a two-pad capacitor from a supply to
+    a ground) stands with its supply pad within DECOUPLING_MM of a pin of an IC of its own sheet on that
+    supply, each IC has one within NEAREST_MM, and each one's ground pad has its own via to the plane
+    within GROUND_VIA_MM."""
+    b = board("hub")
+    supplies, by_net = _supplies(), _hub_net_pads()
+    far, novia, n, nearest = [], [], 0, {}
+    for ref, fp in sorted(b["fps"].items()):
+        nets = {p["net"] for p in fp["pads"]}
+        if not ref.startswith("C") or len(fp["pads"]) != 2 or fp["sheetfile"] == "power.kicad_sch":
+            continue
+        sup = [p for p in fp["pads"] if p["net"] in supplies]
+        gnd = [p for p in fp["pads"] if p["net"] in ("GND", "AGND")]
+        if len(sup) != 1 or len(gnd) != 1 or fp["lib_id"].split(":")[1].startswith("CP_"):
+            continue
+        # its ICs: its sheet's on that supply, but not one on the other ground only (a mic's phantom
+        # filter, on AGND, is not the GND-side sense amplifier's)
+        other = ({"GND", "AGND"} - {gnd[0]["net"]}).pop()
+        ics = [(r, p) for r, p in by_net[sup[0]["net"]] if r.startswith("U") and b["fps"][r]["sheetfile"] == fp["sheetfile"]
+               and not ({q["net"] for q in b["fps"][r]["pads"]} & {other} and gnd[0]["net"] not in {q["net"] for q in b["fps"][r]["pads"]})]
+        if not ics:
+            continue
+        n += 1
+        d = min(math.dist((sup[0]["x"], sup[0]["y"]), (p["x"], p["y"])) for _, p in ics)
+        for r, p in ics:
+            dd = math.dist((sup[0]["x"], sup[0]["y"]), (p["x"], p["y"]))
+            nearest[r] = min(nearest.get(r, math.inf), dd)
+        if d > DECOUPLING_MM:
+            far.append(f"{ref} ({sup[0]['net']}) {d:.1f} mm from {sorted({r for r, _ in ics})}")
+        if not _via_near(gnd[0]["net"], gnd[0]["x"], gnd[0]["y"], GROUND_VIA_MM):
+            novia.append(ref)
+    assert n > 40, n
+    assert not far, "decoupling away from its pins:\n" + "\n".join(far)
+    lonely = {r: round(d, 1) for r, d in nearest.items() if d > NEAREST_MM}
+    assert not lonely, f"ICs with no decoupling capacitor within {NEAREST_MM} mm: {lonely}"
+    assert not novia, f"decoupling with no ground via: {novia}"
+
+
+def test_esd_at_its_connector():
+    """(XH-051) Each BNC's and each XLR's ESD part stands at its connector: its protected pad within
+    ESD_MM of the connector's pin on that net, and its ground pad with its own via within GROUND_VIA_MM
+    (the EMC check's ES-002 asks for 3 mm)."""
+    b = board("hub")
+    by_net = _hub_net_pads()
+    bad = []
+    for j in ("J701", "J702", "J801", "J802", "J803", "J804", "J805"):
+        signals = {p["net"] for p in b["fps"][j]["pads"] if p["net"] and p["net"] not in ("AGND", "GND", "CASE")}
+        esd = {r for net in signals for r, _ in by_net[net] if b["fps"][r]["value"] == "ESD2CAN24"}
+        assert len(esd) == 1, f"{j}: ESD parts {esd}"
+        ref = esd.pop()
+        for p in b["fps"][ref]["pads"]:
+            if p["net"] in signals:
+                d = min(math.dist((p["x"], p["y"]), (q["x"], q["y"])) for r, q in by_net[p["net"]] if r == j)
+                if d > ESD_MM:
+                    bad.append(f"{ref}.{p['num']} ({p['net']}) {d:.1f} mm from {j}")
+            if p["net"] == "AGND" and not _via_near("AGND", p["x"], p["y"], GROUND_VIA_MM):
+                bad.append(f"{ref}: no ground via")
+    assert not bad, "\n".join(bad)
+
+
+ESD_MM = 10.0  # an XLR's hot pin stands 8.8 mm from its ESD part, beside the cold pin (4.9 mm)
+
+
+def test_adc_lines_cross_at_the_star_point():
+    """(XH-052) The ADC's digital lines, and +3V3 its digital supply, cross the ground split only within
+    gen_pcb.CORRIDOR of the star point (NT301): no track of theirs crosses the split's line elsewhere,
+    and no via of theirs stands in the split's strip (board_rules.SPLIT_AREAS) away from it."""
+    import gen_pcb
+    b = board("hub")
+    star = b["fps"]["NT301"]
+    split = star["x"]
+    nets = {n for c in board_rules.SPLIT_CLASSES for n in board_rules.CLASSES["hub"][c][2]} | set(board_rules.SPLIT_NETS)
+    lo, hi = star["y"] - gen_pcb.CORRIDOR, star["y"] + gen_pcb.CORRIDOR
+    bad = []
+    for net, layer, w, a, b_ in b["tracks"]:
+        if net not in nets or (a[0] - split) * (b_[0] - split) > 0:
+            continue
+        y = a[1] if a[0] == b_[0] else a[1] + (split - a[0]) * (b_[1] - a[1]) / (b_[0] - a[0])
+        if not lo <= y <= hi:
+            bad.append(f"{net} on {layer} crosses at y {y:.2f}")
+    for v in b["vias"]:
+        if v["net"] in nets and abs(v["x"] - split) < 1.5 + v["d"] / 2 and not lo <= v["y"] <= hi:
+            bad.append(f"{v['net']} via at ({v['x']}, {v['y']})")
+    areas = {z["name"] for z in b["zones"] if z["rule_area"]}
+    assert set(board_rules.SPLIT_AREAS) <= areas, areas
+    assert not bad, "\n".join(bad)
+
+
+def _usb_length(b, net_mcu, net_conn, pin, conn_pad):
+    """The length of one USB line along its tracks, from the MCU's pin to the receptacle's pad, the
+    resistor between counted by its pads' centres: the shortest walk over the tracks' ends."""
+    import heapq
+    pads = [(r, p) for net in (net_mcu, net_conn) for r, p in _hub_net_pads()[net]]
+    edges = {}
+
+    def node(pt):
+        for (r, p) in pads:  # a point inside a pad is that pad
+            a = math.radians(p["angle"])
+            dx, dy = pt[0] - p["x"], pt[1] - p["y"]
+            lx, ly = dx * math.cos(a) - dy * math.sin(a), dx * math.sin(a) + dy * math.cos(a)
+            if abs(lx) <= p["w"] / 2 + 1e-6 and abs(ly) <= p["h"] / 2 + 1e-6:
+                return (r, p["num"])
+        return (round(pt[0], 3), round(pt[1], 3))
+
+    def link(u, v, d):
+        edges.setdefault(u, []).append((v, d))
+        edges.setdefault(v, []).append((u, d))
+
+    for net, layer, w, a, b_ in b["tracks"]:
+        if net in (net_mcu, net_conn):
+            link(node(a), node(b_), math.dist(a, b_))
+    res = [r for r, p in pads if r.startswith("R")]
+    for r in set(res):
+        (p1,), (p2,) = ([p for rr, p in pads if rr == r and p["num"] == k] for k in ("1", "2"))
+        link((r, "1"), (r, "2"), math.dist((p1["x"], p1["y"]), (p2["x"], p2["y"])))
+    start, goal = ("U201", pin), ("J202", conn_pad)
+    dist, todo = {start: 0.0}, [(0.0, start)]
+    while todo:
+        d, u = heapq.heappop(todo)
+        if u == goal:
+            return d
+        if d > dist.get(u, math.inf):
+            continue
+        for v, w in edges.get(u, []):
+            if d + w < dist.get(v, math.inf):
+                dist[v] = d + w
+                heapq.heappush(todo, (d + w, v))
+    return None
+
+
+def test_usb_pair_on_one_layer_matched():
+    """(XH-053) The USB pair runs on F.Cu alone, with no via, and its two lines are as long as each other
+    within USB_MATCH_MM, pin to receptacle pad."""
+    b = board("hub")
+    nets = ("MCU_USB_DP", "USB_DP", "MCU_USB_DM", "USB_DM")
+    layers = {layer for net, layer, *_ in b["tracks"] if net in nets}
+    assert layers == {"F.Cu"}, layers
+    assert not [v for v in b["vias"] if v["net"] in nets]
+    dp = _usb_length(b, "MCU_USB_DP", "USB_DP", "52", "A6")
+    dm = _usb_length(b, "MCU_USB_DM", "USB_DM", "51", "B7")
+    assert dp and dm, (dp, dm)
+    assert abs(dp - dm) <= USB_MATCH_MM, f"DP {dp:.3f} mm, DM {dm:.3f} mm"
+    widths = {w for net, layer, w, *_ in b["tracks"] if net in nets}
+    assert widths == {board_rules.CLASSES["hub"]["USB"][0]}, widths
+
+
+USB_MATCH_MM = 0.1
+
+
+def test_six_layer_gerbers(tmp_path):
+    """export_fab.py (wl-sync's, pinned) plots every copper layer of the hub through fab_layers.py."""
+    import fab_layers
+    names = fab_layers.plot("hub", tmp_path)
+    copper = [n for n in names if "_Cu." in n]
+    assert copper == sorted(f"hub-{c}" for c in ("F_Cu.gtl", "In1_Cu.g1", "In2_Cu.g2", "In3_Cu.g3",
+                                                    "In4_Cu.g4", "B_Cu.gbl")), copper
+    for n in names:
+        assert (tmp_path / "gerber" / n).stat().st_size > 0, n

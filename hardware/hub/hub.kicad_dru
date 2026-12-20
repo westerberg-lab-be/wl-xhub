@@ -33,6 +33,14 @@
 (rule "ANALOG width"
   (condition "A.Type == 'Track' && A.NetClass == 'ANALOG'")
   (constraint track_width (min 0.15mm)))
+# USB: no track narrower than the class's 0.18 mm.
+(rule "USB width"
+  (condition "A.Type == 'Track' && A.NetClass == 'USB'")
+  (constraint track_width (min 0.18mm)))
+# ADCDIG: no track narrower than the class's 0.15 mm.
+(rule "ADCDIG width"
+  (condition "A.Type == 'Track' && A.NetClass == 'ADCDIG'")
+  (constraint track_width (min 0.15mm)))
 # POWER at U103: the part's own pads are 0.2 mm wide, so its tracks narrow to that inside its
 # courtyard only.
 (rule "POWER neck at U103"
@@ -48,9 +56,41 @@
 (rule "RAIL neck at U201"
   (condition "A.Type == 'Track' && A.NetClass == 'RAIL' && A.intersectsCourtyard('U201')")
   (constraint track_width (min 0.2mm)))
+# POWER at U105: the part's own pads are 0.35 mm wide, so its tracks narrow to that inside its
+# courtyard only.
+(rule "POWER neck at U105"
+  (condition "A.Type == 'Track' && A.NetClass == 'POWER' && A.intersectsCourtyard('U105')")
+  (constraint track_width (min 0.35mm)))
+# POWER at U106: the part's own pads are 0.35 mm wide, so its tracks narrow to that inside its
+# courtyard only.
+(rule "POWER neck at U106"
+  (condition "A.Type == 'Track' && A.NetClass == 'POWER' && A.intersectsCourtyard('U106')")
+  (constraint track_width (min 0.35mm)))
+# POWER at U107: the part's own pads are 0.35 mm wide, so its tracks narrow to that inside its
+# courtyard only.
+(rule "POWER neck at U107"
+  (condition "A.Type == 'Track' && A.NetClass == 'POWER' && A.intersectsCourtyard('U107')")
+  (constraint track_width (min 0.35mm)))
+# POWER at U108: the part's own pads are 0.35 mm wide, so its tracks narrow to that inside its
+# courtyard only.
+(rule "POWER neck at U108"
+  (condition "A.Type == 'Track' && A.NetClass == 'POWER' && A.intersectsCourtyard('U108')")
+  (constraint track_width (min 0.35mm)))
 # No digital net's copper in the analog area (gen_pcb.py's rule area 'ANALOG'; Task 15b).
 (rule "no digital copper in the analog area"
   (condition "A.intersectsArea('ANALOG') && !(A.NetClass == 'ANALOG' || A.NetClass == 'ASUPPLY' || A.NetName == 'AGND' || A.NetName == 'CASE')")
+  (constraint disallow track via))
+
+# The analog classes on the outer layers only (Task 15c): In2.Cu takes its return in In3.Cu's supply.
+(rule "analog off In2.Cu"
+  (layer "In2.Cu")
+  (condition "A.NetClass == 'ANALOG' || A.NetClass == 'ASUPPLY'")
+  (constraint disallow track))
+
+# The ADC's digital lines, and its digital supply, cross the split only beside the star point
+# (Task 15c, XH-052).
+(rule "ADC lines cross at the star point"
+  (condition "(A.NetClass == 'ADCDIG' || A.NetName == '+3V3') && (A.intersectsArea('SPLIT_FRONT') || A.intersectsArea('SPLIT_REAR'))")
   (constraint disallow track via))
 
 # The switchers' pins join their F.Cu fills by thermal-relief spokes no wider than the pins (Task 15b).

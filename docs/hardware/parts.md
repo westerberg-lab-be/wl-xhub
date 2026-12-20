@@ -905,41 +905,68 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
   `tests/test_layout.py` reads as analog. Vias 0.6/0.3
   mm, none in a pad or its paste opening; parts' own holes from 0.2 mm (the TPS65131's thermal vias;
   PCBWay drills 0.15 mm); copper 0.5 mm from the edge (PCBWay asks 0.3 mm).
-- **The hub** (245 x 115 mm, four layers). The 13 panel connectors on the front edge, mating faces
-  at its line, left to right: XLR J701-J702, BNC J801-J805, the booth header J901 (1.25 mm in, for
-  its mounting pads' edge clearance), the ambient cable's RJ45 J1001, the Versatile Link pair
-  U401-U402, the ST transmitters U503-U504. The fiber transmitters are housed parts; their light
-  leaves only into the fiber. In1.Cu is the solid ground plane, AGND (left) and GND (right), split
-  just right of the booth header (whose analog pins are at its right end); they meet only at
-  NT301, the star point at the ADC's corner, and AGND meets the case only at NT302 beside it, with
-  H301, the case stud. The power is on fills (the PI's ruling, 2026-12-19; Task 15b): In2.Cu
-  +12V_A over the analog area, +5V_A under the ADC's corner, +3V3 under the digital half; B.Cu
-  -12V_A over the analog area; F.Cu fills at the switchers' power pins and fingers at the
-  RP2354A's, each joined to its pin by a 0.2 mm spoke. The analog area (the mics' and front ends'
-  parts, drawn round them in `gen_pcb.analog_area`) is a rule area no digital net's track or via
-  may enter (`board_rules.py`, DRC). The photodiodes' comparator resistors R502 and R507 stand
-  across the split, so the TIA outputs never cross it. The switching converters (U103, U104 and
-  their inductors) sit at the rear right, over 120 mm from the XLRs' pins; the analog LDOs just
-  right of the split. The status LED D601 and its switch SW601 are on the rear edge, as are USB
-  (J202), the bays' connector J101 and the expansion header J601. **Not routed** (XH-037): no
-  trial was DRC-clean (below).
-- **The hub's routing trials** (Task 15b, 2026-12-20; signals on F.Cu and B.Cu, power on its fills,
-  each run alone and held to `kicad-cli pcb drc` with the board's own rules). KiCadRoutingTools
-  r2: 13 connections open, 16 tracks under their class (its power-tap neck-down at 0.15 mm), no
-  short. r3 (the R502/R507 bridge, the fills' 0.15 mm clearance and 0.2 mm neck, the RP2354A's
-  fingers, neck-down off): 27 open (the RP2354A's +3V3 and +1V1, the ADC's AGND, the LDOs' pins),
-  5 under their class. Freerouting 2.6.0 f1 (r2's placement): 44 open, 10 digital items in the
-  analog area, 5 clearance errors. On r3 the layout checks find no digital copper in the analog area
-  and six analog segments off their plane (PD1_TIA round R502's pad over the split; SHOOK_IN between
-  a BNC's shell pads). The boards and reports are kept out of the repository (XH-037).
-- **EMC check** (kicad-happy's `emc`, on trial r3, EN 55032 Class B; a risk analysis of an
-  unfinished board, not a prediction): 24 errors, 83 warnings, 18 notes. Real, and filed: decoupling
-  far from U705 and U401/U402 (XH-050); the BNC's ESD parts far from their connectors, with no ground
-  via at their ground pads (XH-051); the ADC's digital lines crossing the split away from the star
-  point (XH-052); the USB pair changing layers and unmatched (XH-053). Not real: the HFBR-1414TZ
-  transmitters "without decoupling" (they have no supply pin), and the -12V_A rail's PDN
-  "anti-resonance" (the check takes a negative target impedance from the negative rail). Noted for
-  the test plan: the TPS62913's 2.2 MHz harmonics fall across 30-88 MHz (SW-001).
+- **The hub** (245 x 115 mm, six layers; the PI's ruling of 2026-12-19, "Go straight to 6 layers";
+  Task 15c). The 13 panel connectors on the front edge, mating faces at its line, left to right: XLR
+  J701-J702, BNC J801-J805, the booth header J901 (1.25 mm in, for its mounting pads' edge clearance),
+  the ambient cable's RJ45 J1001, the Versatile Link pair U401-U402, the ST transmitters U503-U504; the
+  outline and these positions are Task 15's. The fiber transmitters are housed parts; their light
+  leaves only into the fiber.
+  - **Stack-up**: PCBWay's six-layer build, 1.6 mm (its page "Multi-layer laminated structure", 6
+    layers, the first entry, read 2026-12-20): F.Cu 1 oz (0.5 oz plated up) / 2116 prepreg 0.1195 mm,
+    er 4.45 / In1.Cu 1 oz / core 0.43 mm, er 4.6 / In2.Cu / 7628 prepreg 0.175 mm, er 4.74 / In3.Cu /
+    core 0.43 mm / In4.Cu / 2116 prepreg 0.1195 mm / B.Cu; 1.55 mm finished, +-10 %. F.Cu signals over
+    In1.Cu ground; In2.Cu digital signals and -12V_A's fill over the analog area; In3.Cu the supplies'
+    fills (+12V_A over the analog area, +5V_A under the ADC's corner, +3V3 under the digital half);
+    In4.Cu ground under B.Cu signals. In PCBWay's build In2.Cu lies 0.175 mm from In3.Cu and 0.43 mm
+    from In1.Cu, so a trace there takes its return mostly in In3.Cu's supply fill: the analog signals
+    keep to F.Cu and B.Cu, each 0.12 mm from an AGND plane (a DRC rule, `board_rules.py`).
+  - **The grounds**: In1.Cu and In4.Cu are each split alike, AGND (left) and GND (right), just right
+    of the booth header; they meet only at NT301, the star point at the ADC's corner, and AGND meets
+    the case only at NT302 beside it, with H301, the case stud. The ADC's eight digital lines and
+    +3V3 (its digital supply) cross the split only within 6 mm of NT301 (rule areas SPLIT_FRONT and
+    SPLIT_REAR, a DRC rule, and `tests/test_layout.py`).
+  - **PCBWay's figures for six layers** (its capabilities page, read 2026-12-20): least track and
+    space 0.1 mm (4 mil); drill 0.15 mm and up; annular ring 0.15 mm; via hole to hole 11 mil;
+    six-layer inner isolation ring 8 mil; copper 0.25 mm from a routed edge. `board_rules.py` holds
+    the hub to 0.15 mm clearance and track, 0.6/0.3 mm vias (0.5/0.2 mm beside the fine-pitch
+    parts), 0.15 mm annular ring, 0.3 mm hole to hole, 0.5 mm to the edge. Six layers cost more
+    than four; by how much is UNVERIFIED here (the PI orders).
+  - **Generated copper** (`hardware/gen/fanout.py`, laid locked before the router runs): a via beside
+    every surface pad whose net has its plane there (each decoupling capacitor's and each ESD part's
+    ground pad has its own, XH-050, XH-051); the RP2354A's +1V1 pins through vias inside its pin ring
+    and a ring on In2.Cu under it, its +3V3 pins through vias, its exposed pad joined to pin 47 (no
+    via may stand in a pad: XH-054); the USB pair drawn whole on F.Cu, 0.18 mm lines 0.22 mm apart,
+    through its resistors and its ESD part to the receptacle, both lines the same length within
+    0.1 mm; the TPS65131's and the LDOs' power pins joined to their parts at full width.
+  - **The USB pair's impedance** (`tools/usb_impedance.py`, ARITH from the closed-form edge-coupled
+    microstrip formulas, solder mask not counted):
+
+    F.Cu over In1.Cu: prepreg 0.1195 mm, er 4.45, copper 0.035 mm
+    pair: 0.18 mm lines, 0.22 mm apart
+    single-ended 50 ohm, differential 91 ohm (ARITH)
+
+    USB 2.0 asks for 90 ohm (UNVERIFIED here); the RP2354A's port is Full Speed (UNVERIFIED here).
+  - **Placement** (`gen_pcb.hub_plan`, Task 15c): each ESD part at its connector's pin, its ground
+    pad on its own via (each BNC's 4.9 mm from its pin); the ICs with room round them; each
+    decoupling capacitor at its IC's supply pin (every one within 7 mm of a pin on its supply, each
+    IC's nearest within 6 mm: the Versatile Link parts' pins stand inside their own courtyards); the
+    RP2354A turned 270 degrees at (190, 70), its ADC pins facing the star point and its USB pins the
+    pair's run; the ADC at (150.46, 62); NT301 at (161.46, 65), NT302 at (158.46, 71.5), H301 at
+    (152.46, 79); the expansion header J601 moved wholly onto the digital side (163.96, 99.5); the
+    LDOs at 12 mm right of the split; R502 and R507 across the split as before. The analog area is
+    a rule area no digital net's track or via may enter. The switching converters sit at the rear
+    right, over 120 mm from the XLRs' pins. The status LED D601 and its switch SW601, USB (J202), the
+    bays' connector J101 and J601 are on the rear edge.
+  - **Routing** (`hardware/gen/route_pcb.py`, KiCadRoutingTools at `3235ba66`, F.Cu, In2.Cu and
+    B.Cu, one run at a time, 2026-12-20): ten trials, each held to `kicad-cli pcb drc` with the
+    board's own rules. The best, trial 9 from the committed generator: no DRC error, schematic
+    parity, every class width held, no via in a pad, and one connection open (BUTTON_N at the
+    RP2354A's pin 29). The others left 3 to 11 open, nearly all at the RP2354A's 0.4 mm pins. **The
+    hub is not routed** (XH-037); its committed board is the placement.
+  - **The EMC check** (kicad-happy 2.1.0, on trial 9): no BNC or XLR ESD finding and no ADC digital
+    line off its plane; the USB pair on one outer layer (DP-004, by design: microstrip over In1.Cu);
+    still open, U401/U402 5.3 and 5.8 mm and U202 5.4 mm from their nearest capacitor, U503/U504
+    with none within 10 mm (XH-050), and J1001's D1002/D1003 15 and 18 mm from it (XH-051).
 - **The ambient sensor's board** (34 x 34 mm, two layers): the RJ45 at one corner, the OPT4001 on
   the opposite edge, a GND pour on B.Cu. Routed, DRC clean.
 - **The stand-in's adapter** (64 x 80 mm, two layers): the four fiber ports on the front edge, the

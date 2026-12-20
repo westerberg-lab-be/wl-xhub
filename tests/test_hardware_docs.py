@@ -84,3 +84,12 @@ def test_the_front_ends_meet_the_design():
     lo, hi = fe.pd_corners(10_000.0)
     assert lo + fe.BOARD_PD_10K_DB["worst"] >= fe.PD_TARGET_DB
     assert hi <= 0.5
+
+
+def test_parts_md_quotes_the_usb_pair_as_computed():
+    """The USB pair's impedance on the hub's six-layer build (Task 15c, XH-041), as parts.md quotes it."""
+    import usb_impedance
+    text = PARTS_MD.read_text(encoding="utf-8")
+    missing = [line for line in usb_impedance.report() if f"    {line}" not in text.splitlines()]
+    assert not missing, f"parts.md does not quote: {missing}"
+    assert 80 <= usb_impedance.usb_pair()["zdiff"] <= 100

@@ -7,20 +7,20 @@ The routing is KiCadRoutingTools' (MIT, https://github.com/drandyhaas/KiCadRouti
 `py_router/route.py` run on the placed board with every net, the board's own rules and nothing
 relaxed: `--escalation off` (no rule lowered to fit), `--no-fix-drc-settings` (it writes no rules of
 its own into the project). The plane and fill nets reach the zones gen_pcb.py draws (on the hub, the
-split ground plane on In1.Cu and the supply fills); on the two-layer boards, the GND pour on B.Cu. KiCad then fills the zones
+split ground planes on In1.Cu and In4.Cu and the supply fills); on the two-layer boards, the GND pour on B.Cu. KiCad then fills the zones
 (`kicad-cli pcb drc --refill-zones --save-board`) and the board is written to
 hardware/<board>/<board>.kicad_pcb, with hardware/<board>/route.json saying how it was made.
 
 Only this script needs the router: the tests, DRC and the fab outputs read the committed board.
 The router's own report is not the arbiter; `kicad-cli pcb drc` is (tests/test_layout.py).
 
-The hub does not route clean yet (XH-037). Its power is on copper fills (the PI's ruling of
-2026-12-19; gen_pcb.py) and the router takes its signals only, on F.Cu and B.Cu. Task 15b's trials
-(2026-12-20), each held to `kicad-cli pcb drc` with the board's own rules: KiCadRoutingTools left 13
-connections open and 16 tracks under their class (r2), then 27 open and 5 under (r3, its power-tap
-neck-down off); Freerouting 2.6.0 (`--freerouting JAR --try FILE`, GPL-3.0, a trial only) left 44
-open, 10 digital items in the analog area and 5 clearance errors. Its committed board is
-gen_pcb.py's placement, unrouted, and this script refuses to write it until XH-037 is closed.
+The hub does not route clean yet (XH-037). Task 15c moved it to six layers (the PI's ruling of
+2026-12-19) and re-placed it; the router takes its signals on F.Cu, In2.Cu and B.Cu, its planes and
+supply fills being the zones. Ten trials (2026-12-20), each held to `kicad-cli pcb drc` with the board's
+own rules: the best, trial 9 from the committed generator, had no DRC error and one connection open
+(BUTTON_N at the RP2354A's pin 29); the others 3 to 11 open, nearly all at the RP2354A's 0.4 mm pins.
+Task 15b's four-layer trials had left 13 to 44 open. The hub's committed board is gen_pcb.py's
+placement, unrouted, and this script refuses to write it until XH-037 is closed.
 """
 
 from __future__ import annotations
@@ -44,13 +44,14 @@ HARDWARE = HERE.parent
 # Every net, no rule relaxed, and no via in a pad or its paste opening (solder would wick down it):
 # --same-net-pad-clearance keeps each via 0.1 mm off its own net's pads.
 ROUTER_ARGS = ["--nets", "*", "--escalation", "off", "--no-fix-drc-settings", "--same-net-pad-clearance", "0.1"]
-# The hub's signals on F.Cu and B.Cu only: In2.Cu carries the supply fills and is in the via span but
-# closed to tracks (a negative layer cost), and In1.Cu is the solid ground plane under both (the PI's
-# ruling of 2026-12-19, Task 15b).
+# The hub's signals on F.Cu, In2.Cu and B.Cu (six layers, Task 15c): In1.Cu and In4.Cu are the split
+# ground planes and In3.Cu the supply fills, in the via span but closed to tracks. The analog classes
+# keep off In2.Cu and the ADC's lines off the split away from the star point: the router reads both
+# from the board's own rule file (board_rules.py) and honours them, and DRC holds them.
 # On the hub no power tap is necked down: the router necks to the layer's default width (0.15 mm),
-# under every class and neck rule of board_rules.py; the narrow pins have fills instead (gen_pcb.py).
-LAYERS = {"hub": ["--layers", "F.Cu", "In2.Cu", "B.Cu", "--layer-costs", "1", "-1", "1",
-                  "--no-power-tap-neckdown"], "amb": [], "standin": []}
+# under every class and neck rule of board_rules.py; the MCU's supply pins and the fine-pitch parts'
+# plane pins are joined by gen_pcb.py's generated copper (fanout.py) instead.
+LAYERS = {"hub": ["--layers", "F.Cu", "In2.Cu", "B.Cu", "--no-power-tap-neckdown"], "amb": [], "standin": []}
 UNROUTABLE = {"hub": "XH-037: no router run of the hub is DRC-clean yet; gen_pcb.py writes its placed board"}
 
 

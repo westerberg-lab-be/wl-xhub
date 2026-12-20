@@ -771,6 +771,13 @@ there. The Shook's analog ground becomes the hub's through its BNC shell, as wl-
 on the case allows one strap to the booth's grounding scheme; it is left open by default and decided
 on the rig by test B2 (neural recording noise with and without it).
 
+**The board's planes** (the PI's ruling of 2026-12-19, "Go straight to 6 layers"; Task 15c). The hub is
+a six-layer board, PCBWay's standard 1.6 mm build: F.Cu signals over In1.Cu ground; In2.Cu signals
+(digital only) and In3.Cu the supply fills; In4.Cu ground under B.Cu signals. Both ground planes are
+split alike, AGND under the analog side and GND under the digital, meeting only at the star point;
+the analog signals run on the outer layers, each next to its AGND plane. The ADC's digital lines and
+its digital supply cross the split only within 6 mm of the star point.
+
 **Failure behavior**
 
 | Event | What the hub does | What the record shows |
