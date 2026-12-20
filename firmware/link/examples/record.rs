@@ -34,7 +34,12 @@ fn fields(r: &Record) -> Value {
         Record::Lost { records, underruns, overflows } => {
             json!({"kind": "lost", "records": records, "underruns": underruns, "overflows": overflows})
         }
+        Record::Samples { tick_cycle, seq, subset, count, .. } => json!({
+            "kind": "samples", "tick_cycle": tick_cycle, "seq": seq, "channels": subset.channels,
+            "words": subset.words, "count": count, "data": hex(r.data())
+        }),
         Record::Send { .. } => json!({"kind": "send", "chunks": hex(r.data())}),
+        Record::Capture(c) => json!({"kind": "capture", "channels": c.channels, "words": c.words}),
     }
 }
 

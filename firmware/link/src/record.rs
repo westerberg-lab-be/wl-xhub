@@ -23,19 +23,32 @@
 //! | `0x03` | EDGE | the line (u8: 0 PD1, 1 PD2), the level (u8: 1 lit), the cycle (u64): 10 bytes |
 //! | `0x04` | COMMAND | the cycle of the tick that carried its first chunk (u64), the chunks (1 to 16) |
 //! | `0x05` | LOST | records not sent, ticks sent from an empty FIFO, PIO words lost (u32 each): 12 bytes |
+//! | `0x06` | SAMPLES | the first frame's tick cycle (u64), its byte 1 (u8), the channels (u16), the words (u8), the count of frames (u8), then per frame the named channels (i16 each, channel order), the slow word and the digital word if named (u16 each): 13 to 255 bytes |
 //!
 //! and PC to stand-in:
 //!
 //! | Kind | Name | Payload |
 //! |---|---|---|
 //! | `0x81` | SEND | a command's flagged chunks (1 to 16), sent on consecutive ticks |
+//! | `0x82` | CAPTURE | the channels (u16, bit k channel k), the words (u8: bit 0 the slow word, bit 1 the digital word, bit 2 whole frames): 3 bytes |
+//!
+//! **The capture subset (backlog XH-014's ruling).** Full Speed USB cannot carry a FRAME record of
+//! every frame, so a bench test names what it reads with CAPTURE and the stand-in sends only that:
+//! SAMPLES records, each of up to 255 consecutive good frames (`frame_lo` and the counter each
+//! stepping by one, each tick one period after the last), with the named channels and words of each. A
+//! CAPTURE of whole frames (bit 2 alone, channels 0) goes back to FRAME records, as at power-up. A
+//! good frame that lacks something the subset names (a channel past its `n_ch`, a word its layout
+//! does not carry) goes as a whole FRAME record. BAD_FRAME, EDGE, COMMAND and LOST are sent in
+//! either mode.
 //!
 //! A FRAME's or BAD_FRAME's tick is the latest tick the stand-in sent, before the frame's last
 //! byte arrived, whose `frame_lo` is the frame's (a BAD_FRAME's: the latest tick). BAD_FRAME's
 //! why, with a and b (0 where unused): 1 no sync, 2 short, 3 bad layout (a = byte 2), 4 bad n_ch
 //! (a = n_ch), 5 bad CRC (a = got, b = want), each as `FrameError`; 6 a byte whose stop bit was dark
 //! (a = the byte), which the receiver drops. An EDGE's cycle is the cycle the transition arrived at
-//! the pin (`xhub_pio::standin`). A chunk in COMMAND or SEND has its command flag (bit 5) set and
+//! the pin (`xhub_pio::standin`). A SAMPLES record's frame `i` (from 0) is the `i`-th after its
+//! first: byte 1 stepped `i` times by [`next_seq`] (the counter and `frame_lo` each one on, §8.3),
+//! its tick `i` periods after the record's. A chunk in COMMAND or SEND has its command flag (bit 5) set and
 //! bits 7..6 clear (§8.2, §8.5). LOST counts since the last LOST record; the stand-in sends one
 //! whenever any count is not zero, so a recording is never silently short.
 //!
@@ -53,8 +66,20 @@ pub const RECORD_SYNC: u8 = 0x5A;
 /// can send a run too long on purpose (a bad length, §8.5).
 pub const CHUNKS_MAX: usize = 16;
 
-/// The longest record: a FRAME of the longest frame, 3 + 8 + 41 + 2 bytes.
-pub const RECORD_MAX: usize = 3 + 8 + FRAME_MAX + 2;
+/// The longest payload any kind takes: a SAMPLES record's, the most one length byte can say.
+pub const PAYLOAD_MAX: usize = 255;
+
+/// The longest record: sync, kind, length, the longest payload and the CRC, 3 + 255 + 2 bytes.
+pub const RECORD_MAX: usize = 3 + PAYLOAD_MAX + 2;
+
+/// The bytes before a SAMPLES record's frames: cycle 8, byte 1, channels 2, words, count.
+pub const SAMPLES_HEADER: usize = 13;
+
+/// The most bytes of frames a SAMPLES record carries.
+pub const SAMPLES_DATA_MAX: usize = PAYLOAD_MAX - SAMPLES_HEADER;
+
+/// The most frames a SAMPLES record carries (its count is one byte).
+pub const SAMPLES_FRAMES_MAX: usize = 255;
 
 /// The edge lines a record may name: PD1 and PD2 (design §5.4).
 pub const EDGE_LINES: u8 = 2;
@@ -64,7 +89,66 @@ const KIND_BAD_FRAME: u8 = 0x02;
 const KIND_EDGE: u8 = 0x03;
 const KIND_COMMAND: u8 = 0x04;
 const KIND_LOST: u8 = 0x05;
+const KIND_SAMPLES: u8 = 0x06;
 const KIND_SEND: u8 = 0x81;
+const KIND_CAPTURE: u8 = 0x82;
+
+/// A CAPTURE's or SAMPLES record's words: the slow word.
+pub const WORD_SLOW: u8 = 1 << 0;
+/// The digital word.
+pub const WORD_DIGITAL: u8 = 1 << 1;
+/// CAPTURE only: whole frames, as FRAME records (channels 0, no other bit).
+pub const WHOLE_FRAMES: u8 = 1 << 2;
+
+/// Byte 1 (`seq`) of the frame after one with this byte 1: the 6-bit counter one on (it advances
+/// once per frame sent, §8.3) and `frame_lo` one on (the next tick's).
+pub const fn next_seq(seq: u8) -> u8 {
+    ((seq >> 2).wrapping_add(1) & 63) << 2 | (seq.wrapping_add(1) & 3)
+}
+
+/// What the stand-in sends of each good frame (see the module's description).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Capture {
+    /// Bit k: channel k.
+    pub channels: u16,
+    /// [`WORD_SLOW`], [`WORD_DIGITAL`], or [`WHOLE_FRAMES`] alone.
+    pub words: u8,
+}
+
+impl Capture {
+    /// Whole frames, as FRAME records: the stand-in's state at power-up.
+    pub const WHOLE: Capture = Capture { channels: 0, words: WHOLE_FRAMES };
+
+    /// Whether a CAPTURE may carry it: no word bit past 2, and whole frames alone.
+    pub const fn is_valid(&self) -> bool {
+        if self.words & WHOLE_FRAMES != 0 {
+            return self.words == WHOLE_FRAMES && self.channels == 0;
+        }
+        self.words & !(WORD_SLOW | WORD_DIGITAL) == 0
+    }
+
+    /// Whole frames.
+    pub const fn is_whole(&self) -> bool {
+        self.words & WHOLE_FRAMES != 0
+    }
+
+    /// The bytes one frame takes in a SAMPLES record of this subset.
+    pub const fn bytes_per_frame(&self) -> usize {
+        2 * (self.channels.count_ones() as usize
+            + (self.words & WORD_SLOW != 0) as usize
+            + (self.words & WORD_DIGITAL != 0) as usize)
+    }
+
+    /// The most frames one SAMPLES record of this subset carries.
+    pub const fn frames_per_record(&self) -> usize {
+        let per = self.bytes_per_frame();
+        if per == 0 || SAMPLES_DATA_MAX / per > SAMPLES_FRAMES_MAX {
+            SAMPLES_FRAMES_MAX
+        } else {
+            SAMPLES_DATA_MAX / per
+        }
+    }
+}
 
 /// Why the stand-in's receiver gave no good frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,7 +167,11 @@ pub enum Record {
     Edge { line: u8, lit: bool, cycle: u64 },
     Command { tick_cycle: u64, len: u8, chunks: [u8; CHUNKS_MAX] },
     Lost { records: u32, underruns: u32, overflows: u32 },
+    /// Consecutive good frames' named parts: `count` frames of `subset.bytes_per_frame()` bytes,
+    /// `data` holding them, little-endian, in its first `count × bytes_per_frame` bytes.
+    Samples { tick_cycle: u64, seq: u8, subset: Capture, count: u8, data: [u8; SAMPLES_DATA_MAX] },
     Send { len: u8, chunks: [u8; CHUNKS_MAX] },
+    Capture(Capture),
 }
 
 /// Why bytes are not a record.
@@ -100,7 +188,8 @@ pub enum RecordError {
     /// The CRC in the record (`got`) differs from the one recomputed (`want`).
     BadCrc { got: u16, want: u16 },
     /// A field outside its range (a line or level above 1, a chunk without its flag, a BAD_FRAME
-    /// field that should be 0, an unknown reason).
+    /// field that should be 0, an unknown reason, a CAPTURE's words not as `Capture::is_valid`
+    /// says, a SAMPLES record whose count and length disagree).
     BadValue,
 }
 
@@ -136,11 +225,30 @@ impl Record {
         Some(Record::Send { len, chunks })
     }
 
-    /// A FRAME's bytes, a COMMAND's or SEND's chunks; empty for the other kinds.
+    /// A SAMPLES record of `count` frames whose bytes are `data`; none for a subset of whole
+    /// frames or a CAPTURE could not carry, no frames, more than 255, or data of another length.
+    pub fn samples(tick_cycle: u64, seq: u8, subset: Capture, count: usize, data: &[u8]) -> Option<Record> {
+        if !subset.is_valid() || subset.is_whole() || !(1..=subset.frames_per_record()).contains(&count) {
+            return None;
+        }
+        if data.len() != count * subset.bytes_per_frame() {
+            return None;
+        }
+        let mut out = [0u8; SAMPLES_DATA_MAX];
+        out[..data.len()].copy_from_slice(data);
+        Some(Record::Samples { tick_cycle, seq, subset, count: count as u8, data: out })
+    }
+
+    /// A FRAME's bytes, a COMMAND's or SEND's chunks, a SAMPLES record's frames; empty for the
+    /// other kinds.
     pub fn data(&self) -> &[u8] {
         match self {
             Record::Frame { len, bytes, .. } => &bytes[..*len as usize],
             Record::Command { len, chunks, .. } | Record::Send { len, chunks } => &chunks[..*len as usize],
+            // Saturated, so a record built by hand with too many frames is refused, not a panic.
+            Record::Samples { subset, count, data, .. } => {
+                &data[..(*count as usize * subset.bytes_per_frame()).min(SAMPLES_DATA_MAX)]
+            }
             _ => &[],
         }
     }
@@ -191,16 +299,19 @@ const fn lengths(kind: u8) -> Option<(usize, usize)> {
         KIND_EDGE => Some((10, 10)),
         KIND_COMMAND => Some((8 + 1, 8 + CHUNKS_MAX)),
         KIND_LOST => Some((12, 12)),
+        KIND_SAMPLES => Some((SAMPLES_HEADER, PAYLOAD_MAX)),
         KIND_SEND => Some((1, CHUNKS_MAX)),
+        KIND_CAPTURE => Some((3, 3)),
         _ => None,
     }
 }
 
 /// Write `r` into `out` and return its length. A record that could not be read back is not
-/// written: an EDGE on a line above 1 gives 0 and `out` is unchanged (the constructors refuse the
+/// written: an EDGE on a line above 1, a CAPTURE a CAPTURE may not carry, or a SAMPLES record
+/// `Record::samples` would refuse gives 0 and `out` is unchanged (the constructors refuse the
 /// other kinds' bad values).
 pub fn encode_record(r: &Record, out: &mut [u8; RECORD_MAX]) -> usize {
-    let mut p = [0u8; RECORD_MAX - 5];
+    let mut p = [0u8; PAYLOAD_MAX];
     let (kind, n) = match *r {
         Record::Frame { tick_cycle, len, bytes } => {
             p[..8].copy_from_slice(&tick_cycle.to_le_bytes());
@@ -235,9 +346,30 @@ pub fn encode_record(r: &Record, out: &mut [u8; RECORD_MAX]) -> usize {
             p[8..12].copy_from_slice(&overflows.to_le_bytes());
             (KIND_LOST, 12)
         }
+        Record::Samples { tick_cycle, seq, subset, count, .. } => {
+            if Record::samples(tick_cycle, seq, subset, count as usize, r.data()).is_none() {
+                return 0;
+            }
+            let data = r.data();
+            p[..8].copy_from_slice(&tick_cycle.to_le_bytes());
+            p[8] = seq;
+            p[9..11].copy_from_slice(&subset.channels.to_le_bytes());
+            p[11] = subset.words;
+            p[12] = count;
+            p[SAMPLES_HEADER..SAMPLES_HEADER + data.len()].copy_from_slice(data);
+            (KIND_SAMPLES, SAMPLES_HEADER + data.len())
+        }
         Record::Send { len, chunks } => {
             p[..len as usize].copy_from_slice(&chunks[..len as usize]);
             (KIND_SEND, len as usize)
+        }
+        Record::Capture(c) => {
+            if !c.is_valid() {
+                return 0;
+            }
+            p[..2].copy_from_slice(&c.channels.to_le_bytes());
+            p[2] = c.words;
+            (KIND_CAPTURE, 3)
         }
     };
     match lengths(kind) {
@@ -296,6 +428,14 @@ pub fn decode_record(bytes: &[u8]) -> Result<(Record, usize), RecordError> {
         KIND_EDGE => (p[0] < EDGE_LINES && p[1] <= 1).then(|| Record::Edge { line: p[0], lit: p[1] == 1, cycle: u64_at(2) }),
         KIND_COMMAND => Record::command(u64_at(0), &p[8..]),
         KIND_LOST => Some(Record::Lost { records: u32_at(0), underruns: u32_at(4), overflows: u32_at(8) }),
+        KIND_SAMPLES => {
+            let subset = Capture { channels: u16_at(9), words: p[11] };
+            Record::samples(u64_at(0), p[8], subset, p[12] as usize, &p[SAMPLES_HEADER..])
+        }
+        KIND_CAPTURE => {
+            let c = Capture { channels: u16_at(0), words: p[2] };
+            c.is_valid().then_some(Record::Capture(c))
+        }
         _ => Record::send(p),
     };
     r.map(|r| (r, total)).ok_or(RecordError::BadValue)

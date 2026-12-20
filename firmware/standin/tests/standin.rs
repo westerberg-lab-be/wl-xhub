@@ -8,7 +8,10 @@ use std::sync::Arc;
 use xhub_link::command::{Command, CommandParser, Verdict, encode_command};
 use xhub_link::consts::{FRAME_MAX, NOT_MEASURED};
 use xhub_link::frame::{DataFrame, FrameError, Layout, decode_frame, encode_frame};
-use xhub_link::record::{BadFrame, RECORD_MAX, Record, encode_record, decode_record};
+use xhub_link::record::{
+    BadFrame, Capture, RECORD_MAX, Record, WHOLE_FRAMES, WORD_DIGITAL, WORD_SLOW, decode_record, encode_record,
+    next_seq,
+};
 use xhub_pio::standin::{
     EDGE_FIRST_LOOK_A, EDGE_FIRST_LOOK_B, EDGE_LEVEL, INPUT_SYNC_CYCLES, TICK_FED, TICK_PERIOD_CYCLES,
     tick_start_cycle,
@@ -433,4 +436,295 @@ fn test_a_full_ring_is_counted_and_said_never_silent() {
     ring.consume(n);
     s.flush_lost();
     assert_eq!(ring.len(), 0, "nothing more to say");
+}
+
+// --- the capture subset (the ruling on backlog XH-014) --------------------------------------------
+
+fn records_of<const N: usize>(ring: &Ring<N>) -> Vec<Record> {
+    let mut buf = vec![0u8; ring.len()];
+    let n = ring.peek(&mut buf);
+    ring.consume(n);
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < n {
+        let (r, used) = decode_record(&buf[at..n]).expect("a whole record");
+        out.push(r);
+        at += used;
+    }
+    out
+}
+
+/// Tick `k`'s frame, the hub's `k`-th (its counter `k` mod 64, as the hub's counter advances once
+/// per frame): mic 1 `3k`, mic 2 `-k`, the lever `k`, the slow word `0x1000 + k`, the digital word
+/// bit 0 on odd ticks.
+fn tick_frame(k: u64, layout: Layout) -> Vec<u8> {
+    let mut channels = [0i16; 16];
+    channels[0] = (3 * k) as i16;
+    channels[1] = (k as i16).wrapping_neg();
+    channels[8] = k as i16 & 0x7FFF;
+    let f = DataFrame {
+        counter: k as u8 & 63,
+        frame_lo: k as u8 & 3,
+        layout,
+        n_ch: 9,
+        channels,
+        slow: 0x1000u16.wrapping_add(k as u16),
+        digital: if layout.has_digital() { (k & 1) as u16 } else { 0 },
+    };
+    let mut out = [0u8; FRAME_MAX];
+    let n = encode_frame(&f, &mut out);
+    assert!(n > 0, "{f:?}");
+    out[..n].to_vec()
+}
+
+fn send_capture<const N: usize>(s: &mut Standin<'_, N>, c: Capture) {
+    let mut msg = [0u8; RECORD_MAX];
+    let n = encode_record(&Record::Capture(c), &mut msg);
+    assert!(n > 0, "{c:?} is a CAPTURE");
+    s.on_host_bytes(&msg[..n]);
+}
+
+/// One tick out, then its frame back (when `answer`).
+fn tick_and_frame<const N: usize>(s: &mut Standin<'_, N>, k: u64, answer: bool) {
+    let w = s.next_tick_word();
+    s.on_tick_pushed(w);
+    if answer {
+        for b in tick_frame(k, Layout::Full) {
+            s.on_frame_word(b as u32);
+        }
+    }
+}
+
+/// A SAMPLES record's frames, as (byte 1, the words of each frame).
+fn frames_of(r: &Record) -> (u64, Vec<(u8, Vec<u16>)>) {
+    let Record::Samples { tick_cycle, seq, subset, count, .. } = *r else { panic!("{r:?}") };
+    let per = subset.bytes_per_frame();
+    let data = r.data();
+    let mut s = seq;
+    let frames = (0..count as usize)
+        .map(|i| {
+            let words = data[i * per..(i + 1) * per].chunks(2).map(|w| u16::from_le_bytes([w[0], w[1]])).collect();
+            let this = s;
+            s = next_seq(s);
+            (this, words)
+        })
+        .collect();
+    (tick_cycle, frames)
+}
+
+/// Byte 1 of tick `k`'s frame in `tick_frame`.
+fn seq_of(k: u64) -> u8 {
+    (k as u8 & 63) << 2 | (k as u8 & 3)
+}
+
+#[test]
+fn test_next_seq_steps_the_counter_and_frame_lo_together() {
+    assert_eq!(next_seq(0x00), 0x05);
+    assert_eq!(next_seq(seq_of(63)), seq_of(64));
+    assert_eq!(next_seq(0xFF), 0x00);
+    assert_eq!(next_seq(0b1111_1101), 0b0000_0010, "counter 63 to 0, frame_lo 1 to 2");
+    for k in 0..300 {
+        assert_eq!(next_seq(seq_of(k)), seq_of(k + 1));
+    }
+}
+
+#[test]
+fn test_a_capture_subset_sends_the_named_parts_of_consecutive_frames() {
+    let ring: Ring<65536> = Ring::new();
+    let mut s = Standin::new(1, &ring);
+    assert_eq!(s.capture(), Capture::WHOLE, "whole frames at power-up");
+    send_capture(&mut s, Capture { channels: 0b11, words: 0 });
+    for k in 0..130 {
+        tick_and_frame(&mut s, k, true);
+    }
+    // The last 10 wait for a frame that does not come: two ticks on, they go.
+    tick_and_frame(&mut s, 130, false);
+    assert_eq!(records_of(&ring).len(), 2, "two full records of 60; ten frames still held");
+    tick_and_frame(&mut s, 131, false);
+    let got = records_of(&ring);
+    assert_eq!(got.len(), 1);
+    // Again from the start, read back whole: 60, 60 and 10 frames, every one as sent.
+    let ring: Ring<65536> = Ring::new();
+    let mut s = Standin::new(1, &ring);
+    send_capture(&mut s, Capture { channels: 0b11, words: 0 });
+    for k in 0..132 {
+        tick_and_frame(&mut s, k, k < 130);
+    }
+    let got = records_of(&ring);
+    let counts: Vec<usize> = got.iter().map(|r| frames_of(r).1.len()).collect();
+    assert_eq!(counts, [60, 60, 10]);
+    let mut k = 0u64;
+    for r in &got {
+        let (cycle, frames) = frames_of(r);
+        assert_eq!(cycle, tick_start_cycle(1, k), "a record's tick is its first frame's");
+        for (seq, words) in frames {
+            assert_eq!(seq, seq_of(k), "the counter and frame_lo count on by one");
+            assert_eq!(words, [(3 * k) as u16, (k as i16).wrapping_neg() as u16]);
+            k += 1;
+        }
+    }
+    assert_eq!(k, 130, "no frame lost, none doubled");
+}
+
+#[test]
+fn test_the_named_words_come_after_the_channels() {
+    let ring: Ring<65536> = Ring::new();
+    let mut s = Standin::new(1, &ring);
+    send_capture(&mut s, Capture { channels: 1 << 8, words: WORD_SLOW | WORD_DIGITAL });
+    for k in 0..43 {
+        tick_and_frame(&mut s, k, k < 41);
+    }
+    let got = records_of(&ring);
+    let all: Vec<(u8, Vec<u16>)> = got.iter().flat_map(|r| frames_of(r).1).collect();
+    assert_eq!(got.len(), 2, "40 frames fill one record");
+    assert_eq!(all.len(), 41);
+    for (k, (_, words)) in all.iter().enumerate() {
+        assert_eq!(words, &[k as u16, 0x1000 + k as u16, (k & 1) as u16]);
+    }
+}
+
+#[test]
+fn test_a_gap_a_bad_frame_or_a_new_capture_closes_the_batch() {
+    let ring: Ring<65536> = Ring::new();
+    let mut s = Standin::new(1, &ring);
+    let at = |k: u64| tick_start_cycle(1, k);
+    send_capture(&mut s, Capture { channels: 0b1, words: 0 });
+    // Frames 0-9, none for tick 10, frames 11-14.
+    for k in 0..15 {
+        tick_and_frame(&mut s, k, k != 10);
+    }
+    // Then a frame whose CRC fails, for tick 15, and frame 16.
+    let w = s.next_tick_word();
+    s.on_tick_pushed(w);
+    let mut bad = tick_frame(15, Layout::Full);
+    let last = bad.len() - 1;
+    bad[last] ^= 1;
+    for b in &bad {
+        s.on_frame_word(*b as u32);
+    }
+    tick_and_frame(&mut s, 16, true);
+    // Back to whole frames: frame 16 goes first, then frame 17 whole.
+    send_capture(&mut s, Capture::WHOLE);
+    tick_and_frame(&mut s, 17, true);
+    let got = records_of(&ring);
+    let starts: Vec<(u64, usize)> = got
+        .iter()
+        .filter(|r| matches!(r, Record::Samples { .. }))
+        .map(|r| {
+            let (c, f) = frames_of(r);
+            (c, f.len())
+        })
+        .collect();
+    assert_eq!(starts, [(at(0), 10), (at(11), 4), (at(16), 1)]);
+    assert!(matches!(got[2], Record::BadFrame { why: BadFrame::Frame(FrameError::BadCrc { .. }), .. }), "{got:?}");
+    assert_eq!(got.last(), Some(&Record::frame(at(17), &tick_frame(17, Layout::Full)).unwrap()));
+    assert_eq!(got.len(), 5);
+}
+
+#[test]
+fn test_a_frame_out_of_sequence_closes_the_batch() {
+    // Frames on every tick, but from tick 5 byte 1 jumps on by 20 frames (a hub that restarted
+    // between two ticks would do this): the time is unbroken, the sequence is not.
+    let ring: Ring<65536> = Ring::new();
+    let mut s = Standin::new(1, &ring);
+    let at = |k: u64| tick_start_cycle(1, k);
+    send_capture(&mut s, Capture { channels: 0b1, words: 0 });
+    for k in 0..10 {
+        let w = s.next_tick_word();
+        s.on_tick_pushed(w);
+        for b in tick_frame(if k < 5 { k } else { k + 20 }, Layout::Full) {
+            s.on_frame_word(b as u32);
+        }
+    }
+    s.flush_samples();
+    let got: Vec<(u64, u8, usize)> = records_of(&ring)
+        .iter()
+        .map(|r| {
+            let (c, f) = frames_of(r);
+            (c, f[0].0, f.len())
+        })
+        .collect();
+    assert_eq!(got, [(at(0), seq_of(0), 5), (at(5), seq_of(25), 5)]);
+}
+
+#[test]
+fn test_a_frame_without_the_named_parts_goes_whole() {
+    let ring: Ring<65536> = Ring::new();
+    let mut s = Standin::new(1, &ring);
+    let at = |k: u64| tick_start_cycle(1, k);
+    // Channel 9 is past n_ch 9: every frame whole.
+    send_capture(&mut s, Capture { channels: 1 << 9, words: 0 });
+    tick_and_frame(&mut s, 0, true);
+    assert_eq!(records_of(&ring), [Record::frame(at(0), &tick_frame(0, Layout::Full)).unwrap()]);
+    // The digital word, from a frame of the fallback's slow-word layout: whole; from a full frame:
+    // a sample.
+    send_capture(&mut s, Capture { channels: 0, words: WORD_DIGITAL });
+    let w = s.next_tick_word();
+    s.on_tick_pushed(w);
+    let slow_only = tick_frame(1, Layout::SlowOnly);
+    for b in &slow_only {
+        s.on_frame_word(*b as u32);
+    }
+    tick_and_frame(&mut s, 2, true);
+    for k in 3..5 {
+        tick_and_frame(&mut s, k, false);
+    }
+    let got = records_of(&ring);
+    assert_eq!(got[0], Record::frame(at(1), &slow_only).unwrap());
+    assert_eq!(frames_of(&got[1]).1, [(seq_of(2), vec![0u16])]);
+    // A CAPTURE no stand-in may take is not taken.
+    s.on_host_bytes(&[0x5A, 0x82, 0x03, 0x01, 0x00, WHOLE_FRAMES, 0x00, 0x00]);
+    assert_eq!(s.capture(), Capture { channels: 0, words: WORD_DIGITAL });
+}
+
+/// One second of frames through the stand-in, its ring drained as Full Speed bulk USB carries at
+/// most (19 × 64 bytes a millisecond, UNVERIFIED, `tools/standin.py`'s `FS_BULK_BYTES_PER_S`): the
+/// LOST counts, and the frames the records hold.
+fn one_second(c: Capture) -> (u64, u64) {
+    let ring: Box<Ring<65536>> = Box::new(Ring::new());
+    let mut s = Standin::new(1, &ring);
+    send_capture(&mut s, c);
+    let mut credit = 0.0f64;
+    let mut buf = vec![0u8; 65536];
+    let mut bytes = Vec::new();
+    for k in 0..50_002u64 {
+        tick_and_frame(&mut s, k, k < 50_000);
+        s.flush_lost();
+        credit += 19.0 * 64.0 * 1000.0 / 50_000.0;
+        let n = ring.peek(&mut buf[..credit as usize]);
+        ring.consume(n);
+        credit -= n as f64;
+        if ring.is_empty() {
+            credit = 0.0;
+        }
+        bytes.extend_from_slice(&buf[..n]);
+    }
+    let n = ring.peek(&mut buf);
+    bytes.extend_from_slice(&buf[..n]);
+    let (mut lost, mut frames, mut at) = (0u64, 0u64, 0);
+    while at < bytes.len() {
+        let (r, used) = decode_record(&bytes[at..]).expect("a whole record");
+        at += used;
+        match r {
+            Record::Lost { records, .. } => lost += records as u64,
+            Record::Frame { .. } => frames += 1,
+            Record::Samples { count, .. } => frames += count as u64,
+            other => panic!("{other:?}"),
+        }
+    }
+    (lost, frames)
+}
+
+#[test]
+fn test_the_mics_fit_full_speed_usb_and_whole_frames_do_not() {
+    let (lost, frames) = one_second(Capture::WHOLE);
+    assert!(lost > 10_000, "whole frames: {lost} records lost");
+    assert_eq!(frames + lost, 50_000, "every record not sent is counted");
+    for c in [
+        Capture { channels: 0b11, words: 0 },
+        Capture { channels: 0b110_0000, words: WORD_SLOW },
+        Capture { channels: 1 << 8, words: WORD_SLOW | WORD_DIGITAL },
+    ] {
+        assert_eq!(one_second(c), (0, 50_000), "{c:?}: one unbroken second");
+    }
 }

@@ -17,6 +17,11 @@
 //! Core 1 serves the PIO: it keeps `tick_tx` fed, drains every RX FIFO into the library, and
 //! counts words lost to a full FIFO (FDEBUG.RXSTALL). Core 0 runs the USB serial port: it sends
 //! the records ring's bytes and passes the PC's bytes to core 1 through a second ring.
+//!
+//! What goes to the PC of each frame is the PC's to say: whole FRAME records from power-up, or,
+//! after a CAPTURE record, SAMPLES records of only the channels and words a bench test reads
+//! (`tools/standin.py`'s `SUBSETS`), so a test's run fits Full Speed USB unbroken (backlog
+//! XH-014's ruling). The library does the batching; this file only passes the PC's bytes on.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -211,7 +216,7 @@ mod pico {
         loop {
             if usb.poll(&mut [&mut serial]) {
                 if let Ok(n) = serial.read(&mut inb) {
-                    // A SEND is at most 21 bytes; the PC sends one at a time.
+                    // A SEND is at most 21 bytes and a CAPTURE 8; the PC sends one at a time.
                     let _ = FROM_HOST.push(&inb[..n]);
                 }
             }

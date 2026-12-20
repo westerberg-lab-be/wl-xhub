@@ -6,8 +6,9 @@ use serde_json::Value;
 use xhub_link::consts::FRAME_MAX;
 use xhub_link::frame::FrameError;
 use xhub_link::record::{
-    BadFrame, CHUNKS_MAX, RECORD_MAX, RECORD_SYNC, Record, RecordError, RecordReceiver,
-    decode_record, encode_record,
+    BadFrame, CHUNKS_MAX, Capture, PAYLOAD_MAX, RECORD_MAX, RECORD_SYNC, Record, RecordError, RecordReceiver,
+    SAMPLES_DATA_MAX, SAMPLES_FRAMES_MAX, SAMPLES_HEADER, WHOLE_FRAMES, WORD_DIGITAL, WORD_SLOW, decode_record,
+    encode_record,
 };
 
 fn fixture() -> Value {
@@ -49,6 +50,12 @@ fn record(v: &Value) -> Record {
             overflows: u(v, "overflows") as u32,
         },
         "send" => Record::send(&hex(v["chunks"].as_str().unwrap())).unwrap(),
+        "samples" => {
+            let subset = Capture { channels: u(v, "channels") as u16, words: u(v, "words") as u8 };
+            let data = hex(v["data"].as_str().unwrap());
+            Record::samples(u(v, "tick_cycle"), u(v, "seq") as u8, subset, u(v, "count") as usize, &data).unwrap()
+        }
+        "capture" => Record::Capture(Capture { channels: u(v, "channels") as u16, words: u(v, "words") as u8 }),
         other => panic!("kind {other}"),
     }
 }
@@ -102,8 +109,52 @@ fn test_the_constants_are_the_documents() {
     assert_eq!(f["record_sync"].as_u64(), Some(RECORD_SYNC as u64));
     assert_eq!(f["record_max"].as_u64(), Some(RECORD_MAX as u64));
     assert_eq!(f["chunks_max"].as_u64(), Some(CHUNKS_MAX as u64));
-    // The longest record is a frame record of the longest frame: 3 + 8 + 41 + 2.
-    assert_eq!(RECORD_MAX, 3 + 8 + FRAME_MAX + 2);
+    // The longest record is a SAMPLES record of the longest payload one length byte says; a FRAME
+    // record of the longest frame fits in it.
+    assert_eq!((PAYLOAD_MAX, RECORD_MAX, SAMPLES_HEADER, SAMPLES_DATA_MAX), (255, 260, 13, 242));
+    assert!(3 + 8 + FRAME_MAX + 2 <= RECORD_MAX);
+    assert_eq!(SAMPLES_FRAMES_MAX, 255);
+}
+
+#[test]
+fn test_a_capture_subset_says_what_one_frame_costs() {
+    let mics = Capture { channels: 0b11, words: 0 };
+    assert_eq!((mics.bytes_per_frame(), mics.frames_per_record()), (4, 60));
+    let lever = Capture { channels: 1 << 8, words: WORD_SLOW | WORD_DIGITAL };
+    assert_eq!((lever.bytes_per_frame(), lever.frames_per_record()), (6, 40));
+    let counter = Capture { channels: 0, words: 0 };
+    assert_eq!((counter.bytes_per_frame(), counter.frames_per_record()), (0, 255));
+    let all = Capture { channels: 0xFFFF, words: WORD_SLOW | WORD_DIGITAL };
+    assert_eq!((all.bytes_per_frame(), all.frames_per_record()), (36, 6));
+    // Whole frames alone; no word bit past 2.
+    assert!(Capture::WHOLE.is_valid() && Capture::WHOLE.is_whole());
+    assert!(!Capture { channels: 1, words: WHOLE_FRAMES }.is_valid());
+    assert!(!Capture { channels: 0, words: WHOLE_FRAMES | WORD_SLOW }.is_valid());
+    assert!(!Capture { channels: 0, words: 1 << 3 }.is_valid());
+    assert!(!Capture { channels: 0, words: 0x80 }.is_valid());
+    assert!(Capture { channels: 0xFFFF, words: WORD_SLOW | WORD_DIGITAL }.is_valid());
+}
+
+#[test]
+fn test_a_samples_record_holds_whole_frames_only() {
+    let mics = Capture { channels: 0b11, words: 0 };
+    assert!(Record::samples(0, 0, mics, 1, &[1, 2, 3, 4]).is_some());
+    assert!(Record::samples(0, 0, mics, 60, &[0; 240]).is_some());
+    assert_eq!(Record::samples(0, 0, mics, 0, &[]), None, "no frames");
+    assert_eq!(Record::samples(0, 0, mics, 61, &[0; 244]), None, "past 242 bytes");
+    assert_eq!(Record::samples(0, 0, mics, 2, &[0; 6]), None, "a frame and a half");
+    assert_eq!(Record::samples(0, 0, mics, 1, &[0; 6]), None, "more bytes than its frames");
+    assert_eq!(Record::samples(0, 0, Capture::WHOLE, 1, &[]), None, "whole frames are FRAME records");
+    assert_eq!(Record::samples(0, 0, Capture { channels: 0, words: 8 }, 1, &[]), None);
+    let counter = Capture { channels: 0, words: 0 };
+    assert!(Record::samples(0, 0, counter, 255, &[]).is_some());
+    // A record built by hand past what fits is not written, and does not panic.
+    let mut out = [0u8; RECORD_MAX];
+    let big = Record::Samples { tick_cycle: 0, seq: 0, subset: mics, count: 200, data: [0; SAMPLES_DATA_MAX] };
+    assert_eq!(encode_record(&big, &mut out), 0);
+    let bad = Record::Capture(Capture { channels: 3, words: WHOLE_FRAMES });
+    assert_eq!(encode_record(&bad, &mut out), 0);
+    assert_eq!(out, [0u8; RECORD_MAX]);
 }
 
 #[test]

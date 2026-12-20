@@ -1,7 +1,7 @@
 {
  "note": "Records of the bench stand-in (firmware/link/src/record.rs; tools/standin.py), written by `python3 tools/standin.py fixture --write`. Rust and Python must both write each good case's bytes and read them back, and refuse each bad case for its reason.",
  "record_sync": 90,
- "record_max": 54,
+ "record_max": 260,
  "chunks_max": 16,
  "cases": [
   {
@@ -192,6 +192,98 @@
    }
   },
   {
+   "name": "samples_two_mics_one_frame",
+   "hex": "5a0611840b00000000000017030000010180ff7fff5e",
+   "record": {
+    "kind": "samples",
+    "tick_cycle": 2948,
+    "seq": 23,
+    "channels": 3,
+    "words": 0,
+    "count": 1,
+    "data": "0180ff7f"
+   }
+  },
+  {
+   "name": "samples_two_mics_sixty_frames",
+   "hex": "5a06fdffffffffffffffffff0300003c000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeefba2b",
+   "record": {
+    "kind": "samples",
+    "tick_cycle": 18446744073709551615,
+    "seq": 255,
+    "channels": 3,
+    "words": 0,
+    "count": 60,
+    "data": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef"
+   }
+  },
+  {
+   "name": "samples_lever_slow_and_digital",
+   "hex": "5a06193c17000000000000020001030200401200030000001800000130dd",
+   "record": {
+    "kind": "samples",
+    "tick_cycle": 5948,
+    "seq": 2,
+    "channels": 256,
+    "words": 3,
+    "count": 2,
+    "data": "004012000300000018000001"
+   }
+  },
+  {
+   "name": "samples_counter_only",
+   "hex": "5a060d000000000000000000000000fff7eb",
+   "record": {
+    "kind": "samples",
+    "tick_cycle": 0,
+    "seq": 0,
+    "channels": 0,
+    "words": 0,
+    "count": 255,
+    "data": ""
+   }
+  },
+  {
+   "name": "samples_every_channel",
+   "hex": "5a06e5010000000000000009ffff03060000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003944",
+   "record": {
+    "kind": "samples",
+    "tick_cycle": 1,
+    "seq": 9,
+    "channels": 65535,
+    "words": 3,
+    "count": 6,
+    "data": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "name": "capture_two_mics",
+   "hex": "5a8203030000d3b5",
+   "record": {
+    "kind": "capture",
+    "channels": 3,
+    "words": 0
+   }
+  },
+  {
+   "name": "capture_lever_with_words",
+   "hex": "5a8203000103d1ef",
+   "record": {
+    "kind": "capture",
+    "channels": 256,
+    "words": 3
+   }
+  },
+  {
+   "name": "capture_whole_frames",
+   "hex": "5a820300000407ac",
+   "record": {
+    "kind": "capture",
+    "channels": 0,
+    "words": 4
+   }
+  },
+  {
    "name": "refused_no_sync",
    "hex": "a50123840b000000000000a5170900000100ffffff7f6786008064009cff0040000103002d8def00",
    "error": "no_sync"
@@ -208,12 +300,12 @@
   },
   {
    "name": "refused_unknown_kind",
-   "hex": "5a060400000000f70a",
+   "hex": "5a070400000000574f",
    "error": "unknown_kind"
   },
   {
-   "name": "refused_kind_0x82",
-   "hex": "5a820121d49e",
+   "name": "refused_kind_0x83",
+   "hex": "5a830121e4a9",
    "error": "unknown_kind"
   },
   {
@@ -280,6 +372,61 @@
    "name": "refused_bad_nch_with_b",
    "hex": "5a020d050000000000000004110001005ff9",
    "error": "bad_value"
+  },
+  {
+   "name": "refused_samples_with_no_frames",
+   "hex": "5a060d05000000000000000003000000152e",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_samples_a_frame_short",
+   "hex": "5a0613050000000000000000030000020000000000000599",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_samples_a_byte_long",
+   "hex": "5a061205000000000000000003000001000000000022bf",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_samples_of_whole_frames",
+   "hex": "5a060d050000000000000000000004012c69",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_samples_word_bit_3",
+   "hex": "5a060d05000000000000000000000801412c",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_samples_count_sixty_one",
+   "hex": "5a06fd0500000000000000000300003d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006c9",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_samples_header_short",
+   "hex": "5a060c0500000000000000000300000bfb",
+   "error": "bad_length"
+  },
+  {
+   "name": "refused_capture_whole_with_a_channel",
+   "hex": "5a8203010004379b",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_capture_whole_with_a_word",
+   "hex": "5a820300000526bc",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_capture_word_bit_7",
+   "hex": "5a82030000800b7d",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_capture_of_two_bytes",
+   "hex": "5a82020300a38f",
+   "error": "bad_length"
   },
   {
    "name": "short_header_only",

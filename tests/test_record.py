@@ -28,7 +28,7 @@ def fixture():
 
 def unhexed(rec):
     out = dict(rec)
-    for k in ("bytes", "chunks"):
+    for k in ("bytes", "chunks", "data"):
         if k in out:
             out[k] = bytes.fromhex(out[k])
     return out
@@ -60,6 +60,14 @@ def random_record(rng):
         return {"kind": kind, "line": rng.randrange(2), "lit": rng.random() < 0.5, "cycle": t}
     if kind == "lost":
         return {"kind": kind, **{k: rng.randrange(2**32) for k in ("records", "underruns", "overflows")}}
+    if kind in ("samples", "capture"):
+        channels, words = rng.randrange(2**16), rng.randrange(4)
+        if kind == "capture":
+            return {"kind": kind, "channels": 0, "words": 4} if rng.random() < 0.2 else \
+                {"kind": kind, "channels": channels, "words": words}
+        count = rng.randint(1, standin.frames_per_record(channels, words))
+        return {"kind": kind, "tick_cycle": t, "seq": rng.randrange(256), "channels": channels, "words": words,
+                "count": count, "data": rng.randbytes(count * standin.bytes_per_frame(channels, words))}
     chunks = bytes(0x20 | rng.randrange(32) for _ in range(rng.randint(1, 16)))
     return {"kind": kind, "tick_cycle": t, "chunks": chunks} if kind == "command" else {"kind": kind, "chunks": chunks}
 
@@ -70,7 +78,7 @@ def random_record(rng):
 def test_tool_reproduces_the_fixture():
     assert FIXTURE.read_text(encoding="utf-8") == standin.fixture_json(), "run tools/standin.py fixture --write"
     doc = fixture()
-    assert (doc["record_sync"], doc["record_max"], doc["chunks_max"]) == (0x5A, 54, 16)
+    assert (doc["record_sync"], doc["record_max"], doc["chunks_max"]) == (0x5A, 260, 16)
 
 
 def test_record_round_trips():
@@ -137,6 +145,12 @@ def test_the_encoder_refuses_what_the_stand_in_could_not_read():
         {"kind": "bad_frame", "tick_cycle": 0, "why": "bad_nch", "n_ch": 256},
         {"kind": "lost", "records": -1, "underruns": 0, "overflows": 0},
         {"kind": "start", "tick_cycle": 0},
+        {"kind": "capture", "channels": 1, "words": 4},
+        {"kind": "capture", "channels": 0, "words": 8},
+        {"kind": "samples", "tick_cycle": 0, "seq": 0, "channels": 3, "words": 0, "count": 2, "data": bytes(6)},
+        {"kind": "samples", "tick_cycle": 0, "seq": 0, "channels": 3, "words": 0, "count": 61, "data": bytes(244)},
+        {"kind": "samples", "tick_cycle": 0, "seq": 0, "channels": 0, "words": 4, "count": 1, "data": b""},
+        {"kind": "samples", "tick_cycle": 0, "seq": 256, "channels": 0, "words": 0, "count": 1, "data": b""},
     ]:
         with pytest.raises(ValueError):
             standin.encode_record(rec)
@@ -265,7 +279,7 @@ def test_the_command_line_summary_and_fixture_check(tmp_path, capsys):
     path.write_bytes(data)
     assert standin.main(["summary", str(path)]) == 0
     out = json.loads(capsys.readouterr().out)
-    assert out == {"frames": 2, "bad_frames": 1, "edges": 2, "commands": 1,
+    assert out == {"frames": 2, "sampled_frames": 0, "bad_frames": 1, "edges": 2, "commands": 1,
                    "lost": {"records": 4, "underruns": 0, "overflows": 1},
                    "failed": 0, "skipped": 0, "incomplete": 0, "complete": False}
     assert standin.main(["fixture", "--check"]) == 0

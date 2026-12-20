@@ -1179,10 +1179,13 @@ dependencies = [
  "pio 0.3.0",
  "pio 0.4.0",
  "rp235x-hal",
+ "serde_json",
  "usb-device",
  "usbd-serial",
+ "xhub-core",
  "xhub-link",
  "xhub-pio",
+ "xhub-sim",
 ]
 
 [[package]]

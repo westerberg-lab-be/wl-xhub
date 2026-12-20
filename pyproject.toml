@@ -13,8 +13,11 @@ dev = [
     # numpy and scipy are pinned to the versions that wrote firmware/core/src/fir_coeffs.rs: another
     # version could move a tap across a rounding boundary, and tests/test_fir_design.py would then
     # fail on bytes, not on the filter. Moving either is a commit that regenerates the taps.
-    "numpy==2.3.5",  # tools/design_fir.py designs the mic FIR; tests/test_fir_design.py checks its taps
-    "scipy==1.16.3",  # tools/design_fir.py only: scipy.signal.firls
+    # numpy: tools/design_fir.py designs the mic FIR, tests/test_fir_design.py checks its taps, and
+    # the bench tools (tools/bench.py and the scripts of design §13) do their arithmetic with it.
+    "numpy==2.3.5",
+    # scipy: tools/design_fir.py's scipy.signal.firls; tests/test_bench_tools.py's scipy.integrate.quad.
+    "scipy==1.16.3",
 ]
 
 [tool.pytest.ini_options]

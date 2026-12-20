@@ -4,7 +4,7 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-19)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 10 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
+to 11 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
 LEVER_THRESH (opcode 3) and slow-word sub-slots 17 and 24-28 (design §5.6, §8.3-§8.5, §8.8). **The code
@@ -131,9 +131,27 @@ written yet, and its rev B board is still being laid out.
   `.send(command)`, `.record(path, seconds)`, `read_recording(path)` (with `complete`), and a CLI. New target
   crates: rp235x-hal 0.4 (with pio 0.3, so `main.rs` converts xhub-pio's 0.4 programs), cortex-m, cortex-m-rt,
   usb-device, usbd-serial; rp-hal's `memory.x` copied, one line changed (`docs/dependencies.md`).
-  **The stand-in cannot send a record of every frame over Full Speed USB** (XH-014, before Task 19's A1 and
-  A2); its loop speed is unmeasured (XH-015); its VID:PID is a test pair (XH-016). Task 12's adapter must use
+  Its loop speed is unmeasured (XH-015); its VID:PID is a test pair (XH-016). Task 12's adapter must use
   GP2-GP5 or change `main.rs`.
+- **(Task 11) the bench tools, and the stand-in's capture subset.** Full Speed USB cannot carry a FRAME record
+  of every frame (about 2.0 MB/s, ARITH), so by the ruling on XH-014 a test names a **capture subset**
+  (`tools/standin.py` `SUBSETS`: the channels and words it reads) and the stand-in sends only those, as
+  **SAMPLES** records (kind `0x06`: tick cycle, byte 1, the subset, a count, then per frame the named channels
+  and words, up to 242 bytes, so 60 frames of the two mics) of consecutive frames; the PC sets it with a
+  **CAPTURE** record (`0x82`). `RECORD_MAX` grew from 54 to 260. A frame lacking a named part, a gap, a bad
+  frame, a new capture or two quiet periods closes the batch, and such a frame goes whole. Consecutive frames
+  step byte 1 by `next_seq` (counter and `frame_lo` together). By ARITH each subset fits Full Speed bulk
+  (taken as 1,216,000 B/s, UNVERIFIED, XH-017) at half or less: mics 215,000 B/s (17.7 %), PD and lever
+  322,500 (26.5 %), counter only 3,529 (0.3 %); `tests/standin.rs` drains a second of frames at that rate:
+  whole frames lose over 10,000, every subset none. **Any LOST record refuses a run.** `tools/bench.py`
+  (reading a recording into frame rows, CSVs, rms, nearest-rank percentiles, A-weighting by IEC 61672-1's
+  equations (UNVERIFIED against the standard's text), the record writer naming inputs by name and SHA-256) and
+  16 scripts, one per test of §13 and the Speeds table, each `--out` a record ending in `**Result: PASS**`,
+  `FAIL`, `REFUSED` or `MEASURED` (exit 0, 1, 2, 0). `firmware/standin/examples/sim_recording.rs` runs the real
+  `Hub`, `SimBoard` and stand-in library over a scripted session (inputs, commands, faults, edges, a USB drain,
+  the board's outputs as CSV) to make each test's recording with a known answer. B3's input from wl-xpreproc
+  is a form we defined (XH-018); A4's PD threshold scale is UNVERIFIED (XH-019); every minimum length not in
+  §13 is the builder's call, marked UNVERIFIED in its script.
 - **What `Hub` leaves to its callers (Task 16):** calling `on_tick` from the tick's interrupt with that tick's
   samples, `clip_in` from each `Decimator::input_clipped()`, the booth's raw reading and core 1's latest
   `Housekeeping` (the battery report, the temperature, `Ambient::raw()`, the phantom currents saturated at
@@ -165,8 +183,8 @@ written yet, and its rev B board is still being laid out.
   CI runs the same target build; Task 16 adds `-p xhub-fw`.
 
 ## What is next
-1. Task 11: the bench tools, which read `tools/standin.py`'s recordings (and settle XH-014's choice).
-2. Tasks 12 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
+1. Task 12: schematic I (it also sets A4's threshold scale, XH-019).
+2. Tasks 13 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI

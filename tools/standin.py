@@ -23,15 +23,25 @@ Each record, either way, every field little-endian:
     0x04 COMMAND    cycle of the tick carrying its first chunk u64, the chunks (1 to 16)
     0x05 LOST       records not sent, ticks sent from an empty FIFO, PIO words lost (u32 each),
                     since the last LOST
+    0x06 SAMPLES    the first frame's tick cycle u64, its byte 1 u8, channels u16, words u8, count
+                    u8, then per frame the named channels (i16 each, in channel order), the slow
+                    word and the digital word if named (u16 each); 13 to 255 bytes
     0x81 SEND       (PC to stand-in) a command's chunks (1 to 16), each flag set, bits 7..6 clear
+    0x82 CAPTURE    (PC to stand-in) channels u16 (bit k channel k), words u8 (bit 0 the slow word,
+                    bit 1 the digital word, bit 2 whole frames, alone and with channels 0)
 
 Cycles are system cycles of the stand-in's 150 MHz clock from the moment its PIO state machines
 started: the stand-in's own clock, never a time measured by anything else.
 
 What a record per frame costs: a FRAME record of a 27-byte frame is 40 bytes, and at 50,000
 frames a second that is 2.0 MB/s; the Pico 2's USB is Full Speed, 12 Mb/s (RP2350 data sheet,
-build f6dffdf503a8, 2026-11-19, §12.7.1, p. 1058, read 2026-12-19) (ARITH). So the stand-in cannot send every
-frame: it sends what the USB takes, and LOST says how many records it could not (backlog XH-014).
+build f6dffdf503a8, 2026-11-19, §12.7.1, p. 1058, read 2026-12-19) (ARITH). So the stand-in cannot
+send every whole frame. **A bench test captures a subset instead** (the ruling on backlog XH-014):
+`SUBSETS` names, for each test, the channels and words it reads; `Standin.capture` sends the
+CAPTURE, and the stand-in then sends SAMPLES records of up to 255 consecutive frames with only
+those. `subset_rate` is the arithmetic that each test's subset fits the USB with margin, and
+`tests/test_bench_tools.py` holds every entry of `SUBSETS` to it. Whatever still does not fit is
+counted in LOST records, and a bench tool refuses a recording with any LOST record.
 
 Usage:
     python3 tools/standin.py record /dev/cu.usbmodem1 10 bench.rec
@@ -63,11 +73,17 @@ import linkref  # noqa: E402
 RECORD_SYNC = 0x5A
 FRAME_MAX = 41  # the longest data frame (design §8.3): 9 + 2 · 16
 CHUNKS_MAX = 16
-RECORD_MAX = 3 + 8 + FRAME_MAX + 2
+PAYLOAD_MAX = 255  # the most one length byte says: a SAMPLES record's longest payload
+RECORD_MAX = 3 + PAYLOAD_MAX + 2
+SAMPLES_HEADER = 13  # cycle 8, byte 1, channels 2, words 1, count 1
+SAMPLES_DATA_MAX = PAYLOAD_MAX - SAMPLES_HEADER
+SAMPLES_FRAMES_MAX = 255
 EDGE_LINES = 2
 FLAG = 0x20
+WORD_SLOW, WORD_DIGITAL, WHOLE_FRAMES = 1, 2, 4
 
-KINDS = {"frame": 0x01, "bad_frame": 0x02, "edge": 0x03, "command": 0x04, "lost": 0x05, "send": 0x81}
+KINDS = {"frame": 0x01, "bad_frame": 0x02, "edge": 0x03, "command": 0x04, "lost": 0x05, "samples": 0x06,
+         "send": 0x81, "capture": 0x82}
 KIND_NAMES = {v: k for k, v in KINDS.items()}
 LENGTHS = {  # payload bytes each kind takes, inclusive
     "frame": (9, 8 + FRAME_MAX),
@@ -75,7 +91,9 @@ LENGTHS = {  # payload bytes each kind takes, inclusive
     "edge": (10, 10),
     "command": (9, 8 + CHUNKS_MAX),
     "lost": (12, 12),
+    "samples": (SAMPLES_HEADER, PAYLOAD_MAX),
     "send": (1, CHUNKS_MAX),
+    "capture": (3, 3),
 }
 WHY = {"no_sync": 1, "short": 2, "bad_layout": 3, "bad_nch": 4, "bad_crc": 5, "dark_stop_bit": 6}
 WHY_NAMES = {v: k for k, v in WHY.items()}
@@ -94,6 +112,32 @@ class RecordError(ValueError):
 
 def crc16(data: bytes) -> int:
     return binascii.crc_hqx(data, 0xFFFF)
+
+
+def next_seq(seq: int) -> int:
+    """Byte 1 of the frame after one with this byte 1: the 6-bit counter one on (it advances once
+    per frame sent, design §8.3) and frame_lo one on (the next tick's)."""
+    return ((seq >> 2) + 1) % 64 << 2 | (seq + 1) % 4
+
+
+def subset_valid(channels: int, words: int) -> bool:
+    """Whether a CAPTURE may carry this subset: no word bit past 2, and whole frames alone."""
+    if not (0 <= channels < 1 << 16 and 0 <= words < 1 << 8):
+        return False
+    if words & WHOLE_FRAMES:
+        return words == WHOLE_FRAMES and channels == 0
+    return words & ~(WORD_SLOW | WORD_DIGITAL) == 0
+
+
+def bytes_per_frame(channels: int, words: int) -> int:
+    """The bytes one frame takes in a SAMPLES record of this subset."""
+    return 2 * (bin(channels).count("1") + bool(words & WORD_SLOW) + bool(words & WORD_DIGITAL))
+
+
+def frames_per_record(channels: int, words: int) -> int:
+    """The most frames one SAMPLES record of this subset carries."""
+    per = bytes_per_frame(channels, words)
+    return SAMPLES_FRAMES_MAX if per == 0 else min(SAMPLES_FRAMES_MAX, SAMPLES_DATA_MAX // per)
 
 
 def _chunks_ok(chunks: bytes) -> bool:
@@ -140,6 +184,20 @@ def encode_record(rec: dict) -> bytes:
         if not _chunks_ok(chunks):
             raise ValueError(f"not 1 to {CHUNKS_MAX} command chunks: {chunks.hex()}")
         payload = chunks
+    elif kind == "samples":
+        channels, words, count = _u(rec["channels"], 16, "channels"), _u(rec["words"], 8, "words"), rec["count"]
+        data = bytes(rec["data"])
+        if not subset_valid(channels, words) or words & WHOLE_FRAMES:
+            raise ValueError(f"no SAMPLES record of channels {channels:#06x}, words {words:#04x}")
+        if not 1 <= count <= frames_per_record(channels, words) or len(data) != count * bytes_per_frame(channels, words):
+            raise ValueError(f"{count} frames in {len(data)} bytes")
+        payload = (_u(rec["tick_cycle"], 64, "tick_cycle").to_bytes(8, "little") + bytes([_u(rec["seq"], 8, "seq")])
+                   + channels.to_bytes(2, "little") + bytes([words, count]) + data)
+    elif kind == "capture":
+        channels, words = _u(rec["channels"], 16, "channels"), _u(rec["words"], 8, "words")
+        if not subset_valid(channels, words):
+            raise ValueError(f"no CAPTURE of channels {channels:#06x}, words {words:#04x}")
+        payload = channels.to_bytes(2, "little") + bytes([words])
     else:
         raise ValueError(f"kind {kind!r}")
     body = bytes([KINDS[kind], len(payload)]) + payload
@@ -191,6 +249,20 @@ def decode_record(data: bytes) -> tuple[dict, int]:
         rec = {"kind": kind, "line": p[0], "lit": p[1] == 1, "cycle": le(2, 8)}
     elif kind == "lost":
         rec = {"kind": kind, "records": le(0, 4), "underruns": le(4, 4), "overflows": le(8, 4)}
+    elif kind == "samples":
+        channels, words, count, data = le(9, 2), p[11], p[12], bytes(p[SAMPLES_HEADER:])
+        if (not subset_valid(channels, words) or words & WHOLE_FRAMES
+                or not 1 <= count <= frames_per_record(channels, words)
+                or len(data) != count * bytes_per_frame(channels, words)):
+            raise RecordError("bad_value", f"{count} frames of channels {channels:#06x}, words {words:#04x} "
+                                           f"in {len(data)} bytes")
+        rec = {"kind": kind, "tick_cycle": le(0, 8), "seq": p[8], "channels": channels, "words": words,
+               "count": count, "data": data}
+    elif kind == "capture":
+        channels, words = le(0, 2), p[2]
+        if not subset_valid(channels, words):
+            raise RecordError("bad_value", f"capture of channels {channels:#06x}, words {words:#04x}")
+        rec = {"kind": kind, "channels": channels, "words": words}
     else:
         chunks = bytes(p[8:] if kind == "command" else p)
         if not _chunks_ok(chunks):
@@ -245,11 +317,69 @@ def command_chunks(command) -> bytes:
     return chunks
 
 
+# --- the capture subsets (the ruling on backlog XH-014) ----------------------------------------
+
+
+@dataclass(frozen=True)
+class Subset:
+    """What one bench test reads of each frame: channels (0-15) and words. `None` in `SUBSETS`
+    means the test reads no stand-in recording (a scope's or the NI's file instead)."""
+
+    channels: tuple = ()
+    slow: bool = False
+    digital: bool = False
+    why: str = ""
+
+    @property
+    def mask(self) -> int:
+        return sum(1 << c for c in self.channels)
+
+    @property
+    def words(self) -> int:
+        return (WORD_SLOW if self.slow else 0) | (WORD_DIGITAL if self.digital else 0)
+
+
+MICS = (0, 1)
+SUBSETS = {
+    "a1": Subset(MICS, why="the two mics' samples and the frame counter (design §13 A1)"),
+    "a2": Subset(MICS, why="the two mics' samples (§13 A2)"),
+    "a3": Subset((2,), why="the Shook channel (§13 A3)"),
+    "a4": Subset((5, 6), slow=True, why="both PD waveforms; the thresholds in force and the ack, "
+                                         "sub-slots 11-13 (§13 A4); edges come as EDGE records"),
+    "a5": Subset((7,), slow=True, why="ambient light and its raw result and conversion time, sub-slots "
+                                      "14-16 (§13 A5)"),
+    "a6": Subset((8,), slow=True, digital=True, why="the lever's position, the digital word, the "
+                                                    "lockout (17) and the lever's setting (24-25) (§13 A6)"),
+    "l1": Subset((), why="the frame counter alone: L1 counts the frames that fail (§13 L1)"),
+    "p1": Subset((), slow=True, why="the packs' bits, sub-slot 8, and the counter for every frame (§13 P1)"),
+    "p2": Subset((), slow=True, why="the bays' voltages and bits, sub-slots 6-9 (§13 P2)"),
+    "b1": Subset(MICS, why="the two mics' samples (§13 B1)"),
+    "l2": None, "l3": None, "l4": None, "b2": None, "b3": None, "frame_budget": None,
+}
+
+FRAME_RATE = 50_000  # frames a second (design §8)
+# What one Full Speed bulk endpoint carries at most: 19 transactions of 64 bytes in each 1 ms frame
+# (the USB 2.0 specification's frame budget for Full Speed bulk transfers, as commonly quoted;
+# the specification itself not read: UNVERIFIED). The bench run measures what the stand-in
+# really sustains (backlog XH-017).
+FS_BULK_BYTES_PER_S = 19 * 64 * 1000
+# [call] A subset must leave at least half of that unused (UNVERIFIED: the builder's margin, from
+# no source), for the edge and command records, the CDC class's own traffic and the PC's latency.
+SUBSET_MARGIN = 2.0
+
+
+def subset_rate(channels: int, words: int, frame_rate: int = FRAME_RATE) -> float:
+    """Bytes a second the stand-in sends for one subset, in full SAMPLES records (ARITH): each
+    record 5 bytes of framing, the 13-byte header and its frames."""
+    n = frames_per_record(channels, words)
+    return frame_rate * (5 + SAMPLES_HEADER + n * bytes_per_frame(channels, words)) / n
+
+
 @dataclass
 class Recording:
     """Every record of a recording, by kind, in order; and what could not be read."""
 
-    frames: list = field(default_factory=list)  # FRAME and BAD_FRAME records, in order
+    frames: list = field(default_factory=list)  # FRAME, BAD_FRAME and SAMPLES records, in order
     edges: list = field(default_factory=list)
     commands: list = field(default_factory=list)
     lost: dict = field(default_factory=lambda: {"records": 0, "underruns": 0, "overflows": 0})
@@ -265,7 +395,7 @@ class Recording:
 
     def add(self, rec: dict) -> None:
         kind = rec["kind"]
-        if kind in ("frame", "bad_frame"):
+        if kind in ("frame", "bad_frame", "samples"):
             self.frames.append(rec)
         elif kind == "edge":
             self.edges.append(rec)
@@ -308,7 +438,7 @@ class Standin:
         data = self.stream.read(self.READ) or b""
         for rec in self.reader.feed(data):
             kind = rec["kind"]
-            if kind in ("frame", "bad_frame"):
+            if kind in ("frame", "bad_frame", "samples"):
                 self._frames.append(rec)
             elif kind == "edge":
                 self._edges.append(rec)
@@ -331,7 +461,8 @@ class Standin:
                 return
 
     def frames(self, timeout: float | None = None):
-        """FRAME and BAD_FRAME records as they come; ends after `timeout` seconds with none."""
+        """FRAME, BAD_FRAME and SAMPLES records as they come; ends after `timeout` seconds with
+        none."""
         return self._records(self._frames, timeout)
 
     def edges(self, timeout: float | None = None):
@@ -343,6 +474,17 @@ class Standin:
         chunks = command_chunks(command)
         self.stream.write(encode_record({"kind": "send", "chunks": chunks}))
         return chunks
+
+    def capture(self, subset: Subset | None) -> bytes:
+        """Ask the stand-in for this subset of each frame from now on (`None`: whole frames, as at
+        power-up); give the record sent."""
+        if subset is None:
+            rec = {"kind": "capture", "channels": 0, "words": WHOLE_FRAMES}
+        else:
+            rec = {"kind": "capture", "channels": subset.mask, "words": subset.words}
+        data = encode_record(rec)
+        self.stream.write(data)
+        return data
 
     def record(self, path, seconds: float) -> int:
         """Write every byte the stand-in sends for `seconds` to `path`, as it came; give the
@@ -418,6 +560,20 @@ def fixture_cases() -> list[dict]:
         ("send_ping", {"kind": "send", "chunks": ping}),
         ("send_one_chunk", {"kind": "send", "chunks": b"\x20"}),
         ("send_lever_thresh_defaults", {"kind": "send", "chunks": lever}),
+        ("samples_two_mics_one_frame", {"kind": "samples", "tick_cycle": 2948, "seq": 0x17, "channels": 0b11,
+                                        "words": 0, "count": 1, "data": bytes.fromhex("0180ff7f")}),
+        ("samples_two_mics_sixty_frames", {"kind": "samples", "tick_cycle": top, "seq": 0xFF, "channels": 0b11,
+                                           "words": 0, "count": 60, "data": bytes(range(240))}),
+        ("samples_lever_slow_and_digital", {"kind": "samples", "tick_cycle": 5948, "seq": 2, "channels": 1 << 8,
+                                            "words": WORD_SLOW | WORD_DIGITAL, "count": 2,
+                                            "data": bytes.fromhex("0040" "1200" "0300" "0000" "1800" "0001")}),
+        ("samples_counter_only", {"kind": "samples", "tick_cycle": 0, "seq": 0, "channels": 0, "words": 0,
+                                  "count": 255, "data": b""}),
+        ("samples_every_channel", {"kind": "samples", "tick_cycle": 1, "seq": 9, "channels": 0xFFFF,
+                                   "words": WORD_SLOW | WORD_DIGITAL, "count": 6, "data": bytes(216)}),
+        ("capture_two_mics", {"kind": "capture", "channels": 0b11, "words": 0}),
+        ("capture_lever_with_words", {"kind": "capture", "channels": 1 << 8, "words": WORD_SLOW | WORD_DIGITAL}),
+        ("capture_whole_frames", {"kind": "capture", "channels": 0, "words": WHOLE_FRAMES}),
     ]
     cases = [{"name": n, "hex": encode_record(r).hex(), "record": _hexed(r)} for n, r in good]
     frame = encode_record(good[0][1])
@@ -426,8 +582,8 @@ def fixture_cases() -> list[dict]:
         ("refused_no_sync", b"\xa5" + frame[1:], "no_sync"),
         ("refused_crc_flipped", frame[:-1] + bytes([frame[-1] ^ 0x01]), "bad_crc"),
         ("refused_a_payload_bit_flipped", frame[:20] + bytes([frame[20] ^ 0x10]) + frame[21:], "bad_crc"),
-        ("refused_unknown_kind", _raw(0x06, b"\x00" * 4), "unknown_kind"),
-        ("refused_kind_0x82", _raw(0x82, b"\x21"), "unknown_kind"),
+        ("refused_unknown_kind", _raw(0x07, b"\x00" * 4), "unknown_kind"),
+        ("refused_kind_0x83", _raw(0x83, b"\x21"), "unknown_kind"),
         ("refused_edge_of_nine_bytes", _raw(0x03, b"\x00" * 9), "bad_length"),
         ("refused_frame_with_no_bytes", _raw(0x01, t8), "bad_length"),
         ("refused_send_of_seventeen", _raw(0x81, b"\x21" * 17), "bad_length"),
@@ -441,6 +597,17 @@ def fixture_cases() -> list[dict]:
         ("refused_no_sync_with_a_value", _raw(0x02, t8 + b"\x01\x01\x00\x00\x00"), "bad_value"),
         ("refused_bad_layout_wider_than_a_byte", _raw(0x02, t8 + b"\x03\x00\x01\x00\x00"), "bad_value"),
         ("refused_bad_nch_with_b", _raw(0x02, t8 + b"\x04\x11\x00\x01\x00"), "bad_value"),
+        ("refused_samples_with_no_frames", _raw(0x06, t8 + b"\x00\x03\x00\x00\x00"), "bad_value"),
+        ("refused_samples_a_frame_short", _raw(0x06, t8 + b"\x00\x03\x00\x00\x02" + bytes(6)), "bad_value"),
+        ("refused_samples_a_byte_long", _raw(0x06, t8 + b"\x00\x03\x00\x00\x01" + bytes(5)), "bad_value"),
+        ("refused_samples_of_whole_frames", _raw(0x06, t8 + b"\x00\x00\x00\x04\x01"), "bad_value"),
+        ("refused_samples_word_bit_3", _raw(0x06, t8 + b"\x00\x00\x00\x08\x01"), "bad_value"),
+        ("refused_samples_count_sixty_one", _raw(0x06, t8 + b"\x00\x03\x00\x00\x3d" + bytes(240)), "bad_value"),
+        ("refused_samples_header_short", _raw(0x06, t8 + b"\x00\x03\x00\x00"), "bad_length"),
+        ("refused_capture_whole_with_a_channel", _raw(0x82, b"\x01\x00\x04"), "bad_value"),
+        ("refused_capture_whole_with_a_word", _raw(0x82, b"\x00\x00\x05"), "bad_value"),
+        ("refused_capture_word_bit_7", _raw(0x82, b"\x00\x00\x80"), "bad_value"),
+        ("refused_capture_of_two_bytes", _raw(0x82, b"\x03\x00"), "bad_length"),
         ("short_header_only", frame[:3], "short"),
         ("short_one_byte_missing", frame[:-1], "short"),
     ]
@@ -465,6 +632,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("record", help="write what the stand-in sends for some seconds")
+    r.add_argument("--test", choices=sorted(k for k, v in SUBSETS.items() if v is not None),
+                   help="capture only what this bench test reads (SUBSETS); without it, whole frames")
     r.add_argument("port")
     r.add_argument("seconds", type=float)
     r.add_argument("out")
@@ -489,13 +658,16 @@ def main(argv=None) -> int:
     if a.cmd == "summary":
         rec = read_recording(a.path)
         good = sum(1 for f_ in rec.frames if f_["kind"] == "frame")
-        print(json.dumps({"frames": good, "bad_frames": len(rec.frames) - good, "edges": len(rec.edges),
+        sampled = sum(f_["count"] for f_ in rec.frames if f_["kind"] == "samples")
+        bad = sum(1 for f_ in rec.frames if f_["kind"] == "bad_frame")
+        print(json.dumps({"frames": good, "sampled_frames": sampled, "bad_frames": bad, "edges": len(rec.edges),
                           "commands": len(rec.commands), "lost": rec.lost, "failed": rec.failed,
                           "skipped": rec.skipped, "incomplete": rec.incomplete, "complete": rec.complete}))
         return 0
     standin = open_standin(a.port)
     try:
         if a.cmd == "record":
+            standin.capture(SUBSETS[a.test] if a.test else None)
             n = standin.record(a.out, a.seconds)
             print(f"{n} bytes to {a.out}")
         else:

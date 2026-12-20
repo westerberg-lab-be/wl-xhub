@@ -51,11 +51,12 @@ third_party:
   - name: serde_json
     constraint: "1"
     why: >-
-      Tests only (a dev-dependency of firmware/link and firmware/core, never
-      in a firmware image): the Rust tests read golden/link-v1.2/cases.json
-      to hold the link's codec to the Python reference's cases, and
-      tests/fixtures/unit-block.json to hold the unit block to the writer
-      tools/unit_block.py. With it come itoa, memchr, serde_core and zmij
+      Tests only (a dev-dependency of firmware/link, firmware/core and
+      firmware/standin, never in a firmware image): the Rust tests read
+      golden/link-v1.2/cases.json to hold the link's codec to the Python
+      reference's cases, and tests/fixtures/unit-block.json to hold the unit
+      block to the writer tools/unit_block.py; the stand-in's example
+      sim_recording reads the scenario the bench tools' tests write. With it come itoa, memchr, serde_core and zmij
       (docs/dependencies.md).
   - name: libm
     constraint: "0.2"
@@ -107,15 +108,18 @@ third_party:
       Tools and tests only, never on the hub: tools/design_fir.py designs
       the mic decimation FIR (design §6) with it, and
       tests/test_fir_design.py recomputes the committed taps' response by
-      FFT. Pinned to the version that wrote fir_coeffs.rs (2026-12-19), so
+      FFT. The bench tools (tools/bench.py and the scripts of design §13)
+      do their arithmetic with it on the bench PC. Pinned to the version
+      that wrote fir_coeffs.rs (2026-12-19), so
       a newer release cannot move a tap across a rounding boundary and fail
       the byte check on its own. BSD-3-Clause (docs/dependencies.md).
   - name: scipy
     constraint: "==1.16.3"
     why: >-
-      tools/design_fir.py only, never on the hub: scipy.signal.firls designs
+      Never on the hub: scipy.signal.firls in tools/design_fir.py designs
       the mic decimation FIR (design §6) whose quantized taps are committed
-      as firmware/core/src/fir_coeffs.rs. Pinned to the version that wrote
+      as firmware/core/src/fir_coeffs.rs, and tests/test_bench_tools.py
+      integrates the A-weighting with scipy.integrate.quad. Pinned to the version that wrote
       them (2026-12-19), for the same reason as numpy. BSD-3-Clause
       (docs/dependencies.md).
   - name: pytest

@@ -1,0 +1,694 @@
+"""The bench tools (plan Task 11; design §13): each script proved on an input with a known answer.
+
+Stand-in recordings are made by the simulator (`firmware/standin/examples/sim_recording.rs`): the
+real hub code and the simulated board run a scripted session, and the hub's frames pass through the
+real stand-in library, its capture subset included, into a ring drained at Full Speed USB's bulk
+rate where a test says so. Scope and NI files are written here from known distributions. Every
+script refuses to pass an empty or short input, and a recording with any LOST record.
+"""
+
+import json
+import math
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+from scipy import integrate
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import a1_mic_noise  # noqa: E402
+import a2_mic_band  # noqa: E402
+import a3_shook_dc  # noqa: E402
+import a4_photodiodes  # noqa: E402
+import a5_ambient_lamps  # noqa: E402
+import a6_booth_inputs  # noqa: E402
+import b1_mic_in_situ  # noqa: E402
+import b2_ground_strap  # noqa: E402
+import b3_session_read  # noqa: E402
+import bench  # noqa: E402
+import frame_budget  # noqa: E402
+import l1_link_margin  # noqa: E402
+import l2_sample_delay  # noqa: E402
+import l3_fiber_pull  # noqa: E402
+import l4_joystick_latency  # noqa: E402
+import linkref  # noqa: E402
+import p1_hot_swap  # noqa: E402
+import p2_discharge  # noqa: E402
+import standin  # noqa: E402
+
+FIRST = 3  # the first tick the simulated hub frames: Up after three ticks (design §8.6)
+FS = bench.FRAME_HZ
+DRAIN = standin.FS_BULK_BYTES_PER_S / FS  # bytes a frame period, Full Speed bulk at most (UNVERIFIED)
+
+# One tick's inputs, as the simulator reads them (sim_recording.rs).
+INPUT = np.dtype([("ch", "<i2", (8,)), ("nm", "u1"), ("why", "u1"), ("clip", "u1"), ("lever", "<i2"),
+                  ("booth", "u1"), ("bay_a", "<u2"), ("bay_b", "<u2"), ("bits", "<u2"), ("amb_exp", "u1"),
+                  ("amb_man", "<u4"), ("amb_conv", "u1")])
+BUTTON, LEVER_IN, BUTTON_IN, SUPPLY = 1, 2, 4, 8
+
+SCRIPTS = {
+    "a1": a1_mic_noise, "a2": a2_mic_band, "a3": a3_shook_dc, "a4": a4_photodiodes, "a5": a5_ambient_lamps,
+    "a6": a6_booth_inputs, "l1": l1_link_margin, "l2": l2_sample_delay, "l3": l3_fiber_pull,
+    "l4": l4_joystick_latency, "p1": p1_hot_swap, "p2": p2_discharge, "b1": b1_mic_in_situ,
+    "b2": b2_ground_strap, "b3": b3_session_read, "frame_budget": frame_budget,
+}
+
+
+def quiet(n):
+    """`n` ticks as TickInput::quiet gives them."""
+    a = np.zeros(n, INPUT)
+    a["ch"][:, 7] = 100
+    a["booth"] = LEVER_IN | BUTTON_IN | SUPPLY
+    a["bay_a"], a["bits"] = 7400, 0b0011
+    a["amb_exp"], a["amb_man"], a["amb_conv"] = 3, 0x1_2345, 4
+    return a
+
+
+def simulate(path: Path, frames, *, test=None, inputs=None, commands=(), corrupt=(), gaps=(), restarts=(),
+             edges=(), drain=None, outputs=None, seed=1) -> Path:
+    """Run the simulator and give the recording's path."""
+    cargo = shutil.which("cargo")
+    assert cargo, "cargo is not on PATH: the bench tools are tested on the simulator's recordings"
+    sub = standin.SUBSETS[test] if test else None
+    sc = {"frames": frames, "seed": seed, "commands": [list(c) for c in commands],
+          "corrupt_frames": list(corrupt), "gaps": [list(g) for g in gaps], "restarts": list(restarts),
+          "edges": [list(e) for e in edges], "drain_bytes_per_frame": drain,
+          "capture": None if sub is None else {"channels": sub.mask, "words": sub.words}}
+    if inputs is not None:
+        assert inputs.dtype.itemsize == 34
+        path.with_suffix(".in").write_bytes(inputs.tobytes())
+        sc["inputs"] = str(path.with_suffix(".in"))
+    if outputs:
+        sc["outputs"] = str(outputs)
+    path.with_suffix(".json").write_text(json.dumps(sc))
+    proc = subprocess.run([cargo, "run", "--quiet", "--locked", "-p", "xhub-standin", "--example", "sim_recording",
+                           "--", str(path.with_suffix(".json")), str(path)],
+                          capture_output=True, text=True, cwd=ROOT, timeout=900)
+    assert proc.returncode == 0, proc.stderr
+    return path
+
+
+def t_of(k: int) -> float:
+    """Tick k's frame, seconds from the run's first frame."""
+    return (k - FIRST) / FS
+
+
+def code(volts: float) -> int:
+    return int(np.clip(np.round(volts / bench.CODE_V), -32768, 32767))
+
+
+def write_json(path: Path, doc) -> Path:
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    return path
+
+
+def record_of(tmp_path, script, argv) -> tuple[int, str]:
+    out = tmp_path / "record.md"
+    out.unlink(missing_ok=True)
+    rc = script.main([*map(str, argv), "--unit", "1", "--out", str(out)])
+    return rc, out.read_text(encoding="utf-8")
+
+
+# --- the shared arithmetic -------------------------------------------------------------------------
+
+
+def test_a_weighting_matches_the_standard_table():
+    # IEC 61672-1's tabulated A-weightings, as commonly quoted (UNVERIFIED against the standard).
+    # The table is at nominal frequencies and rounded to 0.1 dB, so the equations land within
+    # 0.15 dB of it (at 20 Hz they give -50.4 where the table says -50.5).
+    for hz, db in [(20, -50.5), (100, -19.1), (1000, 0.0), (10_000, -2.5), (20_000, -9.3)]:
+        assert 20 * math.log10(bench.a_weight(hz)) == pytest.approx(db, abs=0.15), hz
+
+
+def test_percentile_is_the_nearest_rank():
+    v = list(range(1, 101))
+    assert bench.percentile(v, 50) == 50
+    assert bench.percentile(v, 99.9) == 100
+    assert bench.percentile(v, 1) == 1
+    assert bench.percentile([5.0], 99.9) == 5.0
+    assert bench.alias_hz(30_000) == 20_000 and bench.alias_hz(45_000) == 5_000 and bench.alias_hz(70_000) == 20_000
+
+
+def test_every_stand_in_test_has_a_subset_that_fits_full_speed_usb():
+    """The ruling on XH-014: each test's subset fits Full Speed bulk with margin (ARITH), where whole
+    frames do not."""
+    assert set(standin.SUBSETS) == set(SCRIPTS)
+    whole = bench.FRAME_HZ * (5 + 8 + 27)  # a FRAME record of a v1.2 frame, every frame
+    assert whole > standin.FS_BULK_BYTES_PER_S
+    for name, sub in standin.SUBSETS.items():
+        if sub is None:
+            continue
+        rate = standin.subset_rate(sub.mask, sub.words)
+        assert rate * standin.SUBSET_MARGIN <= standin.FS_BULK_BYTES_PER_S, (name, rate)
+    mics = standin.SUBSETS["a1"]
+    assert (standin.bytes_per_frame(mics.mask, mics.words), standin.frames_per_record(mics.mask, mics.words)) == (4, 60)
+    assert standin.subset_rate(mics.mask, mics.words) == pytest.approx(215_000)
+
+
+# --- A1 --------------------------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def a1_recording(tmp_path_factory):
+    """Two seconds of white noise on both mics, A-weighted 2.0 µV rms input-referred, recorded
+    through the A1 subset and a Full Speed drain."""
+    n = FIRST + 2 * FS
+    band = integrate.quad(lambda f: bench.a_weight(f) ** 2, 20, 20_000, limit=200)[0] / (FS / 2)
+    sigma = 2.0e-6 * a1_mic_noise.GAIN / bench.CODE_V / math.sqrt(band)
+    p = sigma ** 2 / 2  # codes -1, 0, +1, each sign with probability p: variance 2p
+    assert 0 < p < 0.5
+    rng = np.random.default_rng(11)
+    a = quiet(n)
+    for k in (0, 1):
+        a["ch"][:, k] = rng.choice([-1, 0, 1], size=n, p=[p, 1 - 2 * p, p])
+    path = tmp_path_factory.mktemp("a1") / "a1.rec"
+    return simulate(path, n, test="a1", inputs=a, drain=DRAIN)
+
+
+def test_a1_recovers_known_noise(a1_recording, tmp_path):
+    out = a1_mic_noise.analyze(a1_recording)
+    assert out.verdict == bench.PASS, out
+    for mic in ("mic1_uV", "mic2_uV"):
+        assert out.values[mic] == pytest.approx(2.0, rel=0.02)
+    # The same noise at two-thirds the gain is 3.0 µV: over 2.8.
+    hot = a1_mic_noise.analyze(a1_recording, gain=a1_mic_noise.GAIN * 2 / 3)
+    assert hot.verdict == bench.FAIL and hot.values["mic1_uV"] == pytest.approx(3.0, rel=0.02)
+    rc, text = record_of(tmp_path, a1_mic_noise, [a1_recording])
+    assert rc == 0 and text.rstrip().endswith("**Result: PASS**") and "a1.rec" in text
+    assert str(tmp_path) not in text, "the record names files by name only"
+
+
+def test_b1_measures_both_mics(a1_recording, tmp_path):
+    out = b1_mic_in_situ.analyze(a1_recording, a1_mic_noise.GAIN, "hub audible")
+    assert out.verdict == bench.MEASURED
+    assert out.values["mic1_uV"] == pytest.approx(2.0, rel=0.02)
+    v = out.values["mic1_uV"] * 1e-6
+    assert out.values["mic1_dBA"] == pytest.approx(20 * math.log10(v / 0.010 / 20e-6))
+    rc, text = record_of(tmp_path, b1_mic_in_situ, [a1_recording, "--condition", "hub audible"])
+    assert rc == 0 and "**Result: MEASURED**" in text
+
+
+# --- A2 --------------------------------------------------------------------------------------------
+
+# (Hz, input V rms, response against 1 kHz in dB): the known answer.
+TONES = [(1000, 0.05, 0.0), (20, 0.05, -0.1), (100, 0.05, 0.0), (10_000, 0.05, -0.05), (20_000, 0.05, -0.3),
+         (30_000, 0.1, -65.0), (45_000, 0.1, -70.0), (70_000, 0.1, -62.0)]
+SEG = int(0.2 * FS)
+GUARD = 0.01
+
+
+@pytest.fixture(scope="module")
+def a2_case(tmp_path_factory):
+    n = FIRST + (len(TONES) + 1) * SEG
+    a = quiet(n)
+    k = np.arange(n)
+    segs = []
+    for i, (hz, vin, db) in enumerate(TONES + [(1000, None, None)]):
+        lo, hi = FIRST + i * SEG, FIRST + (i + 1) * SEG
+        tt = (k[lo:hi] - FIRST) / FS
+        if vin is None:  # past full scale: clips
+            x = np.clip(np.round(1.5 * 32768 * np.sin(2 * math.pi * hz * tt)), -32768, 32767)
+            segs.append({"from_s": t_of(lo) + GUARD, "to_s": t_of(hi) - GUARD, "hz": hz, "clip": True})
+        else:
+            amp = vin * a2_mic_band.GAIN * 10 ** (db / 20) * math.sqrt(2) / bench.CODE_V
+            x = np.round(amp * np.sin(2 * math.pi * bench.alias_hz(hz) * tt + 0.3))
+            segs.append({"from_s": t_of(lo) + GUARD, "to_s": t_of(hi) - GUARD, "hz": hz, "vin_rms": vin})
+        a["ch"][lo:hi, 0] = x
+        a["ch"][lo:hi, 1] = x
+    root = tmp_path_factory.mktemp("a2")
+    return simulate(root / "a2.rec", n, test="a2", inputs=a, drain=DRAIN), segs, root
+
+
+def test_a2_band_from_tones(a2_case, tmp_path):
+    rec, segs, root = a2_case
+    tones = write_json(root / "tones.json", {"segments": segs})
+    out = a2_mic_band.analyze(rec, tones)
+    assert out.verdict == bench.PASS, out
+    for m in (1, 2):
+        assert out.values[f"mic{m}_gain"] == pytest.approx(34.0, rel=1e-3)
+        assert out.values[f"mic{m}_flat_db"] == pytest.approx(-0.3, abs=0.02)
+        assert out.values[f"mic{m}_reject_db"] == pytest.approx(-62.0, abs=0.3)
+        assert out.values[f"mic{m}_clip_clean"] is True
+    # Told the input was 3 % lower than it was, the gain reads ×35.05: outside ±2 %.
+    low = write_json(root / "low.json", {"segments": [dict(s, vin_rms=s["vin_rms"] * 0.97) if "vin_rms" in s else s
+                                                      for s in segs]})
+    out = a2_mic_band.analyze(rec, low)
+    assert out.verdict == bench.FAIL and any("gain" in r for r in out.reasons)
+    # A sweep without its out-of-band tones is not judged.
+    short = write_json(root / "short.json", {"segments": [s for s in segs if s.get("hz", 0) < 30_000]})
+    rc, text = record_of(tmp_path, a2_mic_band, [rec, "--tones", short])
+    assert rc == 2 and "30 to 100 kHz" in text and "PASS" not in text
+
+
+# --- A3 --------------------------------------------------------------------------------------------
+
+
+def a3_recording(path, offsets):
+    """Each of §13 A3's points for 0.3 s, read `offsets` (V) high, then an open BNC."""
+    seg = int(0.3 * FS)
+    plan = [{"volts": v} for v in a3_shook_dc.POINTS_V] + [{"open": True}]
+    n = FIRST + len(plan) * seg
+    a = quiet(n)
+    steps = []
+    for i, s in enumerate(plan):
+        lo, hi = FIRST + i * seg, FIRST + (i + 1) * seg
+        a["ch"][lo:hi, 2] = 3 if s.get("open") else code(s["volts"] + offsets.get(s["volts"], 0.001))
+        steps.append({**s, "from_s": t_of(lo) + GUARD, "to_s": t_of(hi) - GUARD})
+    rec = simulate(path, n, test="a3", inputs=a, drain=DRAIN)
+    return rec, write_json(path.with_suffix(".steps.json"), {"steps": steps})
+
+
+def test_a3_levels_classify(tmp_path):
+    assert [a3_shook_dc.level(v) for v in (0.0, 0.0619, 0.062, 0.125, 0.1869, 0.187, 0.250, 5.0)] == [
+        "0", "0", "0.125", "0.125", "0.125", "≥0.250", "≥0.250", "≥0.250"]
+    out = a3_shook_dc.analyze(*a3_recording(tmp_path / "a3.rec", {}))
+    assert out.verdict == bench.PASS, out
+    read = {s["volts"]: s for s in out.values["steps"] if not s.get("open")}
+    for v in (0.0, 0.125, 0.25, 1.0, 4.0):
+        assert read[v]["error"] == pytest.approx(0.001, abs=bench.CODE_V), v
+    assert [read[v]["level"] for v in (0.0, 0.125, 0.25)] == ["0", "0.125", "≥0.250"]
+    assert read[5.0]["error"] == pytest.approx(-bench.CODE_V), "5.001 V clips at code 32767"
+    (opened,) = [s for s in out.values["steps"] if s.get("open")]
+    assert opened["volts"] == pytest.approx(3 * bench.CODE_V) and opened["level"] == "0"
+    # 1.000 V read 3 mV high: beyond ±2 mV.
+    out = a3_shook_dc.analyze(*a3_recording(tmp_path / "high.rec", {1.0: 0.003}))
+    assert out.verdict == bench.FAIL and len(out.reasons) == 1, out.reasons
+    assert out.reasons[0].startswith("1.000 V: error +2.9") and out.reasons[0].endswith("beyond ±2 mV")
+    # 0.125 V read 63 mV low lands below the 62 mV threshold: misread as 0.
+    out = a3_shook_dc.analyze(*a3_recording(tmp_path / "low.rec", {0.125: -0.063}))
+    assert out.verdict == bench.FAIL and any("classifies as 0, not 0.125" in r for r in out.reasons), out.reasons
+
+
+# --- A4 --------------------------------------------------------------------------------------------
+
+
+def test_a4_round_trip_edges_and_a_dead_line(tmp_path):
+    n = FIRST + int(0.8 * FS)
+    a = quiet(n)
+    period, lit = 500, 250  # a 10 ms cycle, lit for 5 ms
+    k = np.arange(n)
+    on = ((k - FIRST) % period) < lit
+    a["ch"][:, 5] = np.where(on, code(2.0), 0)
+    a["ch"][:, 6] = np.where(on, code(2.0), 0)
+    rises = [int(i) for i in k[1:][on[1:] & ~on[:-1]]]
+    falls = [int(i) for i in k[1:][~on[1:] & on[:-1]]]
+    pulled = (0, 0.3, 0.5)
+    edges = []
+    for line in (0, 1):
+        for f, lit_ in [(r, True) for r in rises] + [(f, False) for f in falls]:
+            if line == pulled[0] and pulled[1] <= t_of(f) < pulled[2]:
+                continue
+            edges.append((f, line, lit_, 100))
+    rec = simulate(tmp_path / "a4.rec", n, test="a4", inputs=a, edges=edges, drain=DRAIN,
+                   commands=[(1000, "PD_THRESH", 1229, 1229)])
+    rng = np.random.default_rng(4)
+    delays = tmp_path / "delays.csv"
+    bench.write_csv(delays, {"delay_ns": rng.normal(600, 5, 10_000)})
+    out = a4_photodiodes.analyze(rec, delays, pulled)
+    assert out.verdict == bench.PASS, out
+    want_dead = sum(1 for r in rises if pulled[1] <= t_of(r) < pulled[2])
+    assert want_dead == 20 and out.values["dead_inside"] == want_dead and out.values["dead_outside"] == 0
+    assert out.values["pd1_lit_v"] == pytest.approx(2.0, abs=bench.CODE_V)
+    assert out.values["delay_fixed_ns"] == pytest.approx(600, abs=0.5)
+    # Said pulled at another time, the steps it left dead are "dead where no fiber was pulled".
+    out = a4_photodiodes.analyze(rec, delays, (1, 0.3, 0.5))
+    assert out.verdict == bench.FAIL
+    rc, text = record_of(tmp_path, a4_photodiodes, [rec, "--delays", delays])
+    assert rc == 2 and "pulled" in text
+
+
+# --- A5 --------------------------------------------------------------------------------------------
+
+
+def test_a5_compares_lamps_on_with_off(tmp_path):
+    seg = int(1.05 * FS)
+    n = FIRST + 3 * seg
+    a = quiet(n)
+    a["amb_exp"], a["amb_conv"] = 0, 4
+    base = 100_000  # 43.75 lux: 1 % is 0.4375 lux, more than the 0.056 lux step at field 4
+    for i, extra in enumerate((0, 500, 1500)):
+        a["amb_man"][FIRST + i * seg:FIRST + (i + 1) * seg] = base + extra
+    rec = simulate(tmp_path / "a5.rec", n, test="a5", inputs=a, drain=DRAIN)
+    span = [(t_of(FIRST + i * seg) + GUARD, t_of(FIRST + (i + 1) * seg) - GUARD) for i in range(3)]
+    small = write_json(tmp_path / "small.json", {"steps": [{"from_s": span[0][0], "to_s": span[0][1], "lamps": "off"},
+                                                          {"from_s": span[1][0], "to_s": span[1][1], "lamps": "on"}]})
+    out = a5_ambient_lamps.analyze(rec, small)
+    assert out.verdict == bench.PASS, out
+    assert out.values["off_lux"] == pytest.approx(base * 437.5e-6, rel=1e-3)
+    assert out.values["allowed_lux"] == pytest.approx(0.01 * base * 437.5e-6, rel=1e-3)
+    assert out.values["changes_lux"][0] == pytest.approx(500 * 437.5e-6, rel=0.05)
+    big = write_json(tmp_path / "big.json", {"steps": [{"from_s": span[0][0], "to_s": span[0][1], "lamps": "off"},
+                                                      {"from_s": span[2][0], "to_s": span[2][1], "lamps": "on"}]})
+    assert a5_ambient_lamps.analyze(rec, big).verdict == bench.FAIL
+    assert a5_ambient_lamps.step_lux(4) == pytest.approx(0.056, rel=0.001)
+    assert a5_ambient_lamps.step_lux(8) == pytest.approx(0.0035, rel=0.001)
+
+
+# --- A6 --------------------------------------------------------------------------------------------
+
+
+def test_a6_counts_transitions(tmp_path):
+    n = FIRST + 50_000
+    a = quiet(n)
+    lever = np.zeros(n, np.int64)
+    ramp = lambda lo, hi, c0, c1: np.linspace(c0, c1, hi - lo).round().astype(np.int64)  # noqa: E731
+    for lo, hi, c0, c1, hold in [(1000, 6000, 0, 30_000, 8000), (8000, 13_000, 30_000, 0, 20_000),
+                                 (20_000, 25_000, 0, 30_000, 27_000), (27_000, 32_000, 30_000, 0, n)]:
+        lever[lo:hi] = ramp(lo, hi, c0, c1)
+        lever[hi:hold] = c1
+    a["lever"] = lever
+    button = np.zeros(n, bool)
+    button[3000:4000] = True
+    button[[3001, 3003, 3998]] = False  # bounces within the lockout
+    button[36_000:36_002] = True  # shorter than the lockout
+    a["booth"] = np.where(button, BUTTON, 0) | LEVER_IN | BUTTON_IN | SUPPLY
+    a["booth"][40_000:41_000] &= 0xFF ^ LEVER_IN
+    a["booth"][42_000:42_500] &= 0xFF ^ BUTTON_IN
+    a["booth"][44_000:44_200] &= 0xFF ^ SUPPLY
+    rec = simulate(tmp_path / "a6.rec", n, test="a6", inputs=a, drain=DRAIN,
+                   commands=[(15_000, "LEVER_THRESH", 20_000, 2_000)])
+    out = a6_booth_inputs.analyze(rec)
+    assert out.verdict == bench.PASS, out
+    # The known answer, from the reference debounce (tools/linkref.py) over the same inputs, from
+    # the first framed tick; the new setting is in force well before the second sweep.
+    raws = [(int(c), bool(b & BUTTON), bool(b & LEVER_IN), bool(b & BUTTON_IN), bool(b & SUPPLY))
+            for c, b in zip(lever[FIRST:], a["booth"][FIRST:])]
+    words, lever_nm = linkref.debounce(50, 16384, 1638, raws, lever_thresh_at=[(17_000 - FIRST, 20_000, 2_000)])
+    words = np.array(words)
+    for bit, name in ((0, "lever"), (1, "button")):
+        st, nm = words >> bit & 1, words >> (bit + 8) & 1
+        both = (nm[1:] == 0) & (nm[:-1] == 0)
+        ups = np.nonzero(both & (st[1:] > st[:-1]))[0] + 1
+        downs = np.nonzero(both & (st[1:] < st[:-1]))[0] + 1
+        assert out.values[f"{name}_presses"] == len(ups), name
+        assert out.values[f"{name}_releases"] == len(downs), name
+        if bit == 0:
+            codes = lever[FIRST:]
+            assert out.values["lever_set_codes"] == [int(codes[i]) for i in ups]
+            assert out.values["lever_clear_codes"] == [int(codes[i]) for i in downs]
+            assert len(ups) == 2 and codes[ups[0]] >= 16384 and codes[ups[1]] >= 20_000
+            assert codes[downs[0]] <= 16384 - 1638 and codes[downs[1]] <= 18_000
+        spans = out.values[f"{name}_nm_spans"]
+        want = a6_booth_inputs.spans(bench.load_run(rec, channels=(8,), slow=True, digital=True), nm == 1)
+        assert spans == want and len(spans) == 3, (name, spans)
+    assert out.values["button_presses"] == 2, "a bounced press and a short one: two presses"
+    assert out.values["lockout_100us"] == 50
+    assert out.values["lever_settings"] == [(16384, True), (20_000, False)]
+    assert len(out.values["both_nm_spans"]) == 2, "the start-up hold, and the supply fault"
+    a6_judges_what_the_hub_did(rec, out.values)
+
+
+def a6_judges_what_the_hub_did(rec, good):
+    """The same run, doctored as a faulty hub would have sent it: each fault fails A6."""
+    def judged(doctor):
+        run = bench.load_unbroken(rec, 0, "", channels=(8,), slow=True, digital=True)
+        doctor(run)
+        real = bench.load_unbroken
+        bench.load_unbroken = lambda *a, **k: run
+        try:
+            return a6_booth_inputs.analyze(rec)
+        finally:
+            bench.load_unbroken = real
+
+    assert judged(lambda run: None).verdict == bench.PASS
+    set_at = int(np.nonzero(np.diff(bench.load_run(rec, digital=True).digital & 1) == 1)[0][0]) + 1
+
+    def early(run):  # the lever's bit set 300 codes below the threshold
+        run.channels[8][set_at] = good["lever_set_codes"][0] - 300
+
+    def bounce(run):  # the button reported open and closed again 220 and 440 frames into its press
+        press = int(np.nonzero(np.diff(run.digital >> 1 & 1) == 1)[0][0]) + 1
+        run.digital[press + 220:press + 440] &= ~np.uint16(2)
+
+    def sentinel(run):  # 0x8000 on channel 8 in a frame bit 8 calls measured
+        run.channels[8][set_at + 5] = bench.NOT_MEASURED
+
+    for doctor, why in [(early, "lever set below its threshold"), (bounce, "button: transitions less than one lockout"),
+                        (sentinel, "bit 8 and channel 8's 0x8000 differ")]:
+        out = judged(doctor)
+        assert out.verdict == bench.FAIL and any(r.startswith(why) for r in out.reasons), (why, out.reasons)
+
+
+# --- L1 --------------------------------------------------------------------------------------------
+
+
+def test_l1_counts_crc(tmp_path):
+    bad = [2000, 5001, 9000, 12_345, 18_000]
+    rec = simulate(tmp_path / "l1.rec", 20_000, test="l1", corrupt=bad, drain=DRAIN)
+    out = l1_link_margin.analyze(rec, 1.5, minimum_s=0.1)
+    assert out.verdict == bench.FAIL
+    assert (out.values["crc_errors"], out.values["bad_ticks"], out.values["missing"]) == (5, 5, 5)
+    clean = simulate(tmp_path / "clean.rec", 20_000, test="l1", drain=DRAIN)
+    assert l1_link_margin.analyze(clean, 1.5, minimum_s=0.1).verdict == bench.PASS
+    assert l1_link_margin.analyze(clean, -0.5, minimum_s=0.1).verdict == bench.FAIL, "a closed eye"
+    rc, text = record_of(tmp_path, l1_link_margin, [clean, "--eye-margin-ns", 1.5])
+    assert rc == 2 and "§13 L1" in text and "PASS" not in text, "0.4 s is not 8 h"
+
+
+# --- L2, L4, frame budget, B2: the scope's and the NI's files -------------------------------------
+
+
+def test_l2_reports_delay_and_jitter(tmp_path):
+    rng = np.random.default_rng(2)
+    f = tmp_path / "l2.csv"
+    bench.write_csv(f, {"delay_ns": rng.normal(1234.4, 3.0, 20_000)})
+    out = l2_sample_delay.analyze(f)
+    assert out.verdict == bench.PASS and out.values["delay_ns"] == 1234
+    assert out.values["jitter_ns"] == pytest.approx(3.0, rel=0.03)
+    bench.write_csv(f, {"delay_ns": rng.normal(1234.4, 12.0, 20_000)})
+    assert l2_sample_delay.analyze(f).verdict == bench.FAIL
+
+
+def test_l4_percentile(tmp_path):
+    rng = np.random.default_rng(5)
+    f = tmp_path / "l4.csv"
+    for tail, verdict in [(10, bench.PASS), (11, bench.FAIL)]:
+        body = rng.uniform(20, 60, 10_000 - tail)
+        v = rng.permutation(np.concatenate([body, np.full(tail, 150.0)]))
+        bench.write_csv(f, {"latency_us": v})
+        out = l4_joystick_latency.analyze(f)
+        # Nearest rank: the 9990th smallest of 10,000.
+        assert out.values["p999_us"] == pytest.approx(np.sort(v)[9989]), tail
+        assert out.verdict == verdict, tail
+
+
+def test_frame_budget_against_a_frame(tmp_path):
+    rng = np.random.default_rng(6)
+    f = tmp_path / "busy.csv"
+    v = rng.uniform(8000, 15_000, 50_000)
+    bench.write_csv(f, {"busy_ns": v})
+    out = frame_budget.analyze(f, 3)
+    assert out.verdict == bench.PASS and out.values["max_ns"] == pytest.approx(v.max())
+    v[17] = 20_000.0
+    bench.write_csv(f, {"busy_ns": v})
+    assert frame_budget.analyze(f, 3).verdict == bench.FAIL
+
+
+def test_b2_compares_two_traces(tmp_path):
+    rng = np.random.default_rng(7)
+    o, c = tmp_path / "open.csv", tmp_path / "closed.csv"
+    bench.write_csv(o, {"uV": 3.0 + rng.normal(0, 5.0, 40_000)})
+    bench.write_csv(c, {"uV": -1.0 + rng.normal(0, 2.5, 40_000)})
+    out = b2_ground_strap.analyze(o, c)
+    assert out.verdict == bench.MEASURED
+    assert out.values["change_db"] == pytest.approx(20 * math.log10(0.5), abs=0.1)
+
+
+# --- L3 and B3: the board's outputs from the simulator --------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def pulled_fiber(tmp_path_factory):
+    """The board's outputs while the clock fiber is out from tick 1000 to tick 2000."""
+    root = tmp_path_factory.mktemp("l3")
+    csv = root / "outputs.csv"
+    simulate(root / "l3.rec", 3000, gaps=[(1000, 2000)], outputs=csv)
+    return csv, (1000 + 1) * 20e-6, (2000 + 1) * 20e-6
+
+
+def test_l3_sentinel_within_5_ms(pulled_fiber, tmp_path):
+    csv, pulled, back = pulled_fiber
+    out = l3_fiber_pull.analyze(csv, pulled, back)
+    assert out.verdict == bench.PASS, out
+    assert max(out.values["to_sentinel_s"]) < 0.2e-3 and max(out.values["recovered_s"]) < 0.5e-3
+    rc, text = record_of(tmp_path, l3_fiber_pull, [csv, "--pulled-at", pulled, "--reconnected-at", back])
+    assert rc == 0 and "**Result: PASS**" in text
+
+
+def test_l3_fails_a_late_sentinel(tmp_path):
+    # The sentinel 6 ms after the pull on one output: a failure.
+    t = np.arange(0, 0.05, 20e-6)
+    cols = {"t_s": t, **{f"out{k}": np.where((t >= 0.01) & (t < 0.04), -5.0, 0.0) for k in range(9)}}
+    cols["out4"] = np.where((t >= 0.016) & (t < 0.04), -5.0, 0.0)
+    f = tmp_path / "late.csv"
+    bench.write_csv(f, cols)
+    out = l3_fiber_pull.analyze(f, 0.01, 0.04)
+    assert out.verdict == bench.FAIL and out.reasons == ["out4: no sentinel within 5 ms of the pull"], out.reasons
+    # An output still at the sentinel after the fiber is back: a failure too.
+    cols["out4"] = np.where(t >= 0.01, -5.0, 0.0)
+    bench.write_csv(f, cols)
+    out = l3_fiber_pull.analyze(f, 0.01, 0.04)
+    assert out.verdict == bench.FAIL and out.reasons == ["out4: did not recover after reconnecting"], out.reasons
+
+
+def test_b3_compares_the_reader(pulled_fiber, tmp_path):
+    csv, _, _ = pulled_fiber
+    c = bench.read_csv(csv, ["t_s"] + [f"out{k}" for k in range(9)])
+    reading = {}
+    for k in range(9):  # wl-xpreproc's reading, written here sample by sample
+        spans, start = [], None
+        for i, (t, v) in enumerate(zip(c["t_s"], c[f"out{k}"])):
+            if v <= -4.90 and start is None:
+                start = t
+            if v > -4.90 and start is not None:
+                spans.append([start, t])
+                start = None
+        reading[str(k)] = spans
+    # Two spans on every output: before the hub's first frame, and the fiber out.
+    assert all(len(s) == 2 for s in reading.values()), reading
+    good = write_json(tmp_path / "reader.json", {"channels": reading})
+    assert b3_session_read.analyze(csv, good, minimum_s=0.01).verdict == bench.PASS
+    reading["3"][0][1] += 1e-3
+    off = write_json(tmp_path / "off.json", {"channels": reading})
+    out = b3_session_read.analyze(csv, off, minimum_s=0.01)
+    assert out.verdict == bench.FAIL and any("channel 3" in r for r in out.reasons)
+    with pytest.raises(bench.Refused):
+        b3_session_read.analyze(csv, None, minimum_s=0.01)
+    with pytest.raises(bench.Refused):
+        b3_session_read.analyze(csv, good)  # 60 ms is not a session
+
+
+# --- P1, P2 ----------------------------------------------------------------------------------------
+
+A_SUPPLIES, B_SUPPLIES = 0b0001_0011, 0b0011_0001  # both present; bay A or bay B supplying (Call 6)
+
+
+def swaps_input(swaps: int, every: int):
+    n = FIRST + (swaps + 1) * every
+    a = quiet(n)
+    a["bay_b"] = 7300
+    for i in range(swaps + 1):
+        a["bits"][FIRST + i * every:FIRST + (i + 1) * every] = A_SUPPLIES if i % 2 == 0 else B_SUPPLIES
+    return n, a
+
+
+def test_p1_counts_swaps_and_a_reset_fails(tmp_path):
+    n, a = swaps_input(101, 200)
+    rec = simulate(tmp_path / "p1.rec", n, test="p1", inputs=a, drain=DRAIN)
+    out = p1_hot_swap.analyze(rec)
+    assert out.verdict == bench.PASS and out.values["swaps"] == 101, out
+    reset = simulate(tmp_path / "reset.rec", n, test="p1", inputs=a, drain=DRAIN, restarts=[10_000])
+    out = p1_hot_swap.analyze(reset)
+    assert out.verdict == bench.FAIL and any("missing" in r for r in out.reasons), out
+    n, a = swaps_input(60, 200)
+    few = simulate(tmp_path / "few.rec", n, test="p1", inputs=a, drain=DRAIN)
+    with pytest.raises(bench.Refused):
+        p1_hot_swap.analyze(few)
+
+
+def test_p2_builds_a_table(tmp_path):
+    on, off = 150_000, 5_000
+    n = FIRST + on + off
+    a = quiet(n)
+    k = np.arange(n) - FIRST
+    pct = np.clip(100 * (1 - k / on), 0, 100)
+    volts = lambda p: 6000 + 24 * p  # noqa: E731  the known curve, mV at p % charge
+    a["bay_a"] = np.where(k < on, np.round(volts(pct)), 0)
+    a["bits"] = np.where(k < on, 0b0011, 0)
+    rec = simulate(tmp_path / "p2.rec", n, test="p2", inputs=a, drain=DRAIN)
+    out, kept = p2_discharge.analyze(rec, "A", "test pack")
+    assert out.verdict == bench.MEASURED
+    assert out.values["runtime_s"] == pytest.approx(on / FS, abs=64 / FS)
+    assert [p for _, p in kept] == list(range(0, 101, 5))
+    for mv, p in kept:
+        assert mv == pytest.approx(volts(p), abs=3), p
+    # ChargeTable's rules (firmware/core/src/battery.rs): two points or more, voltages strictly
+    # rising, charge never falling, at most 100.
+    assert len(kept) >= 2 and all(b[0] > a_[0] and b[1] >= a_[1] for a_, b in zip(kept, kept[1:]))
+    assert all(p <= 100 for _, p in kept)
+    table = tmp_path / "table.json"
+    rc, text = record_of(tmp_path, p2_discharge, [rec, "--bay", "A", "--pack", "test pack", "--table", table])
+    assert rc == 0 and p2_discharge.table_rust(kept, "test pack") in text
+    body = ", ".join(f"({mv}, {p})" for mv, p in kept)
+    assert f"ChargeTable {{ points: &[{body}], provisional: false }};" in text
+    assert json.loads(table.read_text())["points"] == [list(p) for p in kept]
+    with pytest.raises(bench.Refused, match="no pack at the start"):
+        p2_discharge.analyze(rec, "B", "no pack in bay B")
+    # A run that stops before the pack cuts off is not a discharge.
+    cut = simulate(tmp_path / "cut.rec", FIRST + 20_000, test="p2", inputs=a[:FIRST + 20_000], drain=DRAIN)
+    with pytest.raises(bench.Refused, match="still present at the end"):
+        p2_discharge.analyze(cut, "A", "test pack")
+
+
+# --- what no tool may pass -------------------------------------------------------------------------
+
+
+def aux_args(name, tmp_path, inp):
+    """The arguments each script needs besides its input, each well formed."""
+    tones = write_json(tmp_path / "t.json", {"segments": [{"from_s": 0, "to_s": 1, "hz": 1000, "vin_rms": 0.01}]})
+    steps = write_json(tmp_path / "s.json", {"steps": [{"from_s": 0, "to_s": 1, "volts": 0.0}]})
+    lamps = write_json(tmp_path / "l.json", {"steps": [{"from_s": 0, "to_s": 1, "lamps": "off"}]})
+    delays = tmp_path / "d.csv"
+    bench.write_csv(delays, {"delay_ns": np.full(10_000, 600.0)})
+    reader = write_json(tmp_path / "r.json", {"channels": {}})
+    return {"a2": ["--tones", tones], "a3": ["--steps", steps], "a5": ["--steps", lamps],
+            "a4": ["--delays", delays, "--pulled", 0, 0, 1], "l1": ["--eye-margin-ns", 1],
+            "l3": ["--pulled-at", 0, "--reconnected-at", 1], "b1": ["--condition", "hub audible"],
+            "b2": [inp], "b3": ["--reader", reader], "frame_budget": ["--r", 3], "p2": ["--bay", "A"]}.get(name, [])
+
+
+@pytest.mark.parametrize("name", sorted(SCRIPTS))
+def test_no_tool_passes_an_empty_recording(name, tmp_path):
+    inp = tmp_path / ("empty.csv" if standin.SUBSETS[name] is None else "empty.rec")
+    inp.write_bytes(b"")
+    rc, text = record_of(tmp_path, SCRIPTS[name], [inp, *aux_args(name, tmp_path, inp)])
+    assert rc == 2, text
+    assert text.rstrip().endswith("**Result: REFUSED**")
+    assert "PASS" not in text and "MEASURED" not in text
+
+
+@pytest.fixture(scope="module")
+def short_recordings(tmp_path_factory):
+    """A tenth of a second through each stand-in test's subset: too short for any of them."""
+    root = tmp_path_factory.mktemp("short")
+    return {name: simulate(root / f"{name}.rec", FIRST + 5000, test=name, drain=DRAIN)
+            for name, sub in standin.SUBSETS.items() if sub is not None}
+
+
+@pytest.mark.parametrize("name", sorted(SCRIPTS))
+def test_no_tool_passes_a_short_recording(name, short_recordings, tmp_path):
+    if standin.SUBSETS[name] is None:
+        inp = tmp_path / "short.csv"
+        cols = {"t_s": np.arange(10) * 20e-6, **{f"out{k}": np.zeros(10) for k in range(9)},
+                "delay_ns": np.zeros(10), "latency_us": np.zeros(10), "busy_ns": np.zeros(10), "uV": np.zeros(10)}
+        bench.write_csv(inp, cols)
+    else:
+        inp = short_recordings[name]
+    rc, text = record_of(tmp_path, SCRIPTS[name], [inp, *aux_args(name, tmp_path, inp)])
+    assert rc == 2, text
+    assert "PASS" not in text and "MEASURED" not in text
+
+
+def test_any_lost_record_fails_the_run(tmp_path):
+    """Whole frames through a Full Speed drain: the ring fills, LOST records come, and every
+    recording tool refuses the run."""
+    rec = simulate(tmp_path / "whole.rec", 8000, drain=DRAIN)
+    r = standin.read_recording(rec)
+    assert r.lost["records"] > 0 and not r.complete
+    for name, sub in standin.SUBSETS.items():
+        if sub is None:
+            continue
+        rc, text = record_of(tmp_path, SCRIPTS[name], [rec, *aux_args(name, tmp_path, rec)])
+        assert rc == 2 and "LOST" in text, name
+
+
+def test_a_recording_for_another_test_is_refused(short_recordings):
+    with pytest.raises(bench.Refused, match="lacks"):
+        bench.load_run(short_recordings["a3"], channels=(0, 1))
+    with pytest.raises(bench.Refused, match="lacks"):
+        bench.load_run(short_recordings["a1"], channels=(0,), slow=True)
