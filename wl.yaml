@@ -79,6 +79,28 @@ third_party:
       pio's proc-macro (pio_file!), pulled in by pio at the same version:
       it runs only in the compiler, with pio-parser and lalrpop, and
       nothing of it reaches the firmware. MIT (docs/dependencies.md).
+  - name: rp235x-hal
+    constraint: "0.4"
+    why: >-
+      The bench stand-in's firmware (firmware/standin, Task 10; the plan's
+      Call 2): the RP2350's clocks, GPIO, PIO blocks, second core, USB device
+      and boot image definition, blocking and close to the registers. Built
+      for the Pico 2 only, never on the host. It takes PIO programs as pio
+      0.3's type, so pio 0.3 comes with it and src/main.rs copies
+      xhub-pio's 0.4 programs into that type. Its tree (rp235x-pac,
+      BSD-3-Clause; the rest MIT or MIT OR Apache-2.0) is in the image (docs/dependencies.md).
+  - name: cortex-m-rt
+    constraint: "0.7"
+    why: >-
+      The stand-in's Cortex-M33 start-up (reset handler, vector table,
+      link.x), with cortex-m (0.7) for the core's intrinsics; the HAL builds
+      on both. MIT OR Apache-2.0 (docs/dependencies.md).
+  - name: usbd-serial
+    constraint: "0.2"
+    why: >-
+      The stand-in's USB serial port (CDC-ACM), over usb-device (0.3), the
+      stack the HAL implements: its records to the PC and the PC's commands
+      back (tools/standin.py). MIT (docs/dependencies.md).
   - name: numpy
     constraint: "==2.3.5"
     why: >-
@@ -181,3 +203,16 @@ tools:
       package: wl-sync
       at: tests/piosim.py
       commit: 74fe837b48c7a4b7d8275c12f0ea6a79eea1f907
+  - name: standin-memory-x
+    at: firmware/standin/memory.x
+    topics: [firmware, rp2350]
+    what: >-
+      rp-hal's linker memory map for the RP2350 (flash, RAM, and the boot
+      block the boot ROM looks for in the first 4 KiB), copied for the bench
+      stand-in's firmware below a header naming its origin, with one line
+      changed: .text aligned to 8, which the linker otherwise warns of
+      (docs/dependencies.md, Copied files).
+    forked_from:
+      package: rp-hal
+      at: rp235x-hal-examples/memory.x
+      commit: 95ac6b7d593bddb0f0b3ac33b912b7bf672798ec

@@ -38,12 +38,14 @@ Instruction forms modelled (encoding Table 1014, pp. 802-803; delay/side-set fie
   (§11.4.2, p. 803).
 - WAIT on a PIN (IN mapping) of either polarity, and WAIT 1 on a flag of this block (the flag is
   cleared when the wait is met) (§11.4.3, p. 804).
-- IN from PINS, X, NULL, with the ISR shifting right; the shift count saturates at 32
-  (§11.4.4, p. 805). Autopush is unmodelled.
+- IN from PINS, X, Y, NULL, with the ISR shifting right; the shift count saturates at 32
+  (§11.4.4, p. 805). Autopush is unmodelled. (Y added for the stand-in's edge_stamp, Task 10.)
 - OUT to PINS, with the OSR shifting right (§11.4.5, p. 806). Autopull is unmodelled.
 - PUSH noblock, not iffull: a full RX FIFO drops the word, which is counted; the ISR is cleared
   either way (§11.4.6, p. 807).
 - PULL block, not ifempty: stalls while the TX FIFO is empty (§11.4.7, p. 808).
+- PULL noblock, not ifempty: from an empty TX FIFO it copies X to the OSR, "the same effect as
+  MOV OSR, X" (§11.4.7.2, p. 808), and never stalls. (Added for the stand-in's tick_tx, Task 10.)
 - MOV between X, Y, ISR and OSR with no operation; to ISR clears its count, to OSR its shift
   count (§11.4.10, pp. 810-811).
 - IRQ set (no wait, no clear) on a flag of this block (§11.4.11, p. 812).
@@ -159,7 +161,7 @@ def _decode(word: int, program: Program) -> _Decoded:
             raise Unmodelled(f"{word:#06x}: wait polarity {pol}, source {source:02b}, index {index}")
     elif opcode == 0b010:
         source, count_ = (low >> 5) & 0x7, (low & 0x1F) or 32
-        names = {0b000: "in_pins", 0b001: "in_x", 0b011: "in_null"}
+        names = {0b000: "in_pins", 0b001: "in_x", 0b010: "in_y", 0b011: "in_null"}
         if source not in names:
             raise Unmodelled(f"{word:#06x}: in source {source:03b}")
         d.kind, d.a = names[source], count_
@@ -173,6 +175,8 @@ def _decode(word: int, program: Program) -> _Decoded:
             d.kind = "push_noblock"
         elif low == 0b1010_0000:
             d.kind = "pull_block"
+        elif low == 0b1000_0000:
+            d.kind = "pull_noblock"
         else:
             raise Unmodelled(f"{word:#06x}: push/pull/mov-rx form {low:08b}")
     elif opcode == 0b101:
@@ -325,7 +329,7 @@ class Block:
                 clears.add(ins.a)
                 return True, None
             return False, None
-        if k in ("in_pins", "in_x", "in_null"):
+        if k in ("in_pins", "in_x", "in_y", "in_null"):
             count = ins.a
             if k == "in_pins":
                 if cfg.in_base is None:
@@ -333,6 +337,8 @@ class Block:
                 data = sum(self._synced((cfg.in_base + i) % 32, n) << i for i in range(count))
             elif k == "in_x":
                 data = sm.x
+            elif k == "in_y":
+                data = sm.y
             else:
                 data = 0
             mask = M32 if count == 32 else (1 << count) - 1
@@ -362,6 +368,10 @@ class Block:
             if not sm.tx_fifo:
                 return False, None
             sm.osr, sm.osr_count = sm.tx_fifo.popleft(), 0
+            return True, None
+        if k == "pull_noblock":
+            sm.osr = sm.tx_fifo.popleft() if sm.tx_fifo else sm.x
+            sm.osr_count = 0
             return True, None
         if k == "mov":
             names = {0b001: "x", 0b010: "y", 0b110: "isr", 0b111: "osr"}

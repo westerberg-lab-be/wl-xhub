@@ -404,11 +404,11 @@ def test_interpreter_divider_runs_one_cycle_in_n():
     0x2040,  # wait 0 irq 0
     0xA001,  # mov pins, x
     0x8020,  # push block
-    0x8080,  # pull noblock
+    0x80E0,  # pull ifempty block
     0x0021,  # jmp !x
     0xC010,  # irq rel
     0xE001,  # set pins, 1
-    0x4041,  # in y, 1
+    0x40C1,  # in isr, 1
 ])
 def test_interpreter_refuses_what_it_does_not_model(word):
     with pytest.raises(Unmodelled):

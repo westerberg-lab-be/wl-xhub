@@ -4,7 +4,7 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-19)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 9 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
+to 10 and 5b of 24 are done. Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
 LEVER_THRESH (opcode 3) and slow-word sub-slots 17 and 24-28 (design §5.6, §8.3-§8.5, §8.8). **The code
@@ -103,8 +103,37 @@ written yet, and its rev B board is still being laid out.
   (IN base and JMP pin the receiver; side-set base CONVST or the transmitter; shifts right; no autopush or
   autopull; IRQ 0 never enabled to a system interrupt); `tick_rx` and `link_tx` at `LINK_DIVIDER`,
   `sample_timer` at 1; write `sample_timer_config(R)` before the first tick; and treat a tick word with
-  `FRAMING_ERROR` as a bad tick (its CONVST was raised all the same). Task 10's stand-in programs go in
-  `firmware/pio` too, and its tests in `tests/test_pio.py`, which then needs a second clock domain.
+  `FRAMING_ERROR` as a bad tick (its CONVST was raised all the same).
+- **(Task 10) the bench stand-in, a Pico 2 playing wl-sync's board (design §13 stage 2).** Built for
+  `thumbv8m.main-none-eabihf`, **never run: no hardware was touched.** Three PIO programs in
+  `firmware/standin/`, assembled by `xhub_pio::standin`: `tick_tx` (11 words) sends a tick every 3000 system
+  cycles from the Pico's crystal at divider 1 or 2, `pull noblock`, so an empty FIFO sends `0x00` and is
+  counted, and pushes each word back one cycle before its start bit, so the ticks are counted exactly
+  (`tick_start_cycle`); `frame_rx` (13 words) reads 8N1 with a **59-cycle loop**: the 10,000-frame test at
+  −100 ppm caught a 60-cycle copy of `tick_rx` falling a byte behind back-to-back bytes (told to wl-sync in
+  `docs/asks/wl-sync.md`); `edge_stamp` (21 words) runs as a pair per line, A looking on odd cycles and B on
+  even ones, so each change is stamped to the cycle it reached the pin (look − 2, the synchronizer). The
+  interpreter gained IN from Y and `pull noblock` (data sheet §11.4.4, §11.4.7.2); the tests are
+  `tests/test_standin_pio.py` (a second clock domain by redrawing a trace at ±100 ppm; the hub's `link_tx`
+  feeding `frame_rx` for 10,000 v1.2 frames; the hub's `tick_rx` reading `tick_tx`). **The records**
+  (`xhub_link::record`; `tools/standin.py` writes the same from the table, independently): sync `0x5A`, kind,
+  length, payload, CRC-16; FRAME (tick cycle, the frame's bytes), BAD_FRAME (why, as `FrameError`, or a dark
+  stop bit), EDGE (line, level, cycle), COMMAND (the tick that carried it), LOST (records, underruns, FIFO
+  overflows), and SEND from the PC; `RecordReceiver` resyncs as `FrameReceiver` does.
+  `tests/fixtures/standin-records.json` (40 cases) is written by `tools/standin.py fixture --write` and read by
+  both; `tests/test_record.py` also checks 2,000 random records through `firmware/link/examples/record.rs`.
+  **`firmware/standin`** (`xhub-standin`): its `no_std` library (`Ring`, `Ticks`, `EdgeMerge`, `Standin`)
+  is everything between the FIFOs and the USB and is tested on the host (`tests/standin.rs`), so it joined
+  `default-members` (plan Call 1 named only four host crates; its binary is an empty program on the host and
+  its target crates build for the target only). `src/main.rs`: PIO0 `tick_tx` (GP2) and `frame_rx` (GP3),
+  PIO1 two `edge_stamp` pairs (GP4 PD1, GP5 PD2), all six enabled in one CTRL write; core 1 serves the FIFOs,
+  core 0 the USB serial port. `tools/standin.py`: `open_standin(port)`, `Standin.frames()`, `.edges()`,
+  `.send(command)`, `.record(path, seconds)`, `read_recording(path)` (with `complete`), and a CLI. New target
+  crates: rp235x-hal 0.4 (with pio 0.3, so `main.rs` converts xhub-pio's 0.4 programs), cortex-m, cortex-m-rt,
+  usb-device, usbd-serial; rp-hal's `memory.x` copied, one line changed (`docs/dependencies.md`).
+  **The stand-in cannot send a record of every frame over Full Speed USB** (XH-014, before Task 19's A1 and
+  A2); its loop speed is unmeasured (XH-015); its VID:PID is a test pair (XH-016). Task 12's adapter must use
+  GP2-GP5 or change `main.rs`.
 - **What `Hub` leaves to its callers (Task 16):** calling `on_tick` from the tick's interrupt with that tick's
   samples, `clip_in` from each `Decimator::input_clipped()`, the booth's raw reading and core 1's latest
   `Housekeeping` (the battery report, the temperature, `Ambient::raw()`, the phantom currents saturated at
@@ -132,12 +161,12 @@ written yet, and its rev B board is still being laid out.
   `slow_threshold_819_set_by_command` shows why); `SimBoard` models it and the session tests it (preflight F3b).
 - The checks, from the repository's root, in one chain before every commit (with rustup's `cargo` on
   `PATH`; `tests/test_crc.py` runs it too):
-  `set -o pipefail; cargo test 2>&1 | grep "test result" && XHUB_REQUIRE_TOOLS=1 pytest -q 2>&1 | tail -5 && python3 tools/make_golden.py --check && wl-check .`
-  The plan's Global Constraints add the target build once a target crate exists (Task 10).
+  `set -o pipefail; cargo test 2>&1 | grep "test result" && cargo build --release -p xhub-standin --target thumbv8m.main-none-eabihf 2>&1 | tail -2 && XHUB_REQUIRE_TOOLS=1 pytest -q 2>&1 | tail -5 && python3 tools/make_golden.py --check && wl-check .`
+  CI runs the same target build; Task 16 adds `-p xhub-fw`.
 
 ## What is next
-1. Task 10: the stand-in's firmware.
-2. Tasks 11 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
+1. Task 11: the bench tools, which read `tools/standin.py`'s recordings (and settle XH-014's choice).
+2. Tasks 12 to 17 in order, one at a time on `build-1`; the hardware tasks wait for boards the PI orders.
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI

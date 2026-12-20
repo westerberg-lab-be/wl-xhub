@@ -1,0 +1,63 @@
+; The stand-in's photodiode edge stamp (design §5.4, §13 A4): each transition of one edge line,
+; stamped to the system cycle in which it arrived. Two state machines run this program on each
+; line, A from entry_a and B from entry_b, at clock divider 1, enabled in the same cycle.
+;
+; Why two: a machine that both counts and looks at the pin needs two instructions a loop, so it
+; looks every second cycle. B starts one cycle after A, so A looks in the odd cycles and B in the
+; even ones, and between them every cycle is looked at. The firmware keeps the earlier of their
+; two stamps of each transition (xhub_standin::EdgeMerge).
+;
+; Configuration:
+;   clock divider  1;
+;   JMP pin        the edge line's GPIO (lit = 1: the photodiode above its threshold, §5.4);
+;   shift          ISR shifts right; no autopush; the RX FIFO joined (8 words).
+;
+; The count: X starts at 0 and is decremented once every two cycles, without a pause: in each
+; loop, and in each record's eight cycles (four decrements). So a look in cycle c holds
+; X = -(c - first) / 2 (mod 2^32), first being the machine's first look (EDGE_FIRST_LOOK_A, _B).
+; A `jmp x--` that finds X = 0 falls through to the same place it would jump to, so X wraps
+; without a lost cycle.
+;
+; Each RX FIFO word, pushed three cycles after the look that saw the transition: bit 31 the level
+; the line went to (1 lit, 0 dark), bits 30..0 X's low 31 bits at that look. A look that sees
+; the line already lit at start-up gives one record of level 1. A transition that comes while
+; the machine is in a record's eight cycles is seen at the look that follows them.
+
+.program edge_stamp
+
+public entry_b:
+    set y, 1                    ; B only: one cycle behind A
+public entry_a:
+    set y, 1                    ; Y = 1, the level a rising record carries
+    set x, 0                    ; the count
+    jmp low
+rose:
+    in x, 31                    ; the count at the look that saw light
+    in y, 1                     ; level 1, at bit 31
+    push noblock                ; a full FIFO loses the record and sets FDEBUG.RXSTALL
+    jmp x-- rose_1              ; three decrements here, the fourth at high_x
+rose_1:
+    jmp x-- rose_2
+rose_2:
+    jmp x-- high_x
+high_x:
+    jmp x-- high
+high:
+    jmp pin high_x              ; still lit: count on
+fell:
+    in x, 31                    ; the count at the look that saw dark
+    in null, 1                  ; level 0, at bit 31
+    push noblock
+    jmp x-- fell_1              ; four decrements, the last falling through to low
+fell_1:
+    jmp x-- fell_2
+fell_2:
+    jmp x-- fell_3
+fell_3:
+    jmp x-- low
+.wrap_target
+low:
+    jmp pin rose                ; light
+low_x:
+    jmp x-- low                 ; still dark: count on
+.wrap

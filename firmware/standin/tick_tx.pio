@@ -1,0 +1,44 @@
+; The stand-in's tick transmitter (design §8.1, §8.2, §13 stage 2): the board's side of the link,
+; one tick byte a frame, timed by the stand-in's own crystal. One state machine.
+;
+; Configuration (xhub_pio::standin names each value):
+;   clock divider  pio_divider(LINK_BAUD): 6 state-machine cycles a bit;
+;   OUT base       the transmitter's GPIO; side-set base the same GPIO, as an output;
+;   shift          OSR shifts right (LSB first); no autopull, no autopush;
+;   before enable  one word in the TX FIFO, tick_tx_gap(divider): the gap's loop count.
+;
+; Every tick takes the gap's loop count + 60 state-machine cycles, 3000 system cycles at either
+; divider (one frame period at 150 MHz and 50 kHz), whatever the FIFO holds: the pull never
+; blocks, so a late CPU cannot move a tick. Each word the firmware writes holds the tick byte in
+; bits 7..0 and TICK_FED (bit 8). An empty FIFO gives X, cleared just before, so that tick goes
+; out as 0x00 and the word pushed back lacks bit 8: an underrun, which the firmware counts. The
+; word each tick sent is pushed to the RX FIFO in the cycle before its start bit, so the firmware
+; counts ticks from the pushes (a push to a full RX FIFO is lost and sets FDEBUG.RXSTALL, RP2350
+; data sheet §11.4.6.2, p. 807).
+;
+; Cycle by cycle in state-machine cycles, from the loop's first instruction in cycle c:
+;   c             lit (the stop bit, then the gap); X = the gap's count
+;   c + 1 .. c + Y + 1   the gap (Y = the gap's count)
+;   c + Y + 2 .. c + Y + 5   clear X, pull, copy to the ISR, push
+;   c + Y + 6     the start bit begins: the tick instant (the board's sample instant, §8.1)
+;   c + Y + 12 + 6k   data bit k begins (k = 0..7)
+;   c + Y + 60    lit again: the next tick's loop
+
+.program tick_tx
+.side_set 1 opt
+
+    pull block                  ; the gap's loop count, written once before enable
+    mov y, osr                  ; kept in Y
+.wrap_target
+    mov x, y        side 1      ; lit: the stop bit and the gap
+gap:
+    jmp x-- gap                 ; Y + 1 cycles
+    set x, 0                    ; an empty FIFO sends 0x00 and pushes 0
+    pull noblock                ; the next word, or X
+    mov isr, osr
+    push noblock                ; the word this tick sends, for the firmware's count
+    set x, 7        side 0 [5]  ; the start bit
+bitloop:
+    out pins, 1                 ; a data bit, LSB first
+    jmp x-- bitloop [4]         ; six cycles a bit
+.wrap

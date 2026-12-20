@@ -12,4 +12,5 @@ pub mod consts;
 pub mod crc;
 pub mod digital;
 pub mod frame;
+pub mod record;
 pub mod slow;

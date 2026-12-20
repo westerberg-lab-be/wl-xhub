@@ -8,12 +8,17 @@
 //! - [`sample_timer`] raises CONVST R − 1 more times a frame, 3000 / R system cycles apart (§6);
 //! - [`link_tx`] sends the hub's bytes, 8N1, LSB first, light = 1 (§8).
 //!
+//! The bench stand-in's programs (Task 10) are assembled here too, in [`standin`], from the
+//! `.pio` files in `firmware/standin/`.
+//!
 //! The host tests (`tests/test_pio.py`) run the words this crate's `pio_words` binary prints on
 //! the interpreter in `tests/pio_block.py`, cycle by cycle. Every timing here is in state-machine
 //! or system clock cycles of that interpreter: a statement about the programs, never a time
 //! measured on silicon (the tick-to-sample delay is measured per unit in L2, design §13).
 
 #![no_std]
+
+pub mod standin;
 
 use xhub_link::consts::{FRAME_RATE_HZ, LINK_BAUD};
 

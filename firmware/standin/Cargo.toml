@@ -1,0 +1,32 @@
+[package]
+name = "xhub-standin"
+version = "0.1.0"
+description = "The bench stand-in (design section 13 stage 2): a Pico 2 that sends the hub ticks with commands, receives its frames, stamps the photodiode edge lines and streams records of all three over USB"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The library (src/lib.rs) is no_std and runs on the host in tests/standin.rs; the binary
+# (src/main.rs) is the Pico 2's firmware, built with
+# `cargo build --release -p xhub-standin --target thumbv8m.main-none-eabihf`, and on the host is an
+# empty program.
+[dependencies]
+xhub-link = { path = "../link" }
+xhub-pio = { path = "../pio" }
+
+# The Pico 2's crates, for the target only (docs/dependencies.md has each one's license).
+[target.'cfg(target_os = "none")'.dependencies]
+# The RP2350's HAL: clocks, GPIO, the PIO blocks, the second core, the USB device and the boot
+# image definition. rt and critical-section-impl as rp-hal's own examples build it.
+rp235x-hal = { version = "0.4", features = ["rt", "critical-section-impl"] }
+# The HAL takes PIO programs from pio 0.3; xhub-pio assembles with 0.4, so main.rs copies each
+# program into 0.3's type. Same authors, same instruction encoding.
+pio03 = { package = "pio", version = "0.3" }
+# The program type xhub-pio gives, named for that copy; already in the tree through xhub-pio.
+pio04 = { package = "pio", version = "0.4" }
+# Cortex-M33 start-up and the interrupt-free core peripherals (the HAL builds on both).
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+# The USB device stack and its CDC-ACM serial class, the versions the HAL implements.
+usb-device = "0.3"
+usbd-serial = "0.2"

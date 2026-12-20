@@ -1,8 +1,8 @@
 name: CI
 
 # The repository's suites, on every push and pull request. The manifest has its own workflow
-# (manifest.yml). Later tasks add to this job: the firmware's target build (Task 10, the stand-in;
-# Task 16, the hub), and the KiCad 10.0.5 and ngspice installs (Tasks 12 and 14) before their
+# (manifest.yml). Later tasks add to this job: the hub's firmware to the target build (Task 16), and
+# the KiCad 10.0.5 and ngspice installs (Tasks 12 and 14) before their
 # first marked tests. XHUB_REQUIRE_TOOLS=1 is set from the start, so a marked test that lands
 # before its tool's install fails here rather than skipping.
 
@@ -25,6 +25,11 @@ jobs:
 
       - name: cargo test
         run: cargo test --locked
+
+      # The stand-in's firmware for the Pico 2 (Task 10): built, never flashed here. Its target
+      # crates are built only for this target.
+      - name: Target build
+        run: cargo build --locked --release -p xhub-standin --target thumbv8m.main-none-eabihf
 
       - uses: actions/setup-python@v5
         with:

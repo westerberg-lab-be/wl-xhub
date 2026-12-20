@@ -125,5 +125,11 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
   needed a fix.
 - **The 12.5 MBd fallback** (Call 11): on the hub it is the PIO clock divider of the tick receiver and
   the transmitter (2 instead of 1), from `LINK_BAUD`; nothing else about the format changes.
+- **A receiver of back-to-back bytes must loop in fewer cycles than a byte** (Task 10, found on the
+  interpreter): the stand-in's `frame_rx.pio` first copied the hub's `tick_rx`, 60 PIO cycles a byte,
+  and at the 12.5 MBd fallback's no-idle frames (or any back-to-back bytes) a transmitter whose clock runs
+  100 ppm fast brought each start edge 0.006 cycles early, until the receiver fell a whole byte behind and
+  read a framing error. Its loop is now 59 cycles, so it waits for each start edge; your board's frame
+  receiver will want the same (`firmware/standin/frame_rx.pio`, `tests/test_standin_pio.py`).
 - **Down, on the hub's side:** the hub counts the link as Down when no tick has come for 5.5 frame
   periods (110 µs); four lost ticks are a break, five are Down (§8.7, the hub's own call).

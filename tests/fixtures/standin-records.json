@@ -1,0 +1,295 @@
+{
+ "note": "Records of the bench stand-in (firmware/link/src/record.rs; tools/standin.py), written by `python3 tools/standin.py fixture --write`. Rust and Python must both write each good case's bytes and read them back, and refuse each bad case for its reason.",
+ "record_sync": 90,
+ "record_max": 54,
+ "chunks_max": 16,
+ "cases": [
+  {
+   "name": "frame_v1_2_nine_channels",
+   "hex": "5a0123840b000000000000a5170900000100ffffff7f6786008064009cff0040000103002d8def00",
+   "record": {
+    "kind": "frame",
+    "tick_cycle": 2948,
+    "bytes": "a5170900000100ffffff7f6786008064009cff0040000103002d8d"
+   }
+  },
+  {
+   "name": "frame_the_longest",
+   "hex": "5a0131ffffffffffffffffa5fc10f8fff9fffafffbfffcfffdfffeffffff00000100020003000400050006000700ffff000344da6fa6",
+   "record": {
+    "kind": "frame",
+    "tick_cycle": 18446744073709551615,
+    "bytes": "a5fc10f8fff9fffafffbfffcfffdfffeffffff00000100020003000400050006000700ffff000344da"
+   }
+  },
+  {
+   "name": "frame_of_one_byte",
+   "hex": "5a01090000000000000000a507cc",
+   "record": {
+    "kind": "frame",
+    "tick_cycle": 0,
+    "bytes": "a5"
+   }
+  },
+  {
+   "name": "bad_frame_no_sync",
+   "hex": "5a020d3c170000000000000100000000d4ce",
+   "record": {
+    "kind": "bad_frame",
+    "tick_cycle": 5948,
+    "why": "no_sync"
+   }
+  },
+  {
+   "name": "bad_frame_short",
+   "hex": "5a020df42200000000000002000000007d93",
+   "record": {
+    "kind": "bad_frame",
+    "tick_cycle": 8948,
+    "why": "short"
+   }
+  },
+  {
+   "name": "bad_frame_bad_layout",
+   "hex": "5a020dac2e000000000000034900000085f5",
+   "record": {
+    "kind": "bad_frame",
+    "tick_cycle": 11948,
+    "why": "bad_layout",
+    "byte_2": 73
+   }
+  },
+  {
+   "name": "bad_frame_bad_nch",
+   "hex": "5a020d643a000000000000041100000007bc",
+   "record": {
+    "kind": "bad_frame",
+    "tick_cycle": 14948,
+    "why": "bad_nch",
+    "n_ch": 17
+   }
+  },
+  {
+   "name": "bad_frame_bad_crc",
+   "hex": "5a020dffffffffffffffff053412cdabcff7",
+   "record": {
+    "kind": "bad_frame",
+    "tick_cycle": 18446744073709551615,
+    "why": "bad_crc",
+    "got": 4660,
+    "want": 43981
+   }
+  },
+  {
+   "name": "bad_frame_dark_stop_bit",
+   "hex": "5a020d000000000001000006a5000000d0b2",
+   "record": {
+    "kind": "bad_frame",
+    "tick_cycle": 1099511627776,
+    "why": "dark_stop_bit",
+    "byte": 165
+   }
+  },
+  {
+   "name": "edge_pd1_lit",
+   "hex": "5a030a000165000000000000007ead",
+   "record": {
+    "kind": "edge",
+    "line": 0,
+    "lit": true,
+    "cycle": 101
+   }
+  },
+  {
+   "name": "edge_pd2_dark",
+   "hex": "5a030a010003000000000100005b13",
+   "record": {
+    "kind": "edge",
+    "line": 1,
+    "lit": false,
+    "cycle": 1099511627779
+   }
+  },
+  {
+   "name": "edge_at_the_top",
+   "hex": "5a030a0101ffffffffffffffffdca1",
+   "record": {
+    "kind": "edge",
+    "line": 1,
+    "lit": true,
+    "cycle": 18446744073709551615
+   }
+  },
+  {
+   "name": "command_pd_thresh_819_2048",
+   "hex": "5a040fb4800000000000002123262e2020381ffc",
+   "record": {
+    "kind": "command",
+    "tick_cycle": 32948,
+    "chunks": "2123262e202038"
+   }
+  },
+  {
+   "name": "command_lever_thresh_defaults",
+   "hex": "5a04106c8c000000000000233020202133262d2f4b",
+   "record": {
+    "kind": "command",
+    "tick_cycle": 35948,
+    "chunks": "233020202133262d"
+   }
+  },
+  {
+   "name": "command_sixteen_chunks",
+   "hex": "5a041801000000000000003f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f438f",
+   "record": {
+    "kind": "command",
+    "tick_cycle": 1,
+    "chunks": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f"
+   }
+  },
+  {
+   "name": "lost_counts",
+   "hex": "5a050c0100000002000000030000005636",
+   "record": {
+    "kind": "lost",
+    "records": 1,
+    "underruns": 2,
+    "overflows": 3
+   }
+  },
+  {
+   "name": "lost_at_the_top",
+   "hex": "5a050cffffffff00000000ffffffff56dd",
+   "record": {
+    "kind": "lost",
+    "records": 4294967295,
+    "underruns": 0,
+    "overflows": 4294967295
+   }
+  },
+  {
+   "name": "send_ping",
+   "hex": "5a810222228825",
+   "record": {
+    "kind": "send",
+    "chunks": "2222"
+   }
+  },
+  {
+   "name": "send_one_chunk",
+   "hex": "5a810120a5d7",
+   "record": {
+    "kind": "send",
+    "chunks": "20"
+   }
+  },
+  {
+   "name": "send_lever_thresh_defaults",
+   "hex": "5a8108233020202133262d1b10",
+   "record": {
+    "kind": "send",
+    "chunks": "233020202133262d"
+   }
+  },
+  {
+   "name": "refused_no_sync",
+   "hex": "a50123840b000000000000a5170900000100ffffff7f6786008064009cff0040000103002d8def00",
+   "error": "no_sync"
+  },
+  {
+   "name": "refused_crc_flipped",
+   "hex": "5a0123840b000000000000a5170900000100ffffff7f6786008064009cff0040000103002d8def01",
+   "error": "bad_crc"
+  },
+  {
+   "name": "refused_a_payload_bit_flipped",
+   "hex": "5a0123840b000000000000a5170900000100ffffef7f6786008064009cff0040000103002d8def00",
+   "error": "bad_crc"
+  },
+  {
+   "name": "refused_unknown_kind",
+   "hex": "5a060400000000f70a",
+   "error": "unknown_kind"
+  },
+  {
+   "name": "refused_kind_0x82",
+   "hex": "5a820121d49e",
+   "error": "unknown_kind"
+  },
+  {
+   "name": "refused_edge_of_nine_bytes",
+   "hex": "5a0309000000000000000000fb89",
+   "error": "bad_length"
+  },
+  {
+   "name": "refused_frame_with_no_bytes",
+   "hex": "5a010805000000000000003def",
+   "error": "bad_length"
+  },
+  {
+   "name": "refused_send_of_seventeen",
+   "hex": "5a811121212121212121212121212121212121216c4e",
+   "error": "bad_length"
+  },
+  {
+   "name": "refused_send_of_none",
+   "hex": "5a8100a635",
+   "error": "bad_length"
+  },
+  {
+   "name": "refused_edge_line_2",
+   "hex": "5a030a020105000000000000004cfe",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_edge_level_2",
+   "hex": "5a030a00020500000000000000820d",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_command_chunk_without_flag",
+   "hex": "5a040a05000000000000002101966c",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_send_chunk_with_bit_6",
+   "hex": "5a810161408f",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_bad_frame_why_7",
+   "hex": "5a020d05000000000000000700000000af49",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_bad_frame_why_0",
+   "hex": "5a020d050000000000000000000000007b2e",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_no_sync_with_a_value",
+   "hex": "5a020d050000000000000001010000009ef2",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_bad_layout_wider_than_a_byte",
+   "hex": "5a020d0500000000000000030001000099f7",
+   "error": "bad_value"
+  },
+  {
+   "name": "refused_bad_nch_with_b",
+   "hex": "5a020d050000000000000004110001005ff9",
+   "error": "bad_value"
+  },
+  {
+   "name": "short_header_only",
+   "hex": "5a0123",
+   "error": "short"
+  },
+  {
+   "name": "short_one_byte_missing",
+   "hex": "5a0123840b000000000000a5170900000100ffffff7f6786008064009cff0040000103002d8def",
+   "error": "short"
+  }
+ ]
+}
