@@ -90,18 +90,31 @@ third_party:
       0.3's type, so pio 0.3 comes with it and src/main.rs copies
       xhub-pio's 0.4 programs into that type. Its tree (rp235x-pac,
       BSD-3-Clause; the rest MIT or MIT OR Apache-2.0) is in the image (docs/dependencies.md).
+      The hub's firmware (firmware/hub, Task 16) uses it too, for the same
+      chip: I2C, the chip's ADC and the watchdog besides, with embedded-hal
+      (1.0, already in its tree) named to call the pin and I2C traits.
   - name: cortex-m-rt
     constraint: "0.7"
     why: >-
-      The stand-in's Cortex-M33 start-up (reset handler, vector table,
-      link.x), with cortex-m (0.7) for the core's intrinsics; the HAL builds
-      on both. MIT OR Apache-2.0 (docs/dependencies.md).
+      The stand-in's and the hub's Cortex-M33 start-up (reset handler,
+      vector table, link.x), with cortex-m (0.7) for the core's intrinsics;
+      the HAL builds on both. MIT OR Apache-2.0 (docs/dependencies.md).
   - name: usbd-serial
     constraint: "0.2"
     why: >-
       The stand-in's USB serial port (CDC-ACM), over usb-device (0.3), the
       stack the HAL implements: its records to the PC and the PC's commands
       back (tools/standin.py). MIT (docs/dependencies.md).
+  - name: toml
+    constraint: "1"
+    why: >-
+      Build time only (a build-dependency of firmware/hub, never in the
+      image): build.rs reads hardware/hub/pinmap.toml, so the firmware's
+      pins come from the one map the schematic is held to and a net missing
+      there fails the build (preflight F8). Features std, parse and serde
+      only. MIT OR Apache-2.0; its tree (toml_parser, toml_datetime,
+      serde_spanned, serde_core, winnow) is MIT or MIT OR Apache-2.0
+      (docs/dependencies.md).
   - name: numpy
     constraint: "==2.3.5"
     why: >-
@@ -247,6 +260,18 @@ tools:
       stand-in's firmware below a header naming its origin, with one line
       changed: .text aligned to 8, which the linker otherwise warns of
       (docs/dependencies.md, Copied files).
+    forked_from:
+      package: rp-hal
+      at: rp235x-hal-examples/memory.x
+      commit: 95ac6b7d593bddb0f0b3ac33b912b7bf672798ec
+  - name: hub-memory-x
+    at: firmware/hub/memory.x
+    topics: [firmware, rp2350]
+    what: >-
+      The stand-in's copy of rp-hal's memory map (standin-memory-x), copied
+      again for the hub's firmware with one line more changed: FLASH ends
+      4 KiB short of 2 MiB, so the last sector, the unit block's, is never
+      part of an image (docs/dependencies.md, Copied files).
     forked_from:
       package: rp-hal
       at: rp235x-hal-examples/memory.x

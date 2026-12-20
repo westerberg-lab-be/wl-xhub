@@ -12,3 +12,6 @@ publish.workspace = true
 [dependencies]
 pio = "0.4"
 xhub-link = { path = "../link" }
+# For the hub's R only (`xhub_core::fir::R`, the one place it is set), which `pio_words --config`
+# prints for tests/test_pio.py's ADC readout; no_std, already in the workspace.
+xhub-core = { path = "../core" }

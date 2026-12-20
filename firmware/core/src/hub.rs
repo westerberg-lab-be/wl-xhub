@@ -22,7 +22,8 @@
 //!   block's calibration first, so its clip flag is judged after it (Call 7, Task 5). **Channel 8**
 //!   is the lever's code from the booth readings, or `0x8000` with reason 1, 2 or 4 in exactly the
 //!   frames the debounce says the lever is not measured, so channel 8 and bit 8 agree frame by
-//!   frame (§5.6, §8.8).
+//!   frame (§5.6, §8.8). Once the firmware's start-up check of the ADC has failed
+//!   ([`Hub::adc_failed_self_check`], Task 16) a missing lever reading is reason 5, not 4.
 //! - **Latches** (§8.7): a channel's not-measured and clip flags stay set until the sub-slot that
 //!   carries them (19 for channels 0-7, 26 for 8-15) has gone out; its reason is the latest since
 //!   its sub-slot (20, 21, 27 or 28) went out, 0 if none. `clip_in` (preflight F5a) adds clip
@@ -90,6 +91,8 @@ pub struct Hub {
     nm_latch: u16,
     clip_latch: u16,
     reasons: [u8; N_CH_MAX],
+    /// The ADC failed the firmware's start-up check: a missing lever reading is reason 5.
+    adc_failed: bool,
 }
 
 impl Hub {
@@ -113,6 +116,7 @@ impl Hub {
             nm_latch: 0,
             clip_latch: 0,
             reasons: [0; N_CH_MAX],
+            adc_failed: false,
         }
     }
 
@@ -135,6 +139,13 @@ impl Hub {
     /// The last command's acknowledgement as sub-slot 13 sends it.
     pub const fn ack(&self) -> Ack {
         self.ack
+    }
+
+    /// The ADC failed the firmware's start-up check (Task 16): from now on channel 8 without a
+    /// reading is "not measured", reason 5 (self-check failed), as the firmware sends channels
+    /// 0-6 then. It lasts until the hub restarts, when the check runs again.
+    pub fn adc_failed_self_check(&mut self) {
+        self.adc_failed = true;
     }
 
     /// Lost or doubled ticks counted, wrapping (sub-slot 22's low byte).
@@ -235,7 +246,7 @@ impl Hub {
                     s => s,
                 }
             } else {
-                lever_sample(self.debounce.lever_not_measured(), booth.lever_code)
+                lever_sample(self.debounce.lever_not_measured(), booth.lever_code, self.adc_failed)
             };
             let w = to_wire(sample);
             channels[k] = w.code;
@@ -316,12 +327,14 @@ impl Hub {
 }
 
 /// Channel 8's sample: the lever's code, or not measured with the debounce's cause as its reason:
-/// 1 sensor absent (the plug), 2 sensor fault (the booth supply), 4 ADC fault (no conversion).
-fn lever_sample(nm: Option<LeverNm>, code: Option<i16>) -> Sample {
+/// 1 sensor absent (the plug), 2 sensor fault (the booth supply), 4 ADC fault (no conversion), or
+/// 5 when there was none because the ADC failed its start-up check (`adc_failed`).
+fn lever_sample(nm: Option<LeverNm>, code: Option<i16>, adc_failed: bool) -> Sample {
+    let no_reading = if adc_failed { Reason::SelfCheck } else { Reason::AdcFault };
     match (nm, code) {
         (Some(LeverNm::Absent), _) => Sample::NotMeasured(Reason::Absent),
         (Some(LeverNm::SupplyFault), _) => Sample::NotMeasured(Reason::Fault),
-        (Some(LeverNm::NoReading), _) | (None, None) => Sample::NotMeasured(Reason::AdcFault),
+        (Some(LeverNm::NoReading), _) | (None, None) => Sample::NotMeasured(no_reading),
         (None, Some(c)) => Sample::Value(c),
     }
 }

@@ -12,13 +12,16 @@ each relative offset in OFFSETS_PPM, up to the sum, ±165 ppm.
 
 import hashlib
 import json
+import os
 import random
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
 
+import ads8588s as adc_model
 from pio_block import Block, Config, Program, Waveform, level_at, rises
 from piosim import Unmodelled
 
@@ -107,13 +110,17 @@ def test_words_are_the_listing(programs):
                      0x4021, 0x4077, 0x8000, 0x0000, 0x4078, 0x8000], 1, 13),
         "sample_timer": ([0x80A0, 0xA0C7, 0x80A0, 0x20C0, 0xA027, 0xA146, 0x0046, 0xBB27, 0x1086], 3, 8),
         "link_tx": ([0x9DA0, 0xF527, 0x6001, 0x0442], 0, 3),
+        # Two side-set bits, not optional: bits 12..11 side-set (CS, SCLK), 10..8 delay.
+        "adc": ([0x38A2, 0x580F, 0x5871, 0x9000, 0xF043, 0xF02F, 0xA342, 0x5002,
+                 0x1246, 0x8000, 0xE02F, 0x0187, 0xA942, 0x3822], 0, 13),
     }
     assert set(programs) == set(expect)
     for name, (words, target, wrap) in expect.items():
         p = programs[name]
         assert [hex(w) for w in p.words] == [hex(w) for w in words], name
         assert (p.wrap_target, p.wrap) == (target, wrap), name
-        assert (p.sideset_count, p.sideset_optional, p.sideset_pindirs) == (2, True, False), name
+        side = (2, False, False) if name == "adc" else (2, True, False)
+        assert (p.sideset_count, p.sideset_optional, p.sideset_pindirs) == side, name
 
 
 def test_tick_rx_and_sample_timer_share_one_block(programs):
@@ -315,8 +322,9 @@ def test_a_27_byte_frame_takes_1620_cycles(programs):
 def test_fallback_is_the_divider(programs, config):
     assert config["pio_divider"] == {"25000000": 1, "12500000": 2}
     assert config["CYCLES_PER_BIT"] == 6
-    # One set of words for both rates: pio_words has no per-rate variant to choose.
-    assert set(programs) == {"tick_rx", "sample_timer", "link_tx"}
+    # One set of words for both rates: pio_words has no per-rate variant to choose (adc, Task 16,
+    # runs at divider 1 whatever the link's rate).
+    assert set(programs) == {"tick_rx", "sample_timer", "link_tx", "adc"}
     # A 25-byte frame of v1.2's fallback layout: 1500 PIO cycles at divider 2, 3000 system
     # cycles, the whole 20 µs frame (ARITH, design §8.3).
     assert frame_time(programs, 25, divider=2) == 25 * 60 * 2 == 3000 == FRAME
@@ -418,3 +426,250 @@ def test_interpreter_refuses_what_it_does_not_model(word):
 def test_interpreter_refuses_a_fractional_divider():
     with pytest.raises(Unmodelled):
         Block().add(_hand([0x0000]), Config(divider=1.5))
+
+
+# --- the ADC readout (Task 16) ------------------------------------------------------------------
+#
+# tick_rx, sample_timer and adc run on one interpreter block with the hub's own GPIO numbers from
+# hardware/hub/pinmap.toml; adc is in the other PIO block on the board, which changes nothing here
+# (it uses no IRQ flag). The ADS8588S is tests/ads8588s.py: the data sheet's timing, worst case,
+# with every figure quoted from SBAS642A there.
+
+PINMAP = tomllib.loads((ROOT / "hardware" / "hub" / "pinmap.toml").read_text())
+GPIO = PINMAP["gpio"]
+BOOTH = ("BUTTON_N", "LEVER_PRESENT_N", "BUTTON_PRESENT_N", "BOOTH_FAULT_N")
+CORNERS = {  # (tCONV, tD_CNBSY) in ns: SBAS642A §7.15, p. 13
+    "fast": (adc_model.T_CONV[0], 0.0),
+    "slow": (adc_model.T_CONV[1], adc_model.T_D_CNBSY),
+}
+
+
+def hub_run(programs, config, *, ticks, corner, edge_at=1, ppm=0, booth=None, seed=0):
+    """`ticks` tick bytes, one a frame on the board's clock, into tick_rx; sample_timer at the
+    hub's R; adc reading a modelled ADS8588S whose every conversion has random results. Returns
+    the block, the adc machine and the model."""
+    t_conv, t_cnbsy = CORNERS[corner]
+    rng = random.Random(seed)
+    results = [[rng.randrange(-32768, 32768) for _ in range(8)] for _ in range(4 * ticks + 8)]
+    model = adc_model.Ads8588s(GPIO["CONVST"], GPIO["ADC_CS"], GPIO["ADC_SCLK"], results,
+                               t_conv_ns=t_conv, t_cnbsy_ns=t_cnbsy, edge_at=edge_at)
+    scale = 1 + ppm * 1e-6
+    starts = [(40 + 0.37 + i * FRAME * scale, rng.randrange(256)) for i in range(ticks)]
+    inputs = {GPIO["TICK_RX"]: uart(starts, 6 * scale)}
+    base = GPIO["ADC_DOUTA"]
+    for gpio in range(base, base + config["adc"]["LEVELS_COUNT"]):
+        inputs[gpio] = Waveform(0)
+    inputs.update(booth or {})
+    inputs[GPIO["ADC_DOUTA"]] = model.dout("A")
+    inputs[GPIO["ADC_DOUTB"]] = model.dout("B")
+    inputs[GPIO["ADC_BUSY"]] = model.busy()
+    block = Block(inputs)
+    model.bind(block)
+    block.add(programs["tick_rx"], Config(in_base=GPIO["TICK_RX"], jmp_pin=GPIO["TICK_RX"],
+                                          sideset_base=GPIO["CONVST"]))
+    timer = block.add(programs["sample_timer"], Config(sideset_base=GPIO["CONVST"]))
+    timer.queue_tx(config["sample_timer_config"][str(config["adc"]["R"])])
+    sm = block.add(programs["adc"], Config(in_base=base, sideset_base=GPIO["ADC_CS"]))
+    block.run(int(starts[-1][0] + FRAME * scale) + 200)
+    return block, sm, model
+
+
+def records(sm, config):
+    n = config["adc"]["RECORD_WORDS"]
+    words = [w for _, w in sm.pushes]
+    return [words[i:i + n] for i in range(0, len(words) - n + 1, n)]
+
+
+def split(word):
+    """A data word as (DOUTA's result, DOUTB's result), each a signed 16-bit code; the Rust's
+    xhub_pio::adc_split, written again from adc.pio's comment."""
+    a = b = 0
+    for i in range(16):
+        a |= ((word >> (2 * i)) & 1) << (15 - i)
+        b |= ((word >> (2 * i + 1)) & 1) << (15 - i)
+    return tuple(v - 0x10000 if v & 0x8000 else v for v in (a, b))
+
+
+def reads(model):
+    """Each read, as pad times: (CS fall, CS rise, SCLK rises and falls between)."""
+    cs = model.pad_edges(GPIO["ADC_CS"])
+    sclk = model.pad_edges(GPIO["ADC_SCLK"])
+    out = []
+    for fall, rise in zip(cs.falls, cs.rises[len(cs.rises) - len(cs.falls):]):
+        out.append((fall, rise, [r for r in sclk.rises if fall < r < rise],
+                    [f for f in sclk.falls if fall < f < rise]))
+    return out
+
+
+@pytest.mark.parametrize("edge_at", (0, 1))
+@pytest.mark.parametrize("corner", sorted(CORNERS))
+def test_adc_readout_meets_the_data_sheet(programs, config, corner, edge_at):
+    """Every pulse width and set-up time the readout makes, against SBAS642A's minimums (each
+    quoted in tests/ads8588s.py with its page), at both ends of the conversion time and under
+    either reading of when an output reaches its pad; and every result read is the one converted."""
+    ticks = 4
+    block, sm, model = hub_run(programs, config, ticks=ticks, corner=corner, edge_at=edge_at)
+    m = adc_model
+    t_conv, t_cnbsy = CORNERS[corner]
+    starts = model.conversions()
+    r = config["adc"]["R"]
+    assert model.violations == []
+    assert len(starts) == ticks * r
+
+    convst = model.pad_edges(GPIO["CONVST"])
+    for rise, fall in zip(convst.rises, convst.falls):
+        assert adc_model.ns(fall - rise) >= m.T_PH_CN, "tPH_CN: CONVST high 25 ns (p. 11)"
+    for fall, rise in zip(convst.falls, convst.rises[1:]):
+        assert adc_model.ns(rise - fall) >= m.T_PL_CN, "tPL_CN: CONVST low 25 ns (p. 11)"
+    for a, b in zip(starts, starts[1:]):
+        assert adc_model.ns(b - a) >= m.T_CYC, "tCYC: 5 us with the read during conversion (p. 13)"
+        busy_fall = a + (t_cnbsy + t_conv) / adc_model.NS_PER_CYCLE
+        assert adc_model.ns(b - busy_fall) >= m.T_ACQ, "tACQ: 1 us, BUSY falling to CONVST (p. 11)"
+
+    got = reads(model)
+    assert len(got) == len(starts), "one read in each conversion"
+    for c, (cs_fall, cs_rise, sclk_rises, sclk_falls) in zip(starts, got):
+        busy_fall = c + (t_cnbsy + t_conv) / adc_model.NS_PER_CYCLE
+        assert adc_model.ns(cs_fall - c) >= m.T_DZ_CNCS, "tDZ_CNCS: CONVST to CS 10 ns (p. 11)"
+        assert adc_model.ns(busy_fall - cs_rise) >= m.T_DZ_CSBSY, "tDZ_CSBSY: CS to BUSY 40 ns (p. 11)"
+        assert len(sclk_rises) == 64, "16 SCLKs a channel on each line, four channels"
+        first = min(sclk_rises[0], sclk_falls[0])
+        assert first == sclk_falls[0], "SCLK idles high: its first edge after CS falls is a fall"
+        assert adc_model.ns(first - cs_fall) >= m.T_SU_CSCK, "tSU_CSCK: 8 ns (p. 12)"
+        assert adc_model.ns(cs_rise - sclk_rises[-1]) >= m.T_HT_CKCS, "tHT_CKCS: 10 ns (p. 12)"
+        for f, rr, f2 in zip(sclk_falls, sclk_rises, sclk_falls[1:]):
+            period = adc_model.ns(f2 - f)
+            assert period >= m.T_SCLK, "tSCLK: 50 ns (p. 12)"
+            assert m.T_PL_SCLK[0] <= adc_model.ns(rr - f) / period <= m.T_PL_SCLK[1], "tPL_SCLK (p. 12)"
+            assert m.T_PH_SCLK[0] <= adc_model.ns(f2 - rr) / period <= m.T_PH_SCLK[1], "tPH_SCLK (p. 12)"
+        for a, b in zip(sclk_rises, sclk_rises[1:]):
+            assert adc_model.ns(b - a) >= m.T_SCLK, "tSCLK: 50 ns (p. 12)"
+
+    # Every bit of every read was taken inside its valid window (the model logs a violation
+    # otherwise), once on each line, and the results are the conversions'.
+    assert len(model.samples) == 2 * 64 * len(starts)
+    recs = records(sm, config)
+    assert len(recs) == len(starts)
+    for k, rec in enumerate(recs[1:], start=1):
+        previous = model.results[k - 1]
+        assert [split(w) for w in rec[1:]] == [(previous[w], previous[w + 4]) for w in range(4)], k
+
+
+@pytest.mark.parametrize("ppm", (-165, 0, 165))
+@pytest.mark.parametrize("corner", sorted(CORNERS))
+def test_adc_readout_fits_r_conversions(programs, config, corner, ppm):
+    """The hub's R conversions a frame, each read during the next: the R reads begun in a frame
+    period all end inside the 3000 cycles from its first CONVST, so the readout never reaches into
+    the next tick, at either end of the data sheet's conversion time."""
+    r = config["adc"]["R"]
+    assert r == 3  # the hub's R (firmware/core/src/fir.rs), as Task 12 chose it
+    ticks = 3
+    block, sm, model = hub_run(programs, config, ticks=ticks, corner=corner, ppm=ppm, seed=ppm)
+    assert model.violations == []
+    starts = model.conversions()
+    got = reads(model)
+    assert len(starts) == len(got) == ticks * r
+    for t in range(ticks):
+        first = starts[t * r]
+        mine = [(fall, rise) for fall, rise, _, _ in got if first <= fall < first + FRAME]
+        assert len(mine) == r
+        assert all(rise - first < FRAME for _, rise in mine), [rise - first for _, rise in mine]
+    # The read's length is the constant the firmware's deadline is built on.
+    for c, (fall, rise, _, _) in zip(starts, got):
+        assert rise - c <= config["adc"]["READ_CYCLES"] + 6  # BUSY's delay, the synchronizer, a cycle
+
+
+@pytest.mark.parametrize("corner", sorted(CORNERS))
+def test_booth_pins_read_at_the_sample_instant(programs, config, corner):
+    """Each record's first word holds the booth's pins as they stood at that conversion's sample
+    instant, CONVST's rising edge: a pin that changes 15 ns before it reads the new level, one that
+    changes 60 ns after it the old, whatever the pins do while the ADC is read."""
+    ticks = 4
+    # First, where the conversions fall (the booth's pins change nothing in the timing).
+    _, _, model = hub_run(programs, config, ticks=ticks, corner=corner)
+    convst = [c for c in model.conversions()]
+    rng = random.Random(0xB007)
+    pins = [GPIO[name] for name in BOOTH]
+    level = {p: rng.randrange(2) for p in pins}
+    initial = dict(level)
+    changes = {p: [] for p in pins}
+    expect = []
+    for c in convst:
+        for p in pins:  # some change just before the instant, the others never at it
+            if rng.random() < 0.5:
+                level[p] ^= 1
+                changes[p].append((c - 15 / adc_model.NS_PER_CYCLE, level[p]))
+        expect.append(dict(level))
+        for p in pins:  # and some just after it, then often while the ADC is read
+            if rng.random() < 0.5:
+                level[p] ^= 1
+                changes[p].append((c + 60 / adc_model.NS_PER_CYCLE, level[p]))
+            for t in (c + 150, c + 400, c + 700):
+                if rng.random() < 0.5:
+                    level[p] ^= 1
+                    changes[p].append((t, level[p]))
+    booth = {p: Waveform(initial[p], changes[p]) for p in pins}
+    block, sm, model = hub_run(programs, config, ticks=ticks, corner=corner, booth=booth)
+    assert model.conversions() == convst
+    recs = records(sm, config)
+    assert len(recs) == len(convst)
+    base = GPIO["ADC_DOUTA"]
+    for k, (rec, want) in enumerate(zip(recs, expect)):
+        assert {p: (rec[0] >> (p - base)) & 1 for p in pins} == want, f"conversion {k}"
+
+
+# --- The hub firmware's pins (Task 16) ------------------------------------------------------------
+
+def _check_hub_fw(pinmap, tmp_path):
+    """`cargo check -p xhub-fw` with `pinmap` (text) as the pin map; its result."""
+    cargo = shutil.which("cargo")
+    assert cargo, "cargo is not on PATH: this test builds the hub firmware against altered pin maps"
+    path = tmp_path / "pinmap.toml"
+    path.write_text(pinmap)
+    env = dict(os.environ, XHUB_PINMAP=str(path))
+    return subprocess.run([cargo, "check", "--quiet", "--locked", "-p", "xhub-fw"],
+                          capture_output=True, text=True, cwd=ROOT, env=env, timeout=900)
+
+
+def _without(text, net):
+    """The pin map with `net`'s line in [gpio] gone."""
+    lines = text.splitlines(keepends=True)
+    out = [l for l in lines if not l.startswith(f"{net} =") and not l.startswith(f"{net}=")]
+    assert len(out) == len(lines) - 1, net
+    return "".join(out)
+
+
+def _moved(text, net, gpio):
+    lines = [f"{net} = {gpio}\n" if l.startswith(f"{net} =") else l for l in text.splitlines(keepends=True)]
+    return "".join(lines)
+
+
+PINMAP_TEXT = (ROOT / "hardware" / "hub" / "pinmap.toml").read_text()
+
+
+def test_pins_from_the_pinmap_build(tmp_path):
+    """The real pin map builds the hub firmware."""
+    proc = _check_hub_fw(PINMAP_TEXT, tmp_path)
+    assert proc.returncode == 0, proc.stderr
+
+
+@pytest.mark.parametrize("net", [*BOOTH, "TICK_RX", "CONVST", "LINK_TX", "ADC_BUSY", "ADC_DOUTA", "ADC_CS"])
+def test_pins_from_the_pinmap(tmp_path, net):
+    """A net the firmware uses, gone from pinmap.toml, fails the build and the failure names it:
+    the booth's four included (brief, Task 16)."""
+    proc = _check_hub_fw(_without(PINMAP_TEXT, net), tmp_path)
+    assert proc.returncode != 0
+    assert f"{net} is not in [gpio]" in proc.stderr, proc.stderr[-2000:]
+
+
+@pytest.mark.parametrize("net, gpio, says", [
+    ("ADC_BUSY", 23, "ADC_BUSY must be ADC_DOUTA + ADC_BUSY_INDEX"),
+    ("ADC_DOUTB", 23, "ADC_DOUTB must be the GPIO after ADC_DOUTA"),
+    ("BUTTON_N", 23, "BUTTON_N must lie within ADC_DOUTA"),
+    ("BOOTH_FAULT_N", 3, "CONVST and BOOTH_FAULT_N are both GPIO3"),
+])
+def test_pins_the_programs_cannot_run_on_fail_the_build(tmp_path, net, gpio, says):
+    """A map that names every net but puts one where a PIO program cannot read it fails too."""
+    proc = _check_hub_fw(_moved(PINMAP_TEXT, net, gpio), tmp_path)
+    assert proc.returncode != 0
+    assert says in proc.stderr, proc.stderr[-2000:]

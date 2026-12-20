@@ -12,7 +12,8 @@
 //! each with `"public"`, its public labels' addresses (edge_stamp's two entry points).
 //!
 //! With `--config` it prints instead the constants the firmware configures the state machines
-//! with, the stand-in's under `"standin"`, so the tests run the programs as the firmware will.
+//! with, the stand-in's under `"standin"`, so the tests run the programs as the firmware will;
+//! under `"adc"` the readout's, with the hub's R (`xhub_core::fir::R`, the one place it is set).
 
 use std::fmt::Write as _;
 
@@ -21,6 +22,7 @@ use xhub_pio::standin::{
     TICK_PERIOD_CYCLES, tick_start_cycle, tick_tx_gap,
 };
 use xhub_pio::{
+    ADC_BUSY_INDEX, ADC_LEVELS_COUNT, ADC_READ_CYCLES, ADC_RECORD_WORDS, ADC_SCLK_CYCLES,
     CONVST_DELAY_CYCLES, CONVST_HIGH_CYCLES, CONVST_IRQ, CYCLES_PER_BIT, FRAMING_ERROR,
     SYS_CYCLES_PER_FRAME, pio_divider, programs, sample_timer_config,
 };
@@ -74,10 +76,14 @@ fn config_json() -> String {
          \"CONVST_HIGH_CYCLES\":{CONVST_HIGH_CYCLES},\"CONVST_IRQ\":{CONVST_IRQ},\
          \"FRAMING_ERROR\":{FRAMING_ERROR},\"SYS_CYCLES_PER_FRAME\":{SYS_CYCLES_PER_FRAME},\
          \"sample_timer_config\":{{{}}},\
-         \"pio_divider\":{{\"25000000\":{},\"12500000\":{}}},\"standin\":{}}}",
+         \"pio_divider\":{{\"25000000\":{},\"12500000\":{}}},\
+         \"adc\":{{\"BUSY_INDEX\":{ADC_BUSY_INDEX},\"LEVELS_COUNT\":{ADC_LEVELS_COUNT},\
+         \"RECORD_WORDS\":{ADC_RECORD_WORDS},\"SCLK_CYCLES\":{ADC_SCLK_CYCLES},\
+         \"READ_CYCLES\":{ADC_READ_CYCLES},\"R\":{}}},\"standin\":{}}}",
         timer.join(","),
         pio_divider(25_000_000),
         pio_divider(12_500_000),
+        xhub_core::fir::R,
         standin_json(),
     )
 }

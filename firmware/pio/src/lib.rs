@@ -1,12 +1,13 @@
 //! `xhub-pio`: the hub's PIO programs (design §6, §7, §8.1).
 //!
-//! Three programs, each in a `.pio` file beside this crate's manifest and assembled at compile
+//! Four programs, each in a `.pio` file beside this crate's manifest and assembled at compile
 //! time by `pio`'s `pio_file!`, so the firmware loads exactly the words the host tests run:
 //!
 //! - [`tick_rx`] receives the board's tick byte and raises CONVST a fixed delay after its start
 //!   edge, the sample instant (§6, §8.1);
 //! - [`sample_timer`] raises CONVST R − 1 more times a frame, 3000 / R system cycles apart (§6);
-//! - [`link_tx`] sends the hub's bytes, 8N1, LSB first, light = 1 (§8).
+//! - [`link_tx`] sends the hub's bytes, 8N1, LSB first, light = 1 (§8);
+//! - [`adc`] reads the ADS8588S during each conversion, and the booth's pins as it begins (Task 16).
 //!
 //! The bench stand-in's programs (Task 10) are assembled here too, in [`standin`], from the
 //! `.pio` files in `firmware/standin/`.
@@ -94,7 +95,50 @@ pub fn link_tx() -> pio::Program<32> {
     pio::pio_file!("link_tx.pio", select_program("link_tx")).program
 }
 
+/// The ADC readout, `adc.pio` (Task 16).
+pub fn adc() -> pio::Program<32> {
+    pio::pio_file!("adc.pio", select_program("adc")).program
+}
+
 /// Every program, by the name `pio_words` prints it under.
-pub fn programs() -> [(&'static str, pio::Program<32>); 3] {
-    [("tick_rx", tick_rx()), ("sample_timer", sample_timer()), ("link_tx", link_tx())]
+pub fn programs() -> [(&'static str, pio::Program<32>); 4] {
+    [("tick_rx", tick_rx()), ("sample_timer", sample_timer()), ("link_tx", link_tx()), ("adc", adc())]
+}
+
+/// `adc`'s IN-mapping index of the ADC's BUSY output: its `wait ... pin` operand. The IN base is
+/// DOUTA and DOUTB is the next GPIO, so BUSY must be the GPIO two above DOUTA (the firmware's
+/// `build.rs` refuses a pin map where it is not).
+pub const ADC_BUSY_INDEX: u8 = 2;
+
+/// How many GPIOs, from the IN base (DOUTA) up, `adc` reads into a record's first word as BUSY
+/// rises: its `in pins` count. The booth's four inputs must lie in that span (`build.rs` again).
+pub const ADC_LEVELS_COUNT: u8 = 15;
+
+/// RX FIFO words per conversion: the levels, then four words of two results each.
+pub const ADC_RECORD_WORDS: usize = 5;
+
+/// System cycles per SCLK: 4 low and 4 high, 53.3 ns against the ADS8588S's 50 ns minimum
+/// (SBAS642A §7.10, p. 12).
+pub const ADC_SCLK_CYCLES: u32 = 8;
+
+/// System cycles from the cycle in which `adc` first sees BUSY high to the end of the cycle in
+/// which CS rises, the read done: 3 to CS's fall, 3 more to SCLK's first fall, 64 SCLKs, and the
+/// last word's push, its 4-cycle low and 1 more (`adc.pio`'s timeline).
+pub const ADC_READ_CYCLES: u32 = 523;
+
+/// One record's data word taken apart: (DOUTA's result, DOUTB's result). Bit 2i of `word` is the
+/// DOUTA bit and bit 2i + 1 the DOUTB bit of the word's i-th SCLK, and the ADC sends each result
+/// MSB first (SBAS642A §8.4.2.3.3, p. 42), so the i-th SCLK carries bit 15 − i.
+pub const fn adc_split(word: u32) -> (i16, i16) {
+    (compress_even(word).reverse_bits() as i16, compress_even(word >> 1).reverse_bits() as i16)
+}
+
+/// Bits 0, 2, 4, ..., 30 of `x`, packed into bits 0..15.
+const fn compress_even(x: u32) -> u16 {
+    let mut x = x & 0x5555_5555;
+    x = (x | (x >> 1)) & 0x3333_3333;
+    x = (x | (x >> 2)) & 0x0F0F_0F0F;
+    x = (x | (x >> 4)) & 0x00FF_00FF;
+    x = (x | (x >> 8)) & 0x0000_FFFF;
+    x as u16
 }

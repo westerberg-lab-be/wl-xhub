@@ -378,12 +378,18 @@ should recreate (§8.3). Every analog input is protected against ±15 V and ESD 
   records it. A part that exceeds the bound goes back to wl-sync to re-run the margins before it is
   chosen.
 - **[call] Division of work:** PIO for the tick receiver and CONVST, the ADC readout, and the 25 MBd
-  transmitter; DMA between them. Core 0 builds frames and runs the mic FIR; core 1 does housekeeping
-  (ambient sensor, battery and temperature, commands, slow word). Nothing in the frame path allocates
-  or logs.
+  transmitter; DMA between them. Core 0 builds frames and runs the mic FIR, and parses commands and
+  builds the slow word inside the frame builder (the plan's Call 19); core 1 does housekeeping
+  (ambient sensor, battery and temperature, the threshold DAC). Nothing in the frame path allocates
+  or logs. As built (Task 16, `firmware/hub/src/main.rs`): PIO0 holds `tick_rx` and
+  `sample_timer`, PIO1 `adc` and `link_tx`; DMA rings carry the ADC's records and the tick words,
+  and one DMA transfer per frame queues it.
 - A watchdog resets a hung hub. Frames are queued by firmware each frame, never by a free-running DMA
   loop, so a dead core sends no stale frames: the PIO sends idle bytes, the board sees no frames and
-  writes the sentinel.
+  writes the sentinel. **Who feeds it** (preflight F5b, Call 12): core 1, through `Watch`, and only
+  while core 0 keeps queuing a frame for the ticks that come; once core 0 stops while ticks still
+  come, core 1 writes the idle byte and stops feeding, and the watchdog resets the hub (50 ms,
+  TARGET). A core 1 that hangs stops feeding it too.
 - Programming over SWD and USB; the USB port is covered and is for service only (§10).
 - **Sim first:** the frame builder, command parser, slow-word multiplexer and battery logic are plain
   Rust modules tested on the host against a simulated link, before any hardware exists.

@@ -116,8 +116,20 @@ cycles, microseconds against 25 ns.
   (tDZ_CNCS 10 ns) to BUSY's earliest fall (tCONV min 3.7 us) less tDZ_CSBSY 40 ns, 3.65 us: about
   0.2 us to spare. Data are taken on SCLK's rising edge: valid 15 ns after the previous one
   (tD_CKDO), so 38 ns of set-up at 53.3 ns.
+- **The readout as built** (Task 16, `firmware/pio/adc.pio`; interpreter cycles, ARITH): one
+  record of five words per conversion. As BUSY rises the machine reads GPIO 7-21 into word 0, the
+  booth's four pins among them, so the button, the plugs and the supply fault are read at the
+  sample instant; CS falls 3 cycles later and the four data words follow, 8 cycles a SCLK (SCLK
+  idles high; data taken on its rising edge), CS rising 523 cycles after BUSY is seen. Each record's
+  data are the previous conversion's. Against the data sheet in `tests/test_pio.py` (both corners of
+  tCONV, both edge timings): tDZ_CNCS 33-60 ns against 10; tDZ_CSBSY 200-402 ns against 40;
+  tSU_CSCK 20 ns against 8; tHT_CKCS 53.3 ns against 10; the R = 3 reads of a frame end 2524-2528
+  cycles after its first CONVST, inside its 3000. The ADC is reset at start (tPH_RST 50 ns, then
+  tD_RSTCN 25 us, p.13) and checked once (one conversion, BUSY, FRSTDATA high at CS and low after the
+  16th SCLK fall, p.14): a failure is reason 5 on every ADC channel (`firmware/hub/src/selfcheck.rs`).
 - **Latency it costs:** the sample taken at the tick is read during the next conversion and is in the
-  MCU about 6.667 + 3.453 = 10.1 us after the tick (ARITH). Add the on-chip filter's 19 us group delay
+  MCU about 6.667 + 3.453 = 10.1 us after the tick (ARITH); core 0 waits for it at most 12.174 us
+  from reading the tick word (`RECORD_WAIT_NS`, ARITH), else reason 4. Add the on-chip filter's 19 us group delay
   (typical) for an analog step. wl-sync's joystick budget assumed 5 us for conversion and readout
   (`docs/asks/wl-sync.md`, XH-021).
 

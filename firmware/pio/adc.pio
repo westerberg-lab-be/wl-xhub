@@ -1,0 +1,59 @@
+; The hub's ADC readout (design §6, §7): the ADS8588S's serial interface, both data lines, read
+; during each conversion (SBAS642A, TI, December 2016, revised April 2017: §8.4.2.3.3 "Serial Data
+; Read", pp. 42-43, and §8.4.2.3.4 "Data Read During Conversion", p. 44). One state machine, in the
+; other PIO block from tick_rx and sample_timer (it uses no IRQ flag, so the block does not matter).
+;
+; During a conversion (BUSY high) the ADC gives the previous conversion's results (§8.4.2.3, p. 41).
+; So each conversion k makes one record of five RX FIFO words:
+;   word 0     the levels of GPIO IN_BASE .. IN_BASE + 14 as BUSY rose: the booth's button, presence
+;              and supply-fault pins at conversion k's sample instant (bits 0..14, one per GPIO);
+;   words 1-4  conversion k - 1's eight results: word 1 + w holds DOUTA's input 1 + w and DOUTB's
+;              input 5 + w (§8.4.2.3.3: "channels 1-4 ... appear on DOUTA and ... channels 5-8 ...
+;              appear first on DOUTB"), bit 2i the DOUTA bit and bit 2i + 1 the DOUTB bit of the
+;              i-th SCLK, MSB first (xhub_pio::adc_split takes them apart).
+;
+; Configuration (the firmware's, xhub_pio's doc comments name each field):
+;   clock divider  1 (system clock): every time below is in system cycles of 6.67 ns;
+;   IN base        ADC_DOUTA; ADC_DOUTB is IN base + 1, ADC_BUSY IN base + 2 (ADC_BUSY_INDEX), and
+;                  the booth's four pins lie within IN base .. IN base + 14 (ADC_LEVELS_COUNT);
+;   side-set base  ADC_CS, with ADC_SCLK the next GPIO, both outputs (side-set bit 0 CS, bit 1
+;                  SCLK); every instruction drives both, so nothing else may;
+;   shift          ISR shifts right, no autopush; the RX FIFO is drained by DMA.
+;
+; SCLK idles high and data change on its rising edges, as in Figure 5 (p. 16): CS falls, then SCLK
+; falls first (tSU_CSCK after CS), and each bit is valid tD_CKDO after a rising edge until tHT_CKDO
+; after the next. Each SCLK is 8 cycles, 4 low and 4 high (tSCLK 53.3 ns against 50 ns; each half
+; 0.5 tSCLK against 0.45-0.55, p. 12). A bit is taken in the cycle SCLK rises, from the pad as the
+; synchronizer held it two cycles before: 5 cycles (33.3 ns) after the rising edge that put it
+; out, 3 cycles before the next one.
+;
+; Cycle by cycle, from the cycle b in which the machine first sees BUSY high:
+;   b + 1        word 0: the levels as the synchronizer gives them;
+;   b + 3        CS falls (end of the cycle);
+;   b + 6        SCLK's first fall, then 64 SCLKs of 8 cycles, a word pushed every 16;
+;   b + 522      CS rises: tHT_CKCS after the last rising edge, and the read's end;
+;   then SCLK returns high under CS high, and the machine waits for BUSY to fall before the next.
+; tests/test_pio.py runs this against a model of the ADS8588S's timing and checks every one of
+; these against the data sheet.
+
+.program adc
+.side_set 2                     ; bit 0 CS, bit 1 SCLK: 0b11 idle, 0b10 CS low, 0b00 CS and SCLK low
+
+.wrap_target
+    wait 1 pin 2        side 0b11       ; BUSY high: a conversion has begun
+    in pins, 15         side 0b11       ; the levels at this instant (the booth's pins among them)
+    in null, 17         side 0b11       ; to bits 0..14
+    push noblock        side 0b10       ; word 0; CS falls: the previous conversion's MSBs come out
+    set y, 3            side 0b10       ; four words
+    set x, 15           side 0b10       ; sixteen SCLKs each
+period:
+    nop                 side 0b00 [3]   ; SCLK low, 4 cycles
+inbit:
+    in pins, 2          side 0b10       ; SCLK rises; DOUTA and DOUTB as they stood 2 cycles before
+    jmp x-- period      side 0b10 [2]   ; SCLK high, 4 cycles in all
+    push noblock        side 0b00       ; 16 SCLKs: a word out; the next SCLK's fall
+    set x, 15           side 0b00
+    jmp y-- inbit       side 0b00 [1]   ; low for 4 cycles in all, then the next word's first bit
+    nop                 side 0b01 [1]   ; CS rises, the read done (SCLK low is not an active edge)
+    wait 0 pin 2        side 0b11       ; SCLK back high under CS high; wait for the conversion's end
+.wrap

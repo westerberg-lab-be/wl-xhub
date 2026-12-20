@@ -3,8 +3,9 @@
 
 use xhub_link::consts::LINK_BAUD;
 use xhub_pio::{
-    CONVST_DELAY_CYCLES, CYCLES_PER_BIT, LINK_DIVIDER, SYS_CYCLES_PER_FRAME, link_tx, pio_divider,
-    programs, sample_timer, sample_timer_config, tick_rx,
+    ADC_BUSY_INDEX, ADC_LEVELS_COUNT, CONVST_DELAY_CYCLES, CYCLES_PER_BIT, LINK_DIVIDER,
+    SYS_CYCLES_PER_FRAME, adc, adc_split, link_tx, pio_divider, programs, sample_timer,
+    sample_timer_config, tick_rx,
 };
 
 #[test]
@@ -48,6 +49,9 @@ fn the_programs_fit_and_set_optional_side_set() {
     for (name, p) in programs() {
         assert!(p.code.len() <= 32, "{name}");
         assert!(p.origin.is_none(), "{name}: relocatable");
+        if name == "adc" {
+            continue; // its own test below
+        }
         assert!(p.side_set.optional(), "{name}: only CONVST or the line's own instructions drive it");
         assert_eq!(p.side_set.bits(), 2, "{name}: one pin and its enable");
         assert!(!p.side_set.pindirs(), "{name}");
@@ -55,4 +59,45 @@ fn the_programs_fit_and_set_optional_side_set() {
     // tick_rx and sample_timer share a PIO block (IRQ 0, the CONVST pin).
     assert!(tick_rx().code.len() + sample_timer().code.len() <= 32);
     assert_eq!(link_tx().code.len(), 4);
+}
+
+#[test]
+fn the_adc_readout_drives_cs_and_sclk_in_every_instruction() {
+    let p = adc();
+    assert!(!p.side_set.optional(), "CS and SCLK are this machine's alone");
+    assert_eq!(p.side_set.bits(), 2, "CS and SCLK");
+    assert!(!p.side_set.pindirs());
+    // With link_tx in the other PIO block (tick_rx and sample_timer fill 23 of the first's 32).
+    assert!(adc().code.len() + link_tx().code.len() <= 32);
+}
+
+#[test]
+fn the_adc_readout_waits_on_busy_and_reads_the_levels_span() {
+    // WAIT 1 PIN 2 and WAIT 0 PIN 2 (RP2350 data sheet Table 1014, p. 802: opcode 001, polarity
+    // bit 7, source 01, index), with the side-set/delay field masked off.
+    let words: Vec<u16> = adc().code.iter().map(|w| w & 0xE0FF).collect();
+    let pin = |pol: u16| 0x2000 | (pol << 7) | (0b01 << 5) | ADC_BUSY_INDEX as u16;
+    assert!(words.contains(&pin(1)), "waits for BUSY high on index {ADC_BUSY_INDEX}");
+    assert!(words.contains(&pin(0)), "waits for BUSY low on index {ADC_BUSY_INDEX}");
+    // IN PINS, ADC_LEVELS_COUNT, then IN NULL, 32 - ADC_LEVELS_COUNT (opcode 010, source 000 / 011).
+    let levels = 0x4000 | ADC_LEVELS_COUNT as u16;
+    let null = 0x4000 | (0b011 << 5) | (32 - ADC_LEVELS_COUNT as u16);
+    let at = words.iter().position(|&w| w == levels).expect("in pins, ADC_LEVELS_COUNT");
+    assert_eq!(words[at + 1], null, "the levels go to bits 0..ADC_LEVELS_COUNT - 1");
+}
+
+#[test]
+fn adc_split_takes_the_two_lines_apart_msb_first() {
+    // DOUTA sends 0x8001 and DOUTB 0x4002: SCLK 0 carries A's bit 15 (1) and B's (0), and so on.
+    let (a, b) = (0x8001u16, 0x4002u16);
+    let mut word = 0u32;
+    for i in 0..16 {
+        word |= (((a >> (15 - i)) & 1) as u32) << (2 * i);
+        word |= (((b >> (15 - i)) & 1) as u32) << (2 * i + 1);
+    }
+    assert_eq!(adc_split(word), (a as i16, b as i16));
+    assert_eq!(adc_split(0x5555_5555), (-1, 0));
+    assert_eq!(adc_split(0xAAAA_AAAA), (0, -1));
+    assert_eq!(adc_split(0b01), (i16::MIN, 0), "the first SCLK's DOUTA bit is the MSB");
+    assert_eq!(adc_split(0b10), (0, i16::MIN), "the first SCLK's DOUTB bit is the MSB");
 }

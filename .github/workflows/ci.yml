@@ -25,10 +25,10 @@ jobs:
       - name: cargo test
         run: cargo test --locked
 
-      # The stand-in's firmware for the Pico 2 (Task 10): built, never flashed here. Its target
-      # crates are built only for this target.
+      # The stand-in's firmware for the Pico 2 (Task 10) and the hub's for its board (Task 16):
+      # built, never flashed here. Their target crates are built only for this target.
       - name: Target build
-        run: cargo build --locked --release -p xhub-standin --target thumbv8m.main-none-eabihf
+        run: cargo build --locked --release -p xhub-standin -p xhub-fw --target thumbv8m.main-none-eabihf
 
       - uses: actions/setup-python@v5
         with:

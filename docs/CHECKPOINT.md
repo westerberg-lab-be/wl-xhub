@@ -4,7 +4,8 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-20)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 15 and 5b of 24 are done, Task 15 with the hub placed but not routed (XH-037). Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
+to 16 and 5b of 24 are done, Task 15 with the hub placed but not routed (XH-037), Task 16's firmware
+built for the RP2354A but never run (no board exists). Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
 LEVER_THRESH (opcode 3) and slow-word sub-slots 17 and 24-28 (design §5.6, §8.3-§8.5, §8.8). **The code
@@ -99,12 +100,12 @@ written yet, and its rev B board is still being laid out.
   framing errors, R = 2, 3, 4 spacing (1500, 1000, 750), the transmitter's waveform, a 27-byte frame in 1620
   cycles and the fallback at divider 2 (a 25-byte frame in 3000 system cycles). Two facts the interpreter
   cannot settle: the flag's one-cycle latency between machines (XH-012) and the ADC's CONVST timing (XH-013).
-- **What the PIO programs leave to Task 16:** load `tick_rx` and `sample_timer` in one PIO block (they share
-  IRQ 0 and the CONVST pin; 23 of its 32 words), `link_tx` anywhere; configure each as its `.pio` header says
-  (IN base and JMP pin the receiver; side-set base CONVST or the transmitter; shifts right; no autopush or
-  autopull; IRQ 0 never enabled to a system interrupt); `tick_rx` and `link_tx` at `LINK_DIVIDER`,
-  `sample_timer` at 1; write `sample_timer_config(R)` before the first tick; and treat a tick word with
-  `FRAMING_ERROR` as a bad tick (its CONVST was raised all the same).
+- **(Task 16) `adc`**, the fourth hub program (`firmware/pio/adc.pio`, 14 words, side-set CS and SCLK on
+  every instruction): per conversion a record of five words, GPIO 7-21 as BUSY rises (the booth's four
+  pins, read at the sample instant), then the previous conversion's eight results on DOUTA and DOUTB
+  (`xhub_pio::adc_split`). `tests/ads8588s.py` models the ADS8588S's timing for the interpreter; the
+  readout meets SBAS642A's minimums at both tCONV corners and its R reads end inside the frame
+  (`docs/hardware/parts.md`, "The readout as built").
 - **(Task 10) the bench stand-in, a Pico 2 playing wl-sync's board (design §13 stage 2).** Built for
   `thumbv8m.main-none-eabihf`, **never run: no hardware was touched.** Three PIO programs in
   `firmware/standin/`, assembled by `xhub_pio::standin`: `tick_tx` (11 words) sends a tick every 3000 system
@@ -218,16 +219,21 @@ written yet, and its rev B board is still being laid out.
   the mics, one bay connector, no via in a pad; the hub's DRC, via and routed-from cases are strict
   expected failures naming XH-037. Figures: `docs/hardware/parts.md`, "The boards". Open: XH-039 to
   XH-042 (connector drawings, the BNC shells on a metal panel, the stack-up, the BOM's net ties).
-- **What `Hub` leaves to its callers (Task 16):** calling `on_tick` from the tick's interrupt with that tick's
-  samples, `clip_in` from each `Decimator::input_clipped()`, the booth's raw reading and core 1's latest
-  `Housekeeping` (the battery report, the temperature, `Ambient::raw()`, the phantom currents saturated at
-  255); calling `on_timer` often enough to send each idle byte on time; and feeding the watchdog through
-  `Watch` on core 1. Times on the RP2350 are not claimed. Also Task 16's: one `Decimator<R>` per mic on core 0;
-  the block read with `UnitBlock::from_flash`; the `Ambient` made with
-  `conversion_time_ns(DEFAULT_CONVERSION_FIELD)`, an I²C NACK mapped to `SensorError::NoAck` and a bad CRC or bus
-  error to `Fault`; each bay's voltage read on core 1, a failed read mapped to `None`, `Battery::update` called
-  once per housekeeping pass; and libm's MIT notice shipped (XH-007). Task 21 commits P2's measured table in
-  `ChargeTable`'s form and makes it the one `Battery::new` gets.
+- **(Task 16) the hub's firmware, `firmware/hub` (`xhub-fw`).** Built for `thumbv8m.main-none-eabihf`,
+  **never run.** `build.rs` takes every pin from `hardware/hub/pinmap.toml` (a missing net, the booth's
+  four included, or a pin a PIO program cannot read fails the build). The library (`no_std`, host-tested
+  in `tests/hub_fw.rs`): `record` (a record's inputs, the booth's active-low pins), `ring` (a DMA ring's
+  count), `front` (each tick's conversion, waited or chained; its records k − 1 to k + 1; channels 2-6 and
+  the lever from the tick's own conversion, the booth from its own record, the mics' decimators over
+  conversions k − 2 to k, stale until 69 unbroken; reason 4 when the record is late, `RECORD_WAIT_NS`
+  12.174 µs ARITH), `selfcheck` (the ADC's reset and one-conversion check, reason 5; `Hub` sends channel 8
+  as reason 5 after it fails), `mailbox` (core 1 to core 0, lock-free) and `house` (bays, phantom,
+  temperature, OPT4001, MCP4728). `src/main.rs`: PIO0 `tick_rx` + `sample_timer`, PIO1 `adc` + `link_tx`,
+  DMA rings for records and ticks, a DMA transfer per frame; core 0 frames, core 1 housekeeps and feeds
+  the watchdog through `Watch` (preflight F5b). The unit block is the flash's last 4 KiB sector
+  (`UNIT_BLOCK_ADDR`). Open: XH-043 to XH-049 (association and core 0's time unmeasured, loading the unit
+  block, the I²C drivers unrun, the supplying bay inferred, framing-error ticks, the status LED); XH-007
+  says how the notices ship.
 - **The golden files**, both written by `tools/make_golden.py` from `tools/linkref.py`, the independent
   Python reading of §8 (every format-dependent function takes the version, no default):
   `golden/link-v1.2/` (`cases.json`, 394 cases; its `README.md` stands alone and gives every rule the
@@ -245,13 +251,15 @@ written yet, and its rev B board is still being laid out.
   `slow_threshold_819_set_by_command` shows why); `SimBoard` models it and the session tests it (preflight F3b).
 - The checks, from the repository's root, in one chain before every commit (with rustup's `cargo` on
   `PATH`; `tests/test_crc.py` runs it too):
-  `set -o pipefail; cargo test 2>&1 | grep "test result" && cargo build --release -p xhub-standin --target thumbv8m.main-none-eabihf 2>&1 | tail -2 && XHUB_REQUIRE_TOOLS=1 pytest -q 2>&1 | tail -5 && python3 tools/make_golden.py --check && wl-check .`
-  CI runs the same target build; Task 16 adds `-p xhub-fw`.
+  `set -o pipefail; cargo test 2>&1 | grep "test result" && cargo build --release -p xhub-fw -p xhub-standin --target thumbv8m.main-none-eabihf 2>&1 | tail -2 && XHUB_REQUIRE_TOOLS=1 pytest -q 2>&1 | tail -5 && python3 tools/make_golden.py --check && wl-check . && python3 hardware/gen/gen_hub.py --check && python3 hardware/spice/gen_benches.py --check`
+  CI runs the same target build. `cargo test` includes the hub firmware's host tests (`xhub-fw` is a
+  default member).
 
 ## What is next
 1. XH-037: route the hub by hand (the power pins inside their necks first), then the rest with
-   `route_pcb.py`; no fab output for the hub before it. Then Tasks 16 and 17 in order on `build-1`;
-   the hardware tasks wait for boards the PI orders.
+   `route_pcb.py`; no fab output for the hub before it. Then Task 17 on `build-1`; the hardware tasks
+   wait for boards the PI orders, and Task 18 runs Task 16's firmware for the first time (XH-043 to
+   XH-046 are its checks).
 2. At the first push, read CI's ngspice version and whether TI's site serves its model fetches
    (XH-033, XH-034).
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.

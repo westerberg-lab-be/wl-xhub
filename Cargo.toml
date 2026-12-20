@@ -5,11 +5,13 @@
 # join `default-members`, so a plain `cargo test` never builds a target crate. The stand-in
 # (xhub-standin) joins both: its library is tested on the host, and its binary is the Pico 2's
 # firmware only with `--target thumbv8m.main-none-eabihf` (on the host it is an empty program and
-# its target crates are not built). The hub's firmware (xhub-fw) will join `members` only.
+# its target crates are not built). The hub's firmware (xhub-fw, Task 16) joins both as the stand-in
+# does, though the plan said `members` only: so a plain `cargo test` runs its host tests, and its
+# binary is the RP2354A's firmware only with `--target thumbv8m.main-none-eabihf`.
 [workspace]
 resolver = "3"
-members = ["firmware/link", "firmware/core", "firmware/sim", "firmware/pio", "firmware/standin"]
-default-members = ["firmware/link", "firmware/core", "firmware/sim", "firmware/pio", "firmware/standin"]
+members = ["firmware/link", "firmware/core", "firmware/sim", "firmware/pio", "firmware/standin", "firmware/hub"]
+default-members = ["firmware/link", "firmware/core", "firmware/sim", "firmware/pio", "firmware/standin", "firmware/hub"]
 
 [workspace.package]
 edition = "2024"

@@ -1,0 +1,422 @@
+//! The hub firmware's logic on the host: records, the tick's conversion, the channels, the
+//! start-up check, the mailbox and the housekeeping numbers (Task 16).
+
+use std::sync::atomic::AtomicU32;
+
+use xhub_core::ambient::SensorError;
+use xhub_core::battery::BatteryReport;
+use xhub_core::fir::{Decimator, R};
+use xhub_core::link_state::FRAME_NS;
+use xhub_core::sample::{Reason, Sample};
+use xhub_fw::front::{Assoc, Front, MICS, RECORD_WAIT_NS, Records, SPAN, Sync, records_needed};
+use xhub_fw::house::{self, mcp4728, opt4001};
+use xhub_fw::mailbox::{Mailbox, Shared};
+use xhub_fw::pins;
+use xhub_fw::record::{self, Record};
+use xhub_fw::ring::{self, Count};
+use xhub_fw::selfcheck::{self, Fail, Seen};
+use xhub_pio::{ADC_READ_CYCLES, ADC_RECORD_WORDS, SYS_CLK_HZ};
+
+/// A data word as `adc.pio` shifts it in: DOUTA's code on the even bits, DOUTB's on the odd, MSB
+/// first (written from adc.pio's comment, not from `adc_split`).
+fn data_word(a: i16, b: i16) -> u32 {
+    let (a, b) = (a as u16 as u32, b as u16 as u32);
+    (0..16).fold(0, |w, i| w | ((a >> (15 - i)) & 1) << (2 * i) | ((b >> (15 - i)) & 1) << (2 * i + 1))
+}
+
+/// Levels with each booth pin at the given level (true = high) and every other pin high.
+fn levels(button_n: bool, lever_present_n: bool, button_present_n: bool, fault_n: bool) -> u32 {
+    let mut l = u32::MAX >> (32 - 15);
+    for (pin, high) in [
+        (pins::BUTTON_N, button_n),
+        (pins::LEVER_PRESENT_N, lever_present_n),
+        (pins::BUTTON_PRESENT_N, button_present_n),
+        (pins::BOOTH_FAULT_N, fault_n),
+    ] {
+        if !high {
+            l &= !(1 << (pin - pins::ADC_DOUTA));
+        }
+    }
+    l
+}
+
+/// The record pushed during conversion k: `lv` as its levels, `prev` (conversion k − 1's eight
+/// inputs, input 1 first) as its data.
+fn rec(lv: u32, prev: &[i16; 8]) -> Record {
+    [lv, data_word(prev[0], prev[4]), data_word(prev[1], prev[5]), data_word(prev[2], prev[6]), data_word(prev[3], prev[7])]
+}
+
+/// Conversion c's eight inputs: distinct per conversion and per input.
+fn conv(c: u64) -> [i16; 8] {
+    core::array::from_fn(|i| (c.wrapping_mul(8).wrapping_add(i as u64) as i16).wrapping_mul(97))
+}
+
+/// Records k − 1, k, k + 1 for a run where conversion c's inputs are `conv(c)` and its levels
+/// `lv(c)`.
+fn recs_at(k: u64, lv: impl Fn(u64) -> u32) -> Records {
+    let mut out = [0u32; 3 * ADC_RECORD_WORDS];
+    for (i, c) in (k - 1..=k + 1).enumerate() {
+        out[i * ADC_RECORD_WORDS..][..ADC_RECORD_WORDS].copy_from_slice(&rec(lv(c), &conv(c - 1)));
+    }
+    out
+}
+
+const PH_OK: [u8; 2] = [48, 48];
+const AMB: Sample = Sample::Value(100);
+
+#[test]
+fn a_record_gives_the_eight_inputs_in_order() {
+    let inputs = [1, -2, 300, -32768, 32767, 6, -7, 8];
+    assert_eq!(record::inputs(&rec(0, &inputs)), inputs);
+}
+
+#[test]
+fn channels_take_their_inputs_from_the_pin_map() {
+    // [adc.input]: channel k is input k + 1 for 0-6, and channel 8 is input 8.
+    let inputs = [10, 11, 12, 13, 14, 15, 16, 18];
+    for ch in [0, 1, 2, 3, 4, 5, 6, 8] {
+        assert_eq!(record::channel(&inputs, ch), inputs[pins::ADC_INPUT[ch].unwrap() as usize - 1]);
+    }
+    assert_eq!(record::channel(&inputs, 8), 18);
+}
+
+#[test]
+fn booth_pins_are_active_low() {
+    // All high: button open, no plugs, no fault.
+    let b = record::booth(levels(true, true, true, true), Some(5));
+    assert!(!b.button_closed && b.present == [false, false] && b.supply_ok && b.lever_code == Some(5));
+    // All low: button closed, both plugs in, the supply faulted.
+    let b = record::booth(levels(false, false, false, false), None);
+    assert!(b.button_closed && b.present == [true, true] && !b.supply_ok && b.lever_code.is_none());
+    let b = record::booth(levels(true, false, true, true), None);
+    assert!(!b.button_closed && b.present == [true, false] && b.supply_ok);
+}
+
+#[test]
+fn the_booth_and_the_lever_are_the_ticks_own_conversion_never_a_later_one() {
+    // The button is closed only at conversion k: record k's levels. Records k − 1 and k + 1 say
+    // open; a front reading a later (or earlier) record's levels sees it open.
+    let k = 30;
+    let lv = |c: u64| levels(c != k, false, false, true);
+    let mut f = Front::new(true);
+    let s = f.on_tick(0, Some(&recs_at(k, lv)), PH_OK, AMB);
+    assert!(s.booth.button_closed);
+    // Channels 2-6 and the lever's code are conversion k's own inputs, from record k + 1.
+    for ch in 2..7 {
+        assert_eq!(s.samples[ch], Sample::Value(conv(k)[ch]));
+    }
+    assert_eq!(s.booth.lever_code, Some(conv(k)[7]));
+    assert_eq!(s.samples[7], AMB);
+}
+
+#[test]
+fn the_mics_decimate_conversions_k_minus_2_to_k() {
+    let mut f = Front::new(true);
+    let mut reference = [Decimator::<R>::new(), Decimator::<R>::new()];
+    let k0 = 10u64;
+    for n in 0..(SPAN as u64 / R as u64 + 3) {
+        let k = k0 + n * R as u64;
+        let s = f.on_tick(n * FRAME_NS, Some(&recs_at(k, |_| 0)), PH_OK, AMB);
+        for (m, &ch) in MICS.iter().enumerate() {
+            let want = reference[m].push([conv(k - 2)[ch], conv(k - 1)[ch], conv(k)[ch]]);
+            // The run after tick n: its first conversion, then R a tick.
+            if 1 + n as usize * R >= SPAN {
+                assert_eq!(s.samples[ch], want, "tick {n}");
+            } else {
+                assert_eq!(s.samples[ch], Sample::NotMeasured(Reason::Stale), "tick {n}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_mic_is_stale_until_its_span_is_one_unbroken_run() {
+    let mut f = Front::new(true);
+    let mut t = 0;
+    let mut k = 5;
+    let mut tick = |f: &mut Front, dt: u64, present: bool| {
+        t += dt;
+        k += R as u64;
+        f.on_tick(t, present.then(|| recs_at(k, |_| 0)).as_ref(), PH_OK, AMB).samples[0]
+    };
+    // The first tick's conversion counts once; each continuous tick adds R.
+    let fresh_after = (SPAN - 1).div_ceil(R);
+    for i in 0..fresh_after {
+        assert_eq!(tick(&mut f, FRAME_NS, true), Sample::NotMeasured(Reason::Stale), "tick {i}");
+    }
+    assert!(matches!(tick(&mut f, FRAME_NS, true), Sample::Value(_)));
+    // A gap longer than a break: stale again.
+    assert_eq!(tick(&mut f, 2 * FRAME_NS, true), Sample::NotMeasured(Reason::Stale));
+    for _ in 0..fresh_after {
+        tick(&mut f, FRAME_NS, true);
+    }
+    assert!(matches!(tick(&mut f, FRAME_NS, true), Sample::Value(_)));
+    // A tick without its records: reason 4 now, stale after.
+    assert_eq!(tick(&mut f, FRAME_NS, false), Sample::NotMeasured(Reason::AdcFault));
+    assert_eq!(tick(&mut f, FRAME_NS, true), Sample::NotMeasured(Reason::Stale));
+}
+
+#[test]
+fn a_tick_without_its_records_is_reason_4_on_every_adc_channel() {
+    let mut f = Front::new(true);
+    f.on_tick(0, Some(&recs_at(9, |_| levels(false, false, false, false))), PH_OK, AMB);
+    let s = f.on_tick(FRAME_NS, None, PH_OK, AMB);
+    for ch in 0..7 {
+        assert_eq!(s.samples[ch], Sample::NotMeasured(Reason::AdcFault), "channel {ch}");
+    }
+    assert_eq!(s.samples[7], AMB);
+    // The booth keeps the last levels read; the lever has no code.
+    assert!(s.booth.button_closed && s.booth.lever_code.is_none());
+}
+
+#[test]
+fn a_failed_self_check_is_reason_5_on_every_adc_channel() {
+    let mut f = Front::new(false);
+    let s = f.on_tick(0, Some(&recs_at(9, |_| 0)), PH_OK, AMB);
+    for ch in 0..7 {
+        assert_eq!(s.samples[ch], Sample::NotMeasured(Reason::SelfCheck), "channel {ch}");
+    }
+    assert_eq!(s.samples[7], AMB);
+    assert!(s.booth.lever_code.is_none());
+}
+
+#[test]
+fn a_mic_without_a_working_phantom_current_is_not_measured() {
+    let mut f = Front::new(true);
+    let s = f.on_tick(0, Some(&recs_at(9, |_| 0)), [0, 90], AMB);
+    assert_eq!(s.samples[0], Sample::NotMeasured(Reason::Absent));
+    assert_eq!(s.samples[1], Sample::NotMeasured(Reason::Phantom));
+}
+
+#[test]
+fn a_mic_at_a_rail_sets_its_clip_bit() {
+    let mut f = Front::new(true);
+    let k = 9;
+    let mut recs = recs_at(k, |_| 0);
+    // Conversion k's mic 2 (input 2) at the negative rail: record k + 1, data word 1, DOUTA.
+    let mut c = conv(k);
+    c[1] = i16::MIN;
+    recs[2 * ADC_RECORD_WORDS..].copy_from_slice(&rec(0, &c));
+    let s = f.on_tick(0, Some(&recs), PH_OK, AMB);
+    assert_eq!(s.clip_in, 1 << 1);
+}
+
+#[test]
+fn a_waited_tick_is_located_by_the_adc_words_written() {
+    let mut a = Assoc::new();
+    let w = ADC_RECORD_WORDS as u64;
+    // Record 20's word 0 is in, none of its data: conversion 20.
+    assert_eq!(a.locate(Sync::Waited { adc_words: 20 * w + 1 }), Some(20));
+    // The next tick, late: chained.
+    assert_eq!(a.locate(Sync::Late), Some(20 + R as u64));
+    // Waited and agreeing; then waited and not: reason 4, and the chain restarts from it.
+    assert_eq!(a.locate(Sync::Waited { adc_words: (20 + 2 * R as u64) * w + 2 }), Some(20 + 2 * R as u64));
+    assert_eq!(a.locate(Sync::Waited { adc_words: 100 * w + 1 }), None);
+    assert_eq!(a.locate(Sync::Late), Some(100 + R as u64));
+    // The tick's conversion made no record (a whole number of records in): reason 4, and no
+    // chain until a waited tick.
+    assert_eq!(a.locate(Sync::Waited { adc_words: 200 * w }), None);
+    assert_eq!(a.locate(Sync::Late), None);
+    // Late with nothing to chain from.
+    assert_eq!(Assoc::new().locate(Sync::Late), None);
+}
+
+#[test]
+fn records_needed_are_k_minus_1_to_k_plus_1() {
+    let w = ADC_RECORD_WORDS as u64;
+    assert_eq!(records_needed(7), Some((6 * w, 9 * w)));
+    assert_eq!(records_needed(0), None);
+}
+
+#[test]
+fn the_record_wait_is_a_conversion_period_the_read_and_2_us() {
+    // 3000 / R cycles to conversion k + 1, 3 for BUSY, the read, rounded up to whole ns, and 2 µs
+    // for the DMA and the poll (ARITH): 12,174 ns at R = 3, short of the next tick.
+    let cycles = 3000 / R as u64 + 3 + ADC_READ_CYCLES as u64;
+    let want = (cycles * 1_000_000_000).div_ceil(SYS_CLK_HZ as u64) + 2_000;
+    assert_eq!(RECORD_WAIT_NS, want);
+    if R == 3 {
+        assert_eq!(RECORD_WAIT_NS, 12_174);
+    }
+    assert!(RECORD_WAIT_NS < FRAME_NS, "{RECORD_WAIT_NS} ns");
+}
+
+/// The whole path, tick by tick, as the DMA ring fills: five words per conversion, R conversions
+/// per tick. Each tick is located (waited, or late and chained), core 0 waits for record k + 1,
+/// copies records k − 1 to k + 1 out of the ring, and builds the channels. Every tick's lever code
+/// and booth levels are its own conversion's.
+#[test]
+fn ticks_through_the_ring_take_their_own_conversions() {
+    const N: usize = 256;
+    let ring: [AtomicU32; N] = [const { AtomicU32::new(0) }; N];
+    let lv = |c: u64| levels(c % 7 != 0, false, false, true);
+    let stream = |i: u64| rec(lv(i / 5), &conv((i / 5).wrapping_sub(1)))[(i % 5) as usize];
+    let mut written = 0u64;
+    let mut fill = |upto: u64| {
+        while written < upto {
+            ring[(written as usize) & (N - 1)].store(stream(written), std::sync::atomic::Ordering::Relaxed);
+            written += 1;
+        }
+        written as usize
+    };
+    let w = ADC_RECORD_WORDS as u64;
+    let (mut count, mut assoc, mut f) = (Count::<N>::new(), Assoc::new(), Front::new(true));
+    let mut checked = 0;
+    for n in 0..60u64 {
+        let k = n * R as u64;
+        // The tick word lands when record k's levels are in and none of its data.
+        let pos = fill(k * w + 1);
+        let sync = if n % 4 == 0 { Sync::Waited { adc_words: count.update(pos) } } else { Sync::Late };
+        assert_eq!(assoc.locate(sync), Some(k), "tick {n}");
+        let Some((first, need)) = records_needed(k) else { continue };
+        let total = count.update(fill(need));
+        let mut recs = [0u32; 3 * ADC_RECORD_WORDS];
+        assert!(ring::copy(&ring, total, first, 8, &mut recs), "tick {n}");
+        let s = f.on_tick(n * FRAME_NS, Some(&recs), PH_OK, AMB);
+        assert_eq!(s.booth.button_closed, k % 7 == 0, "tick {n}");
+        assert_eq!(s.booth.lever_code, Some(conv(k)[7]), "tick {n}");
+        assert_eq!(s.samples[2], Sample::Value(conv(k)[2]), "tick {n}");
+        checked += 1;
+    }
+    assert_eq!(checked, 59);
+}
+
+#[test]
+fn a_ring_count_only_grows() {
+    let mut c = Count::<16>::new();
+    assert_eq!(c.update(5), 5);
+    assert_eq!(c.update(15), 15);
+    assert_eq!(c.update(3), 19);
+    assert_eq!(c.update(3), 19);
+    assert_eq!(c.total(), 19);
+}
+
+#[test]
+fn a_ring_copy_refuses_words_not_there() {
+    const N: usize = 16;
+    let ring: [AtomicU32; N] = core::array::from_fn(|i| AtomicU32::new(i as u32 + 100));
+    let mut out = [0u32; 4];
+    // Words 20-23 of 24 written: there, wrapped.
+    assert!(ring::copy(&ring, 24, 20, 2, &mut out));
+    assert_eq!(out, [104, 105, 106, 107]);
+    // Not yet written.
+    assert!(!ring::copy(&ring, 23, 20, 2, &mut out));
+    // Written over, or too close to it.
+    assert!(!ring::copy(&ring, 40, 20, 2, &mut out));
+    assert!(!ring::copy(&ring, 35, 20, 2, &mut out));
+    assert!(ring::copy(&ring, 34, 20, 2, &mut out));
+}
+
+fn good() -> Seen {
+    Seen { busy_rose_ns: Some(20), busy_fell_ns: Some(3_800), frstdata_at_cs: true, frstdata_after_16: false }
+}
+
+#[test]
+fn the_self_check_passes_a_working_adc() {
+    assert_eq!(selfcheck::judge(&good()), Ok(()));
+    assert_eq!(selfcheck::judge(&Seen { busy_fell_ns: Some(selfcheck::BUSY_FALL_NS), ..good() }), Ok(()));
+}
+
+#[test]
+fn the_self_check_fails_each_thing_a_broken_adc_does() {
+    for (seen, why) in [
+        (Seen { busy_rose_ns: None, busy_fell_ns: None, ..good() }, Fail::BusyNeverRose),
+        (Seen { busy_rose_ns: Some(selfcheck::BUSY_RISE_NS + 1), ..good() }, Fail::BusyNeverRose),
+        (Seen { busy_fell_ns: None, ..good() }, Fail::BusyNeverFell),
+        (Seen { busy_fell_ns: Some(selfcheck::BUSY_FALL_NS + 1), ..good() }, Fail::BusyNeverFell),
+        (Seen { busy_fell_ns: Some(10), ..good() }, Fail::BusyNeverFell),
+        (Seen { frstdata_at_cs: false, ..good() }, Fail::FrstdataNotHighAtCs),
+        (Seen { frstdata_after_16: true, ..good() }, Fail::FrstdataNotLowAfter16),
+    ] {
+        assert_eq!(selfcheck::judge(&seen), Err(why), "{seen:?}");
+    }
+}
+
+fn shared() -> Shared {
+    Shared {
+        battery: BatteryReport { bay_mv: [7400, 8100], charge_pct: [55, 0xFF], bits: 0x0103 },
+        temp_decic: -125,
+        phantom_100ua: [48, 255],
+        usb: true,
+        ambient: Ok((7, 0xF_1234)),
+        ambient_count: 200,
+    }
+}
+
+#[test]
+fn shared_crosses_the_mailbox_whole() {
+    for s in [shared(), Shared { ambient: Err(SensorError::NoAck), usb: false, ..shared() }, Shared { ambient: Err(SensorError::Fault), ..shared() }] {
+        assert_eq!(Shared::from_words(&s.to_words()), s);
+        let m: Mailbox<5> = Mailbox::new();
+        assert_eq!(m.read(), None);
+        m.write(s.to_words());
+        let (seq, w) = m.read().unwrap();
+        assert_eq!((seq, Shared::from_words(&w)), (2, s));
+    }
+}
+
+#[test]
+fn a_reader_never_takes_a_write_in_progress() {
+    let m: Mailbox<5> = Mailbox::new();
+    m.write(shared().to_words());
+    m.begin_write_for_test();
+    assert_eq!(m.read(), None);
+}
+
+#[test]
+fn housekeeping_numbers() {
+    // 7.40 V at a bay is 2.0764 V at its pin, code 2577 (ARITH); back to 7.399 V.
+    assert_eq!(house::bay_mv(2577), 7399);
+    assert_eq!(house::bay_mv(0), 0);
+    // 4.8 mA is 0.96 V, code 1191: 48 in 0.1 mA; saturated at 255.
+    assert_eq!(house::phantom_100ua(1191), 47);
+    assert_eq!(house::phantom_100ua(1192), 48);
+    assert_eq!(house::phantom_100ua(4095), 164);
+    // The data sheet's formula, within 0.1 °C, across the range.
+    for code in (500..1100).step_by(7) {
+        let v = code as f64 * 3.3 / 4096.0;
+        let want = (27.0 - (v - 0.706) / 0.001721) * 10.0;
+        assert!((house::temp_decic(code) as f64 - want).abs() <= 1.0, "code {code}");
+    }
+    // Supplying: the higher present bay, both on a tie, none absent.
+    assert_eq!(house::supplying([7400, 8100]), [false, true]);
+    assert_eq!(house::supplying([7400, 7400]), [true, true]);
+    assert_eq!(house::supplying([7400, 0]), [true, false]);
+    assert_eq!(house::supplying([0, 1999]), [false, false]);
+}
+
+/// The OPT4001's CRC written again from Figure 8-14's bit lists, one bit at a time.
+fn crc_by_list(e: u8, r: u32, c: u8) -> u8 {
+    let eb = |i: u32| (e as u32 >> i) & 1;
+    let rb = |i: u32| (r >> i) & 1;
+    let cb = |i: u32| (c as u32 >> i) & 1;
+    let x0 = (0..4).map(eb).chain((0..20).map(rb)).chain((0..4).map(cb)).fold(0, |a, b| a ^ b);
+    let x1 = [cb(1), cb(3), eb(1), eb(3)].into_iter().chain((1..20).step_by(2).map(rb)).fold(0, |a, b| a ^ b);
+    let x2 = [cb(3), rb(3), rb(7), rb(11), rb(15), rb(19), eb(3)].into_iter().fold(0, |a, b| a ^ b);
+    let x3 = rb(3) ^ rb(11) ^ rb(19);
+    (x0 | x1 << 1 | x2 << 2 | x3 << 3) as u8
+}
+
+#[test]
+fn the_opt4001_result_is_read_and_its_crc_checked() {
+    let mut seed = 0x2545F491u32;
+    for _ in 0..2000 {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        let (e, m, c) = ((seed >> 28) as u8, seed & 0xF_FFFF, ((seed >> 20) & 0xF) as u8);
+        assert_eq!(opt4001::crc(e, m, c), crc_by_list(e, m, c));
+        let r0 = (e as u16) << 12 | (m >> 8) as u16;
+        let r1 = ((m & 0xFF) as u16) << 8 | (c as u16) << 4 | crc_by_list(e, m, c) as u16;
+        assert_eq!(opt4001::decode(r0, r1), Ok((e, m, c)));
+        assert_eq!(opt4001::decode(r0 ^ 1, r1), Err(SensorError::Fault));
+    }
+    // Register Ah: auto-range, 6.5 ms (field 4), continuous, latched; its reset value is 0x3208.
+    assert_eq!(opt4001::config(4), 0b0011_0001_0011_1000);
+}
+
+#[test]
+fn the_dac_gets_both_thresholds_in_one_multi_write() {
+    assert_eq!(mcp4728::multi_write(819, 4095), [0x40, 0x83, 0x33, 0x42, 0x8F, 0xFF]);
+    assert_eq!(mcp4728::multi_write(5000, 0), [0x40, 0x8F, 0xFF, 0x42, 0x80, 0x00]);
+}

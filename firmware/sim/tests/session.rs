@@ -353,6 +353,34 @@ fn test_the_shook_is_calibrated_before_its_clip_flag() {
 }
 
 #[test]
+fn test_the_lever_without_a_reading_is_reason_5_after_a_failed_adc_self_check() {
+    // Channel 8 with no conversion is reason 4, ADC fault; once the firmware's start-up check of
+    // the ADS8588S has failed (Task 16), the same missing reading is reason 5, self-check failed,
+    // and an absent lever is still reason 1 (§11).
+    for (failed, want) in [(false, Reason::AdcFault), (true, Reason::SelfCheck)] {
+        let mut f = Feed::new(UnitBlock::DEFAULT);
+        if failed {
+            f.hub.adc_failed_self_check();
+        }
+        f.up();
+        // Past the default 5.0 ms lockout, so the lever has been measured before it loses its
+        // reading (until then the debounce holds its cause, absent).
+        for _ in 0..300 {
+            f.tick(IDLE_CHUNK);
+        }
+        f.input.booth.lever_code = None;
+        while f.tick(IDLE_CHUNK).unwrap().counter != 27 {}
+        let frame = f.tick(IDLE_CHUNK).unwrap();
+        assert_eq!(frame.channels[8], NOT_MEASURED);
+        assert_eq!(f.slow(27) & 0xF, want.code() as u16, "self-check failed: {failed}");
+        f.input.booth.present[0] = false;
+        while f.tick(IDLE_CHUNK).unwrap().counter != 27 {}
+        f.tick(IDLE_CHUNK);
+        assert_eq!(f.slow(27) & 0xF, Reason::Absent.code() as u16, "self-check failed: {failed}");
+    }
+}
+
+#[test]
 fn test_thresholds_survive_a_tick_gap_but_not_a_restart() {
     let mut rig = Rig::new(UnitBlock::DEFAULT, 12, Faults::none());
     rig.run_quiet(300);
