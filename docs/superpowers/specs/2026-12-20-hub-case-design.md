@@ -1,6 +1,6 @@
 # The hub's case and front panel — design
 
-**Status:** written 2026-12-20 for the PI's review. It amends the wl-xhub design's §10 "Case and
+**Status:** APPROVED by the PI on 2026-12-20 ("Approve, add to the build"); built after the six-layer layout (Task 15c). It amends the wl-xhub design's §10 "Case and
 placement" and settles XH-040 (BNC shells on AGND through a metal panel). Nothing is ordered.
 
 ## 1. Intent
