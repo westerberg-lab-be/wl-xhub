@@ -114,5 +114,8 @@ def build(s: Sheet) -> None:
     # I2C0: the threshold DAC (sheet "edges") and the ambient sensor's cable (sheet "ambient").
     s.r("4.7k", "+3V3", "I2C_SDA")
     s.r("4.7k", "+3V3", "I2C_SCL")
+    # The ESD part's VBUS pin bypassed at the part (Task 15d, XH-050): "CBUS = 100nF" beside its pin 5
+    # in ST's layout figure (DS4260 Rev 7, p.11, Figure 17, read 2026-12-20).
+    s.c("100n", "USB_VBUS", "GND")
     s.note("USB VBUS powers nothing: programming over USB needs a pack seated.",
            "Watchdog: the RP2354A's own (design section 8), started by firmware; no external part.")

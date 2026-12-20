@@ -14,13 +14,13 @@ hardware/<board>/<board>.kicad_pcb, with hardware/<board>/route.json saying how 
 Only this script needs the router: the tests, DRC and the fab outputs read the committed board.
 The router's own report is not the arbiter; `kicad-cli pcb drc` is (tests/test_layout.py).
 
-The hub does not route clean yet (XH-037). Task 15c moved it to six layers (the PI's ruling of
-2026-12-19) and re-placed it; the router takes its signals on F.Cu, In2.Cu and B.Cu, its planes and
-supply fills being the zones. Ten trials (2026-12-20), each held to `kicad-cli pcb drc` with the board's
-own rules: the best, trial 9 from the committed generator, had no DRC error and one connection open
-(BUTTON_N at the RP2354A's pin 29); the others 3 to 11 open, nearly all at the RP2354A's 0.4 mm pins.
-Task 15b's four-layer trials had left 13 to 44 open. The hub's committed board is gen_pcb.py's
-placement, unrouted, and this script refuses to write it until XH-037 is closed.
+The hub is routed on six layers (Task 15d, 2026-12-20; the PI's ruling of 2026-12-19 for six layers and
+for router runs), its signals on F.Cu, In2.Cu and B.Cu, its planes and supply fills the zones. Task 15c's
+ten trials left 1 to 11 connections open, nearly all at the RP2354A's 0.4 mm pins; Task 15d's generator
+lays the MCU's whole fan-out, the ADC's bus to vias, the core regulator's switching node and the star
+point's plane vias before the router runs (fanout.py), and after nine more trials, one at a time, the
+router's run from the committed generator holds every check: `kicad-cli pcb drc` with the board's own
+rules shows no error and no open connection, with schematic parity.
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ ROUTER_ARGS = ["--nets", "*", "--escalation", "off", "--no-fix-drc-settings", "-
 # under every class and neck rule of board_rules.py; the MCU's supply pins and the fine-pitch parts'
 # plane pins are joined by gen_pcb.py's generated copper (fanout.py) instead.
 LAYERS = {"hub": ["--layers", "F.Cu", "In2.Cu", "B.Cu", "--no-power-tap-neckdown"], "amb": [], "standin": []}
-UNROUTABLE = {"hub": "XH-037: no router run of the hub is DRC-clean yet; gen_pcb.py writes its placed board"}
+UNROUTABLE: dict[str, str] = {}  # a board no router run leaves clean: refused here, unless --try
 
 
 # Freerouting (GPL-3.0, https://github.com/freerouting/freerouting), the second router the PI's ruling

@@ -12,6 +12,14 @@ router cannot be trusted with it or because the placement already decides it.
   ESD part to the receptacle, the two lines mirror images where they can be and their lengths
   matched (usb_pair()).
 - Two of the TPS65131's pins that Task 15b's routers left open (boost_pins()).
+- The RP2354A's whole fan-out (Task 15d, mcu_escapes()): a stub on F.Cu from every pin with a net,
+  and a via for each signal that leaves the MCU's sheet or whose far pads lie outside the wedge its
+  pin faces, the vias fanned out in staggered rows. A supply pin whose fan finds no room is left to
+  plane_via() and then the router (the corner's pin 30).
+- The core regulator's switching node (vreg_lx()): pin 48 to L201, laid whole, a neck in the pin
+  ring and full width beyond it.
+- The ADC's bus to the MCU (bus_escapes()): each AD7606C pin on a net the MCU shares gets its own
+  via in a fan below its side, so no bus line boxes another in at the ADC's pins.
 
 The exposed pad has no via of its own (none may stand in a pad), so the MCU's heat leaves by pin 47's
 stub and the pins: a thermal-via pattern in the pad, the usual practice, waits on XH-054.
@@ -398,6 +406,285 @@ def mcu_power(cu: Copper, mcu_nets: dict, at3) -> dict:
     for g in groups:
         inner(g, "+3V3", (2.55, 2.45, 2.35, 2.25, 2.15))
     return done
+
+
+# -- the RP2354A's fan-out (Task 15d) -------------------------------------------------------------
+# Each pin's escape, laid before the router runs (Task 15c's trials left 1 to 11 of the RP2354A's
+# connections open, the set moving between runs: the router fanned the 0.4 mm pitch out itself and
+# boxed a different pin in each time). Every outward escape of one side runs in that side's frame: r
+# out from the part's centre, l along the side.
+#
+# - A pin whose net leaves the MCU's own sheet (the ADC's bus, the link, the booth's and the power's
+#   lines) leaves the top layer: a stub fans out from its pin to a via in one of two staggered rows.
+#   0.4 mm pitch holds no via between pins: the stubs spread to FAN_PITCH first, so a stub to the
+#   outer row passes an inner-row via with the board's clearance and MARGIN (0.525 - 0.25 - 0.075 =
+#   0.2 mm), and two vias in neighbouring rows stand ROW_STEP apart radially (their centres 0.7 mm
+#   apart, their copper 0.2).
+# - A supply pin that cannot reach its plane inside the pin ring (mcu_power) fans out the same way,
+#   to its plane's via; adjacent pins of one supply share it.
+# - A pin whose net stays on the MCU's sheet (the crystal, SWD, RUN, the regulator's pins) keeps the
+#   top layer: a straight stub out past the vias, where it fits, else a short one past its pin.
+FAN_START = 3.95   # where a stub turns out of its lane: 0.1 mm past the pins' tips (QFN_TIP)
+FAN_PITCH = 0.525  # the stubs' spacing once fanned, where a via stands among them
+LANE_GAP = 0.4     # two lanes that stay on the top layer keep the pins' own pitch
+ROW_STEP = 0.47    # the outer row's vias beyond the inner row's
+FAN_SPAN = 3.3     # no escape further along its side than this from the side's middle (the corner)
+SHORT_STUB = QFN_TIP + 0.15  # a top-layer stub that finds no room past the vias stops here
+
+
+def _spread(items: list[tuple[float, bool]], gaps: list[float], lo: float, hi: float) -> list[float] | None:
+    """Positions along a side for escapes at `items` ((position, fixed), in order): each free one moved
+    as little as it may (least squares) so that item k and k + 1 stand at least gaps[k] apart, the
+    fixed ones not moved, all within [lo, hi]; None if no such positions exist. Between two fixed
+    escapes the free ones form a chain; shifting each by the gaps before it makes the chain's
+    constraint monotone, so pooling adjacent violators gives the least-squares answer, which the
+    anchors on either side bound."""
+    out = [p for p, _ in items]
+    n = len(items)
+    i = 0
+    while i < n:
+        if items[i][1]:
+            i += 1
+            continue
+        j = i
+        while j < n and not items[j][1]:
+            j += 1
+        chain = list(range(i, j))
+        offs = [0.0]
+        for k in chain[1:]:
+            offs.append(offs[-1] + gaps[k - 1])
+        blocks = []  # [sum, count], z non-decreasing
+        for k, o in zip(chain, offs):
+            blocks.append([items[k][0] - o, 1])
+            while len(blocks) > 1 and blocks[-2][0] / blocks[-2][1] > blocks[-1][0] / blocks[-1][1]:
+                s_, c = blocks.pop()
+                blocks[-1][0] += s_
+                blocks[-1][1] += c
+        zs = [b[0] / b[1] for b in blocks for _ in range(b[1])]
+        low = items[i - 1][0] + gaps[i - 1] if i > 0 else lo
+        high = (items[j][0] - gaps[j - 1] if j < n else hi) - offs[-1]
+        if low > high + 1e-9:
+            return None
+        for k, o, z in zip(chain, offs, zs):
+            out[k] = min(max(z, low), high) + o
+        i = j
+    if any(out[k + 1] - out[k] < gaps[k] - 1e-9 for k in range(n - 1)):
+        return None
+    return out
+
+
+def mcu_escapes(cu: Copper, mcu_nets: dict, at3, leaves: set[str], joined: dict) -> dict:
+    """The RP2354A's escapes (see above). `leaves` are the nets that leave the MCU's sheet, `joined`
+    the supply pins mcu_power() joined inside the ring. Returns {pin: how it escapes}."""
+    cx, cy, rot = at3
+
+    def B(lx, ly):
+        return kp.place_point(cx, cy, rot, lx, ly)
+
+    out = {}
+    dia, drill = SMALL_VIA
+    for side in range(4):
+        pins = list(range(side * 15 + 1, side * 15 + 16))
+        _, _, dx, dy = qfn_pin(pins[0])
+
+        def P(r, l):  # the side's frame to the footprint's
+            return B(dx * r, l) if dx else B(l, dy * r)
+
+        def lat(n):
+            x, y, _, _ = qfn_pin(n)
+            return y if dx else x
+
+        def pad_at(n):
+            x, y, _, _ = qfn_pin(n)
+            return B(x, y)
+
+        # what each pin wants outward, in order along the side: a via (its net leaves the sheet), a
+        # plane's via (a supply pin not joined inside the ring), or a lane on the top layer
+        want = []  # [kind, net, [pins]]
+        for n in sorted(pins, key=lat):
+            net = mcu_nets.get(str(n))
+            if net is None or net.startswith("unconnected-") or joined.get(n, "").startswith("via inside"):
+                continue
+            if net in ("MCU_USB_DP", "MCU_USB_DM"):
+                continue  # drawn whole by usb_pair()
+            if net in ("+3V3", "GND"):
+                if want and want[-1][:2] == ["plane", net] and abs(lat(want[-1][2][-1]) - lat(n)) < 0.41:
+                    want[-1][2].append(n)  # adjacent pins of one supply share a via
+                else:
+                    want.append(["plane", net, [n]])
+            else:
+                want.append(["via" if net in leaves else "lane", net, [n]])
+        if not want:
+            continue
+        pos0 = [sum(lat(n) for n in g) / len(g) for _, _, g in want]
+        # Lanes stay put and the vias spread among them. A lane passes a via FAN_PITCH from it; one
+        # that cannot (a via between two lanes 0.8 mm apart) becomes a short stub, which ends before
+        # the vias and so needs only its pitch beside them, and the spread runs again.
+        while True:
+            kinds = [w[0] for w in want]
+            gaps = [LANE_GAP if "short" in (a, b) or (a == b == "lane") else FAN_PITCH
+                    for a, b in zip(kinds, kinds[1:])]
+            fixed = [k in ("lane", "short") for k in kinds]
+            pos = _spread(list(zip(pos0, fixed)), gaps, -FAN_SPAN, FAN_SPAN)
+            if pos is not None:
+                break
+            lanes = [k for k, w in enumerate(want) if w[0] == "lane"
+                     and any(0 <= m < len(want) and want[m][0] in ("via", "plane") for m in (k - 1, k + 1))]
+            assert lanes, f"U201 side {side}: its escapes cannot be spread"
+            want[lanes[-1]][0] = "short"
+        spread = max([abs(p - p0) for p, p0, w in zip(pos, pos0, want) if w[0] != "lane"] + [0.0])
+        fan_end = round(FAN_START + max(0.1, math.ceil(2 * spread / 0.05) * 0.05), 3)
+        row1 = fan_end + dia / 2
+        # every lane's stub out of its pin first, so the vias clear it
+        lanes = []
+        for kind, net, group in want:
+            if kind not in ("lane", "short"):
+                continue
+            (n,) = group
+            cls = board_rules.net_class("hub", net)
+            # a rail narrows to its neck inside the courtyard only: its stub stays short
+            w = board_rules.NECKS["hub"][(cls, "U201")] if cls else board_rules.TRACK["hub"]
+            a, b = pad_at(n), P(SHORT_STUB, lat(n))
+            assert cu.seg_ok(net, "F.Cu", w, a, b), f"U201 pin {n} ({net}): no stub clears"
+            cu.add_seg(net, "F.Cu", w, a, b)
+            out[n] = f"top layer, a stub to {SHORT_STUB:.2f} mm"
+            if kind == "lane" and not cls:
+                lanes.append((n, net, w))
+        prev = None  # (index, row) of the last escape with a via
+        for k, (kind, net, group) in enumerate(want):
+            if kind not in ("via", "plane"):
+                continue
+            row = 1 if prev is None or prev[1] == 2 or pos[k] - pos[prev[0]] >= dia + CLEAR else 2
+            prev = (k, row)
+            if kind == "plane":
+                # a supply's stub at the part's neck (its pins' 0.2 mm), so each of its segments
+                # crosses the courtyard (board_rules' neck rule): one straight run to the via
+                w = board_rules.NECKS["hub"][("RAIL", "U201")]
+            else:
+                w = board_rules.TRACK["hub"]
+            # the row's radius, or the nearest beyond it that clears (beside a short stub)
+            found = None
+            for step in range(0, 41):
+                v = P(row1 + (row - 1) * ROW_STEP + 0.05 * step, pos[k])
+                paths = [[pad_at(n), P(FAN_START, lat(n))] + ([P(fan_end, pos[k])] if kind == "via" else []) + [v]
+                         for n in group]
+                segs = [(a, b) for path in paths for a, b in zip(path, path[1:]) if math.dist(a, b) > 1e-6]
+                if cu.via_ok(net, *v, dia, drill) and all(cu.seg_ok(net, "F.Cu", w, a, b) for a, b in segs):
+                    found = (step, v, segs)
+                    break
+            if found is None:
+                # a supply pin whose fan finds no room is left to plane_via(), and failing that to the
+                # router (Task 15d: the corner's pin 30, past four escapes)
+                assert kind == "plane", f"U201 pins {group} ({net}): no room for its fan-out via"
+                continue
+            step, v, segs = found
+            for a, b in segs:
+                cu.add_seg(net, "F.Cu", w, a, b)
+            cu.add_via(net, *v, dia, drill)
+            for n in group:
+                out[n] = f"via, row {row}" + (f" (+{0.05 * step:.2f} mm)" if step else "")
+        # then each lane on, straight out past the outer row where it clears, else past the fan
+        far = row1 + ROW_STEP + dia / 2 + CLEAR + 0.1
+        for n, net, w in lanes:
+            for r in (far, fan_end):
+                a, b = P(SHORT_STUB, lat(n)), P(r, lat(n))
+                if r > SHORT_STUB and cu.seg_ok(net, "F.Cu", w, a, b):
+                    cu.add_seg(net, "F.Cu", w, a, b)
+                    out[n] = "top layer" if r == far else f"top layer, a stub to {r:.2f} mm"
+                    break
+    return out
+
+
+def bus_escapes(cu: Copper, pads: list[Pad], centre) -> dict:
+    """A fine-pitch part's bus pins (`pads`, the ADC's lines to the MCU) each fanned out to a via of its
+    own, as the RP2354A's are (mcu_escapes(): FAN_PITCH, two staggered rows; adjacent pins of one net
+    share a via), so no track the router lays first can ring a pin before its turn (Task 15d's third
+    trial: ADC_CS ran round the tips of the ADC's pins 14 and 15). The pins' rays (signal_rays()) give
+    way to their escapes. Returns {REF.PIN: how it escapes}."""
+    dia, drill = SMALL_VIA
+    w = board_rules.TRACK["hub"]
+    at = {(round(q.x, 4), round(q.y, 4)) for q in pads}
+    cu.rays[:] = [r for r in cu.rays if (round(r[3][0], 4), round(r[3][1], 4)) not in at]
+    sides = {}
+    for q in pads:
+        u = pad_axis(q, centre)
+        sides.setdefault((round(u[0]), round(u[1])), []).append(q)
+    out = {}
+    for (ux, uy), side in sides.items():
+        vx, vy = -uy, ux  # along the side
+
+        def rl(x, y):
+            return (x - centre[0]) * ux + (y - centre[1]) * uy, (x - centre[0]) * vx + (y - centre[1]) * vy
+
+        def P(r, l):
+            return centre[0] + ux * r + vx * l, centre[1] + uy * r + vy * l
+
+        side.sort(key=lambda q: rl(q.x, q.y)[1])
+        groups = []
+        for q in side:
+            if groups and groups[-1][-1].net == q.net and abs(rl(q.x, q.y)[1] - rl(groups[-1][-1].x, groups[-1][-1].y)[1]) < 0.6:
+                groups[-1].append(q)
+            else:
+                groups.append([q])
+        tip = max(rl(q.x, q.y)[0] + max(q.w, q.h) / 2 for q in side)
+        pos0 = [sum(rl(q.x, q.y)[1] for q in g) / len(g) for g in groups]
+        pos = _spread([(p0, False) for p0 in pos0], [FAN_PITCH] * (len(groups) - 1), pos0[0] - 1.0, pos0[-1] + 1.0)
+        assert pos is not None, f"{side[0].ref}: its bus pins cannot be spread"
+        spread = max(abs(a - b) for a, b in zip(pos, pos0))
+        turn = tip + 0.1
+        fan_end = round(turn + max(0.1, math.ceil(2 * spread / 0.05) * 0.05), 3)
+        row1 = fan_end + dia / 2
+        prev = None
+        for k, g in enumerate(groups):
+            row = 1 if prev is None or prev[1] == 2 or pos[k] - pos[prev[0]] >= dia + CLEAR else 2
+            prev = (k, row)
+            net = g[0].net
+            for step in range(0, 21):
+                v = P(row1 + (row - 1) * ROW_STEP + 0.05 * step, pos[k])
+                paths = [[(q.x, q.y), P(turn, rl(q.x, q.y)[1]), P(fan_end, pos[k]), v] for q in g]
+                segs = [(a, b) for path in paths for a, b in zip(path, path[1:]) if math.dist(a, b) > 1e-6]
+                if cu.via_ok(net, *v, dia, drill) and all(cu.seg_ok(net, "F.Cu", w, a, b) for a, b in segs):
+                    break
+            else:
+                raise AssertionError(f"{g[0].ref} pins {[q.num for q in g]} ({net}): no room for its fan-out via")
+            for a, b in segs:
+                cu.add_seg(net, "F.Cu", w, a, b)
+            cu.add_via(net, *v, dia, drill)
+            for q in g:
+                out[f"{q.ref}.{q.num}"] = f"via, row {row}" + (f" (+{0.05 * step:.2f} mm)" if step else "")
+    return out
+
+
+def vreg_lx(cu: Copper, at3, pin: tuple[float, float], away: tuple[float, float], lx: tuple[float, float],
+            w: float, neck: float) -> list:
+    """The core regulator's switching node, laid whole: from pin 48's stub (mcu_escapes()) to the
+    inductor's pad, at the RAIL class's width. Task 15d's second trial left it open: the router laid
+    +1V1 first across the one way out between pin 47's ground via and pin 49, and the switching loop
+    wants the shortest path anyway. The track steps off pin 48's line at 45 degrees, away from pin 47
+    (`away`, pin 47's pad) and its via, at the part's neck (that step crosses the courtyard, so
+    board_rules' neck rule holds it), runs out, and turns at 45 degrees into the pad. Returns the
+    points laid."""
+    cx, cy, _ = at3
+    ox, oy = pin[0] - cx, pin[1] - cy  # outward: the pin's side's axis
+    o = (math.copysign(1, ox), 0.0) if abs(ox) > abs(oy) else (0.0, math.copysign(1, oy))
+    lv = (pin[0] - away[0], pin[1] - away[1])  # lateral: from pin 47 toward pin 48
+    n = math.hypot(*lv)
+    lv = (lv[0] / n, lv[1] / n)
+    rr = (pin[0] - cx) * o[0] + (pin[1] - cy) * o[1]  # the pin's centre, radially
+    s0 = (pin[0] + o[0] * (SHORT_STUB - rr), pin[1] + o[1] * (SHORT_STUB - rr))
+    R = lambda q: (q[0] - s0[0]) * o[0] + (q[1] - s0[1]) * o[1]   # noqa: E731
+    L = lambda q: (q[0] - s0[0]) * lv[0] + (q[1] - s0[1]) * lv[1]  # noqa: E731
+    F = lambda r, l: (s0[0] + o[0] * r + lv[0] * l, s0[1] + o[1] * r + lv[1] * l)  # noqa: E731
+    tr, tl = R(lx), L(lx)
+    for up in (0.3, 0.35, 0.4, 0.25, 0.45):
+        r2 = tr - abs(tl - up)  # where the last 45-degree run into the pad starts
+        pts = [s0, F(up, up)] + ([F(r2, up)] if r2 > up + 1e-6 else []) + [lx]
+        ws = [neck] + [w] * (len(pts) - 2)
+        if all(cu.seg_ok("MCU_VREG_LX", "F.Cu", x, a, b) for x, a, b in zip(ws, pts, pts[1:])):
+            for x, a, b in zip(ws, pts, pts[1:]):
+                cu.add_seg("MCU_VREG_LX", "F.Cu", x, a, b)
+            return pts
+    raise AssertionError(f"U201: VREG_LX from {pin} to the inductor at {lx} does not clear")
 
 
 # -- the USB pair ----------------------------------------------------------------------------------

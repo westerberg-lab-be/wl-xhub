@@ -53,4 +53,9 @@ def build(s: Sheet) -> None:
     s.newline()
     _channel(s, 2)
     s.c("10u", "+5V0", "GND", C0805)
+    # Each LED's own 100 nF at its 43 ohm's +5V0 end (Task 15d, XH-050): the comparator switches the
+    # LED's 64 to 86 mA in one edge, and this closes that loop at the LED (gen_pcb.py places the
+    # resistor, the FET and this capacitor at the LED's pins), not through the +5V0 trace.
+    s.c("100n", "+5V0", "GND", C0603)
+    s.c("100n", "+5V0", "GND", C0603)
     s.note("PD1_TIA and PD2_TIA come from the transimpedance stages (sheet analog), before the photodiodes' anti-alias filter.")

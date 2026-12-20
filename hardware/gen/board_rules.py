@@ -124,6 +124,10 @@ SPLIT_AREAS = ("SPLIT_FRONT", "SPLIT_REAR")
 # return would otherwise go round by the star point.
 SPLIT_CLASSES = ("ADCDIG",)
 SPLIT_NETS = ("+3V3",)
+# The split's gap itself, its whole length (gen_pcb.py draws it): no track or via of the ANALOG class
+# enters it, so every analog trace keeps In1.Cu's AGND under it (Task 15d; the analog-reference check
+# in tests/test_layout.py).
+ANALOG_SPLIT = "SPLIT_ANALOG"
 # Layers the analog classes keep off (Task 15c): In2.Cu lies 0.175 mm from In3.Cu's supply fills and
 # 0.43 mm from In1.Cu's ground (gen_pcb.HUB_STACKUP), so a trace there takes its return in the
 # supply; the analog signals run on F.Cu and B.Cu, each 0.12 mm from a ground plane.
@@ -192,6 +196,11 @@ def _six_layers(board: str) -> str:
 # (Task 15c, XH-052).
 (rule "ADC lines cross at the star point"
   (condition "({crossing}) && ({split})")
+  (constraint disallow track via))
+
+# No analog signal over the split, the corridor included (Task 15d).
+(rule "analog off the split"
+  (condition "A.NetClass == 'ANALOG' && A.intersectsArea('{ANALOG_SPLIT}')")
   (constraint disallow track via))
 
 """

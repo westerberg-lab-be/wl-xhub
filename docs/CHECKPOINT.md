@@ -4,7 +4,7 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-20)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 16, 5b, 15b and 15c of 24 are done, Task 15 with the hub placed on six layers but not routed (XH-037: one connection open in its best trial), Task 16's firmware
+to 16, 5b, 15b, 15c and 15d of 24 are done, all three boards routed and DRC-clean (the hub on six layers, its power on fills), Task 16's firmware
 built for the RP2354A but never run (no board exists). Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
@@ -209,15 +209,12 @@ written yet, and its rev B board is still being laid out.
   `hardware/gen/board_rules.py` writes each board's `.kicad_pro` and `.kicad_dru` (via `gen_hub.py`):
   a canary rule naming the file in every DRC report, 0.15 mm clearance, class widths held by DRC with
   necks only inside three fine-pitch parts' courtyards. **The ambient sensor's board and the stand-in's
-  adapter are routed and DRC-clean with their own rules; the hub is placed, not routed** (XH-037: the
-  router's best run left 19 power and rail connections open at pins narrower than their classes;
-  `route_pcb.py` refuses the hub). The bays are wired to one 4-pin connector, J101 (XH-022).
+  adapter are routed and DRC-clean with their own rules**; the hub since Task 15d (below). The bays are wired to one 4-pin connector, J101 (XH-022).
   `tests/test_layout.py` (22 cases, each hand-broken): DRC clean with the board's own rules (refilled,
   with schematic parity), the board is the schematic (wl-shook's `board_schematic_diff.py`, copied),
   parts where the generator put them, routed from the current placement by the pinned router, every
   panel connector on the front edge, the grounds meeting once, no front LED, the switchers away from
-  the mics, one bay connector, no via in a pad; the hub's DRC and routed-from cases are strict
-  expected failures naming XH-037. Figures: `docs/hardware/parts.md`, "The boards". Open: XH-039 to
+  the mics, one bay connector, no via in a pad. Figures: `docs/hardware/parts.md`, "The boards". Open: XH-039 to
   XH-042 (connector drawings, the BNC shells on a metal panel, the stack-up, the BOM's net ties).
 - **(Task 15b) the hub on power fills**, on four layers (Task 15c's six replace them below) (the PI's ruling of 2026-12-19, superseding "by hand";
   `docs/decisions.md`). `gen_pcb.py` draws In1.Cu as the solid split ground plane (the split now just
@@ -227,7 +224,7 @@ written yet, and its rev B board is still being laid out.
   (`board_rules.py`'s ANALOG and ASUPPLY classes). `route_pcb.py --freerouting JAR --try FILE` runs
   Freerouting 2.6.0 as a trial. **No router run was DRC-clean**: KiCadRoutingTools 13 open and 16
   narrow tracks (r2), 27 and 5 (r3); Freerouting 44 open (f1); so the hub keeps its expected failures
-  and its committed board is the placement (XH-037 says exactly what is open). New tests: the ANALOG
+  and its committed board stayed the placement. New tests: the ANALOG
   class is the analog nets, (a) each analog supply one fill and no digital supply's fill over the
   analog side, (b) no analog trace off its plane, (c) the analog area holds the analog parts and no
   digital pad, and no digital track or via in it, (d) the grounds meet once, In1 only; (b) and (c)'s
@@ -248,13 +245,27 @@ written yet, and its rev B board is still being laid out.
   differential, ARITH, `tools/usb_impedance.py`), the boost's and LDOs' power pins, the booth header's
   escapes. `hardware/gen/fab_layers.py` plots six-layer Gerbers and drills through the pinned
   `export_fab.py`. Ten router trials (KiCadRoutingTools, one at a time): **the best, trial 9, had no DRC
-  error and one connection open** (BUTTON_N at the RP2354A's pin 29), so the hub keeps its DRC and
-  routed-from expected failures and its committed board is the placement (XH-037). New tests: the
+  error and one connection open** (BUTTON_N at the RP2354A's pin 29). New tests: the
   six-layer build, decoupling at its pins, ESD at its connector, the ADC's lines across at the star
   point, the USB pair on one layer and matched, six-layer Gerbers, the USB impedance quoted in parts.md;
   (b), (c)'s copper half and no-via-in-a-pad now hold on the hub too. Each hand-broken. EMC (kicad-happy,
   trial 9): XH-052 and XH-053 closed, XH-050 and XH-051 narrowed to U401/U402/U503/U504 and J1001's
   ESD parts; new XH-054 to XH-056.
+- **(Task 15d) the hub routed.** `fanout.py` now lays the RP2354A's whole fan-out (a stub from every
+  pin with a net, a via for each signal leaving the MCU's sheet or whose far pads lie outside its
+  pin's wedge; pin 30, +3V3, is left to the router), the core regulator's switching node whole from
+  pin 48 to L201, the ADC's bus to the MCU fanned to a via a pin, and NT301's pads' plane vias (the
+  net tie's pseudo-pad is now its bridge only). `hub_plan` places L201 at pin 48, C220 (the USB ESD
+  part's VBUS 100 nF, new in the schematic, ST's figure) at its pin, the fiber LEDs' resistor, FET and
+  own 100 nF (C505, C506, new) beside them, J1001's ESD parts within 11.5 mm. A rule area over the
+  split's gap keeps the ANALOG class off it ("analog off the split"). Nine router trials, one at a time
+  (7, 5, 4, 0, 1, 6, 0, 2, 0 open; trial 4 stood a via in NT301's pad, trial 7 ran JOYY_BUF_IN along
+  the gap). **The committed hub is the router's run from the committed generator: DRC with its own
+  rules shows no error and no open connection, schematic parity, no via in a pad, class widths held,
+  (a) to (d) pass**; its expected failures are gone and `route_pcb.py` writes it. XH-037 and XH-051
+  closed; XH-050 narrowed (U503/U504's drive loop 14 mm, C106's via); new XH-057 (11 fan-out vias and 4
+  stubs the router did not use, DRC warnings). New tests: the fan-out, the ADC's bus vias, the
+  switching node, NT301's plane vias, the local capacitors, J1001's ESD; each hand-broken.
 - **(Task 16) the hub's firmware, `firmware/hub` (`xhub-fw`).** Built for `thumbv8m.main-none-eabihf`,
   **never run.** `build.rs` takes every pin from `hardware/hub/pinmap.toml` (a missing net, the booth's
   four included, or a pin a PIO program cannot read fails the build). The library (`no_std`, host-tested
@@ -292,10 +303,8 @@ written yet, and its rev B board is still being laid out.
   default member).
 
 ## What is next
-1. XH-037: the hub's last open connections, all at the RP2354A's 0.4 mm pins: a fan-out the generator
-   lays (every signal pin's escape and via), or 0.1 mm tracks beside the MCU (PCBWay's least; the PI's
-   call); then a router run, one at a time. No fab output for the hub before it. Then Task 17 on
-   `build-1`; the hardware tasks wait for boards the PI orders, and Task 18 runs Task 16's firmware for
+1. Task 17 on `build-1`. Before the hub's fab output: XH-057 (prune the unused fan-out), and XH-050,
+   XH-054 and XH-055 if the PI wants them first (each a re-placement and a router run). The hardware tasks wait for boards the PI orders, and Task 18 runs Task 16's firmware for
    the first time (XH-043 to XH-046 are its checks).
 2. At the first push, read CI's ngspice version and whether TI's site serves its model fetches
    (XH-033, XH-034).

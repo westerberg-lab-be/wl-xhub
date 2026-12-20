@@ -34,11 +34,8 @@ from board_schematic_diff import compare  # noqa: E402
 
 BOARDS = ("hub", "amb", "standin")
 
-# The hub is placed, not routed (XH-037): its committed board is gen_pcb.py's placement, power on its
-# fills, which DRC must refuse (every signal open) and which holds no via and no track. Strict, so the
-# day it routes clean these fail until the mark comes off.
-UNROUTED = pytest.mark.xfail(strict=True, reason="XH-037: the hub is placed, not routed; no router run is DRC-clean yet")
-ROUTED = [pytest.param("hub", marks=UNROUTED), "amb", "standin"]
+# Every board is routed (the hub since Task 15d, six layers, its power on fills).
+ROUTED = ["hub", "amb", "standin"]
 
 pytestmark = pytest.mark.kicad
 
@@ -470,8 +467,8 @@ def test_analog_traces_keep_their_reference_plane():
     """(b) No analog signal's track crosses a gap or an edge of the plane under it, and none runs on
     In2.Cu (beside In3.Cu's supplies, not a ground; Task 15c): every point of a segment on F.Cu lies over
     one AGND fill on In1.Cu, and of one on B.Cu over one AGND fill on In4.Cu, each its adjacent layer.
-    On the placed, unrouted hub there is no analog track to read (XH-037); on Task 15c's best router
-    trial it read 546 and passed, and failed on each of its hand-breaks.
+    Task 15d's routed hub holds no analog track over the split's gap (board_rules' "analog off the
+    split", after its seventh trial ran JOYY_BUF_IN along it, which this check caught).
     Sampled every 0.1 mm along the segment's centre line. The plane's
     own clearance holes round the net's vias and through-hole pads are not gaps: a point within
     0.5 mm of the edge of one of those is passed over (the clearance, 0.15 mm, and the fill's rounding)."""
@@ -757,6 +754,206 @@ def test_esd_at_its_connector():
 
 
 ESD_MM = 10.0  # an XLR's hot pin stands 8.8 mm from its ESD part, beside the cold pin (4.9 mm)
+# The ambient cable's RJ45 (J1001) keeps a courtyard 8.25 mm behind its pin rows, so its ESD parts
+# stand just behind it: 10.1 to 11.2 mm from the pins they guard (Task 15d), where Task 15c's stood
+# 15 and 18 mm off.
+AMB_ESD_MM = 11.5
+
+
+def test_ambient_esd_at_its_connector():
+    """(XH-051) Each of J1001's ESD parts stands just behind the RJ45: its protected pads within
+    AMB_ESD_MM of J1001's pins on those nets, and its ground pad with its own via to GND within
+    GROUND_VIA_MM."""
+    b = board("hub")
+    by_net = _hub_net_pads()
+    signals = {p["net"] for p in b["fps"]["J1001"]["pads"] if p["net"] and p["net"] not in ("AGND", "GND", "CASE")}
+    esd = sorted({r for net in signals for r, _ in by_net[net] if b["fps"][r]["value"] == "ESD2CAN24"})
+    assert len(esd) == 3, esd
+    bad = []
+    for ref in esd:
+        for p in b["fps"][ref]["pads"]:
+            if p["net"] in signals:
+                d = min(math.dist((p["x"], p["y"]), (q["x"], q["y"])) for r, q in by_net[p["net"]] if r == "J1001")
+                if d > AMB_ESD_MM:
+                    bad.append(f"{ref}.{p['num']} ({p['net']}) {d:.1f} mm from J1001")
+            if p["net"] == "GND" and not _via_near("GND", p["x"], p["y"], GROUND_VIA_MM):
+                bad.append(f"{ref}: no ground via")
+    assert not bad, "\n".join(bad)
+
+
+# (XH-050) Parts whose supply has its own capacitor at a pin the general rule above does not reach.
+VBUS_CAP_MM = 3.5   # U202's pin 5 to its 100 nF's pad ("CBUS = 100nF" at the pin, DS4260 Rev 7 Figure 17)
+LINK_CAP_MM = 4.0   # an AFBR's supply pin to its 100 nF: the receptacle's courtyard runs 3.05 mm behind it
+LED_LOOP_MM = 8.0   # a fiber LED's pin to its 43 ohm's or its FET's pad on that net
+LED_CAP_MM = 3.0    # the 43 ohm's +5V0 pad to the LED's own 100 nF
+
+
+def _cap_between(b, a: str, g: str, value: str = "100n") -> list[dict]:
+    return [fp for ref, fp in b["fps"].items() if ref.startswith("C") and fp["value"] == value
+            and {p["net"] for p in fp["pads"]} == {a, g}]
+
+
+def test_local_capacitors_at_their_pins():
+    """(XH-050) U202's VBUS pin, each AFBR's supply pin and each fiber LED's switched loop have their
+    own capacitor at the part: U202's 100 nF within VBUS_CAP_MM of its pin 5; each AFBR's 100 nF the
+    nearest capacitor on its supply, within LINK_CAP_MM of its pin; each HFBR-1414's 43 ohm and FET
+    within LED_LOOP_MM of its anode and cathode pins, and its own 100 nF within LED_CAP_MM of the
+    43 ohm's +5V0 pad; each capacitor's ground pad with its own via within GROUND_VIA_MM."""
+    b = board("hub")
+    by_net = _hub_net_pads()
+    bad = []
+
+    def pad(ref, net):
+        return [p for p in b["fps"][ref]["pads"] if p["net"] == net]
+
+    def check_cap(fp, net, target, limit, what):
+        p = pad_of(fp, net)
+        d = math.dist((p["x"], p["y"]), target)
+        if d > limit:
+            bad.append(f"{what}: {d:.2f} mm")
+        g = next(q for q in fp["pads"] if q["net"] in ("GND", "AGND"))
+        if not _via_near(g["net"], g["x"], g["y"], GROUND_VIA_MM):
+            bad.append(f"{what}: no ground via")
+
+    def pad_of(fp, net):
+        return next(p for p in fp["pads"] if p["net"] == net)
+
+    vbus = _cap_between(b, "USB_VBUS", "GND")
+    assert len(vbus) == 1, "U202's VBUS has no 100 nF of its own"
+    p5 = pad("U202", "USB_VBUS")[0]
+    check_cap(vbus[0], "USB_VBUS", (p5["x"], p5["y"]), VBUS_CAP_MM, "U202 pin 5 to its 100 nF")
+    for ic, net in (("U401", "LINK_VCCR"), ("U402", "LINK_VCCT")):
+        pin = pad(ic, net)[0]
+        caps = [fp for r, fp in b["fps"].items() if r.startswith("C") and net in {p["net"] for p in fp["pads"]}]
+        near = min(caps, key=lambda fp: math.dist((pad_of(fp, net)["x"], pad_of(fp, net)["y"]), (pin["x"], pin["y"])))
+        if near["value"] != "100n":
+            bad.append(f"{ic}: its nearest capacitor is {near['value']}, not the 100 nF")
+        check_cap(near, net, (pin["x"], pin["y"]), LINK_CAP_MM, f"{ic} pin {pin['num']} to its capacitor")
+    for led in ("U503", "U504"):
+        nets = {p["net"] for p in b["fps"][led]["pads"] if p["net"] and not p["net"].startswith("unconnected")}
+        anode = next(n for n in nets if n.endswith("_A"))
+        cathode = next(n for n in nets if n.endswith("_K"))
+        res = next(r for r, _ in by_net[anode] if r.startswith("R"))
+        fet = next(r for r, _ in by_net[cathode] if r.startswith("Q"))
+        for part, net in ((res, anode), (fet, cathode)):
+            d = min(math.dist((p["x"], p["y"]), (q["x"], q["y"])) for p in pad(part, net) for q in pad(led, net))
+            if d > LED_LOOP_MM:
+                bad.append(f"{led}: {part} {d:.1f} mm from its {net} pin")
+        feed = pad(res, "+5V0")[0]
+        caps = [fp for fp in _cap_between(b, "+5V0", "GND")
+                if math.dist((pad_of(fp, "+5V0")["x"], pad_of(fp, "+5V0")["y"]), (feed["x"], feed["y"])) <= LED_CAP_MM]
+        if not caps:
+            bad.append(f"{led}: no 100 nF within {LED_CAP_MM} mm of {res}'s +5V0 pad")
+        else:
+            check_cap(caps[0], "+5V0", (feed["x"], feed["y"]), LED_CAP_MM, f"{led}'s 100 nF")
+    assert not bad, "\n".join(bad)
+
+
+def test_mcu_escapes():
+    """(Task 15d) Every RP2354A pin with a net has a locked stub on F.Cu from its pad (Task 15d's fan-out,
+    fanout.mcu_escapes), and each signal whose net leaves the MCU's sheet has a via of its own net
+    within MCU_VIA_MM of its pin, laid before the router ran; and no two of those vias closer than
+    the board's clearance allows."""
+    import gen_pcb
+    b = board("hub")
+    comps = gen_pcb.read_netlist("hub")
+    sheet = comps["U201"].sheetfile
+    leaves = {net for net in comps["U201"].pads.values()
+              if any(net in c.pads.values() and c.sheetfile != sheet for r, c in comps.items() if r != "U201")}
+    tree = parse_sexpr((HARDWARE / "hub" / "hub.kicad_pcb").read_text())
+    names = _net_table(tree)
+    locked = [(_net(t, names), (float(kid(t, k)[1]), float(kid(t, k)[2])))  # each end of each locked track
+              for t in kids(tree, "segment") if kid(t, "locked") and kid(t, "layer")[1] == "F.Cu" for k in ("start", "end")]
+    locked_vias = [(_net(v, names), float(kid(v, "at")[1]), float(kid(v, "at")[2]))
+                   for v in kids(tree, "via") if kid(v, "locked")]
+    bad = []
+    for p in b["fps"]["U201"]["pads"]:
+        if p["num"] == "61" or not p["net"] or p["net"].startswith("unconnected"):
+            continue
+        if p["num"] in ROUTER_JOINS:
+            assert p["net"] in ("+3V3", "GND"), p  # only a supply pin may be left to the router
+            continue
+        # an end on the pad, or (the supplies joined inside the ring) just past its inner end, where
+        # the track's round end overlaps it
+        w, h = (p["w"], p["h"]) if p["angle"] % 180 == 0 else (p["h"], p["w"])
+        if p["angle"] % 90 or not any(net == p["net"] and abs(x - p["x"]) <= w / 2 + 0.06 and abs(y - p["y"]) <= h / 2 + 0.06
+                                      for net, (x, y) in locked):
+            bad.append(f"pin {p['num']} ({p['net']}): no stub")
+        if p["net"] in leaves and p["net"] not in ("MCU_USB_DP", "MCU_USB_DM"):
+            if not any(net == p["net"] and math.dist((x, y), (p["x"], p["y"])) <= MCU_VIA_MM for net, x, y in locked_vias):
+                bad.append(f"pin {p['num']} ({p['net']}): no via of its own within {MCU_VIA_MM} mm")
+    near = [v for v in locked_vias if math.dist(v[1:], (b["fps"]["U201"]["x"], b["fps"]["U201"]["y"])) < 7.0]
+    for i, a in enumerate(near):
+        for c in near[i + 1:]:
+            if a[0] != c[0] and math.dist(a[1:], c[1:]) < 0.5 + board_rules.CLEARANCE - 1e-6:
+                bad.append(f"vias of {a[0]} and {c[0]} {math.dist(a[1:], c[1:]):.3f} mm apart")
+    assert not bad, "\n".join(bad)
+
+
+MCU_VIA_MM = 2.5  # a pin's centre to its via: the outer row stands 5.27 mm out, the pins' centres 3.45
+# The supply pins whose fan finds no room, left to the router (fanout.mcu_escapes): the corner's pin 30
+# (+3V3), past pins 26 to 29's four vias. The router joined it in Task 15d's routed board.
+ROUTER_JOINS = {"30"}
+
+
+def _locked(name):
+    """The board's locked tracks' ends, (net, layer, (x, y)), and its locked vias, (net, x, y)."""
+    tree = parse_sexpr((HARDWARE / name / f"{name}.kicad_pcb").read_text())
+    names = _net_table(tree)
+    ends = [(_net(t, names), kid(t, "layer")[1], (float(kid(t, k)[1]), float(kid(t, k)[2])))
+            for t in kids(tree, "segment") if kid(t, "locked") for k in ("start", "end")]
+    vias = [(_net(v, names), float(kid(v, "at")[1]), float(kid(v, "at")[2])) for v in kids(tree, "via") if kid(v, "locked")]
+    return ends, vias
+
+
+def test_adc_bus_escapes():
+    """(Task 15d) The ADC's bus pins, its nets the MCU shares, each reach a locked via of their own
+    within MCU_VIA_MM, laid before the router ran (fanout.bus_escapes): no router track rings them."""
+    import gen_pcb
+    b = board("hub")
+    comps = gen_pcb.read_netlist("hub")
+    bus = set(comps["U201"].pads.values()) - gen_pcb.PLANES
+    _, vias = _locked("hub")
+    pins = [p for p in b["fps"]["U301"]["pads"] if p["net"] in bus]
+    assert len(pins) >= 8, [p["num"] for p in pins]
+    bad = [f"U301 pin {p['num']} ({p['net']}): no via of its own within {MCU_VIA_MM} mm" for p in pins
+           if not any(n == p["net"] and math.dist((x, y), (p["x"], p["y"])) <= MCU_VIA_MM for n, x, y in vias)]
+    assert not bad, "\n".join(bad)
+
+
+def test_star_point_pads_reach_their_planes():
+    """(Task 15d) Each pad of the star point NT301 reaches its own ground plane by a locked via of its
+    net within GROUND_VIA_MM of the pad's centre, laid before the router ran: the router laid one in
+    pad 2 itself when the net tie's whole box closed its pads' ways out."""
+    b = board("hub")
+    _, vias = _locked("hub")
+    bad = [f"NT301 pad {p['num']} ({p['net']}): no via of its own within {GROUND_VIA_MM} mm"
+           for p in b["fps"]["NT301"]["pads"]
+           if not any(n == p["net"] and math.dist((x, y), (p["x"], p["y"])) <= GROUND_VIA_MM for n, x, y in vias)]
+    assert {p["net"] for p in b["fps"]["NT301"]["pads"]} == {"AGND", "GND"}
+    assert not bad, "\n".join(bad)
+
+
+LX_MM = 4.5  # the RP2354A's VREG_LX pin to its inductor's pad (centres): the switching node's loop
+
+
+def test_vreg_lx_laid_whole():
+    """(Task 15d) The core regulator's switching node runs from the RP2354A's VREG_LX pin to its
+    inductor's pad as locked F.Cu laid before the router ran (fanout.vreg_lx), the inductor within
+    LX_MM of the pin."""
+    b = board("hub")
+    ends, _ = _locked("hub")
+    pin = next(p for p in b["fps"]["U201"]["pads"] if p["net"] == "MCU_VREG_LX")
+    ref, lx = next((r, p) for r, p in _hub_net_pads()["MCU_VREG_LX"] if r != "U201")
+    assert math.dist((pin["x"], pin["y"]), (lx["x"], lx["y"])) <= LX_MM, (ref, lx["x"], lx["y"])
+    on = [xy for n, layer, xy in ends if n == "MCU_VREG_LX" and layer == "F.Cu"]
+    for p, what in ((pin, "U201's pin"), (lx, f"{ref}'s pad")):
+        assert any(abs(x - p["x"]) <= max(p["w"], p["h"]) / 2 + 0.06 and abs(y - p["y"]) <= max(p["w"], p["h"]) / 2 + 0.06
+                   for x, y in on), f"no locked track ends on {what}"
+    # one chain: every locked end but the two pads' meets another end
+    inner = [xy for xy in on if sum(math.dist(xy, o) < 1e-3 for o in on) == 1
+             and not any(math.dist(xy, (p["x"], p["y"])) <= max(p["w"], p["h"]) for p in (pin, lx))]
+    assert not inner, f"the locked track breaks at {inner}"
 
 
 def test_adc_lines_cross_at_the_star_point():

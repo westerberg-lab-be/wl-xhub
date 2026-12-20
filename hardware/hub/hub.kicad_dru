@@ -93,6 +93,11 @@
   (condition "(A.NetClass == 'ADCDIG' || A.NetName == '+3V3') && (A.intersectsArea('SPLIT_FRONT') || A.intersectsArea('SPLIT_REAR'))")
   (constraint disallow track via))
 
+# No analog signal over the split, the corridor included (Task 15d).
+(rule "analog off the split"
+  (condition "A.NetClass == 'ANALOG' && A.intersectsArea('SPLIT_ANALOG')")
+  (constraint disallow track via))
+
 # The switchers' pins join their F.Cu fills by thermal-relief spokes no wider than the pins (Task 15b).
 (rule "switcher pins by spokes"
   (condition "A.Type == 'Pad' && (A.Reference == 'U103' || A.Reference == 'U104' || A.Reference == 'U201') && B.Layer == 'F.Cu'")

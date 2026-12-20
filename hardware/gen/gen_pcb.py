@@ -2,7 +2,7 @@
 stand-in's adapter. Every part comes from the schematic's own netlist (kicad-cli exports it), each pad
 on the net the schematic gives it, so the board cannot disagree with the schematic about a net.
 
-    python3 hardware/gen/gen_pcb.py hub --out PLACED.kicad_pcb     # one board, placed, not routed
+    python3 hardware/gen/gen_pcb.py hub --out PLACED.kicad_pcb     # one board, placed (route_pcb.py routes it)
 
 The placement is code, as wl-shook's and wl-sync's are: the panel parts and the ICs at the places
 written here (the floor plan, below), and every other part put by `Placer`, which takes the parts one
@@ -181,7 +181,9 @@ class Placer:
         """Narrow (sign -1) or restore (sign +1) the room kept round a placed part to `margin`, so
         its own satellites may stand nearer than other parts (a decoupling capacitor at its IC)."""
         b, m = self._box_of(ref), self.margins.get(ref, self.margin)
-        for mm, s in ((m, -sign), (margin, sign)):
+        # (Task 15d: the signs were the other way round, so a narrowing widened the room kept and
+        # each satellite stood beyond its IC's full margin, U401's 100 nF 5.3 mm from its pin.)
+        for mm, s in ((m, sign), (margin, -sign)):
             r0, c0, r1, c1 = self._cells((b[0] - mm, b[1] - mm, b[2] + mm, b[3] + mm))
             self.occ[r0:r1, c0:c1] += s
 
@@ -493,7 +495,9 @@ LDOS = ("U105", "U106", "U107", "U108")
 # The room an IC keeps from its own decoupling capacitors: SATELLITE_GAP courtyard to courtyard, and on
 # the two fine-pitch parts enough for their pins' ways out and their plane vias (fanout.py).
 SATELLITE_GAP = 0.5
-SATELLITE_MARGIN = {"U201": 1.6, "U301": 1.2}
+# The link's receptacles stand their pins 3 mm inside their courtyards: their capacitors may touch
+# the courtyard, or they would stand 4.5 mm from the supply pin (Task 15d, XH-050).
+SATELLITE_MARGIN = {"U201": 1.6, "U301": 1.2, "U401": 0.0, "U402": 0.0}
 SUPPLY_CLASSES = ("POWER", "RAIL", "ASUPPLY")
 HUB_USB = fanout.UsbPlan(pitch=0.4, width=board_rules.CLASSES["hub"]["USB"][0], x_res=197.6, x_turn=206.0,
                          y_esd=102.0, y_j202=HUB_H - 3.68 - 0.2)
@@ -545,6 +549,21 @@ def _decouplers(comps, fixed) -> list[tuple[str, str, str, str, str]]:
     return out
 
 
+def _farads(value: str) -> float:
+    """A capacitor's value ("100n", "10u", "22u 10V") in farads."""
+    m = re.match(r"([\d.]+)\s*([pnu]?)", value)
+    return float(m.group(1)) * {"p": 1e-12, "n": 1e-9, "u": 1e-6, "": 1.0}[m.group(2)]
+
+
+def _smallest_first(comps, decouplers):
+    """The decouplers in their order, but at each IC's pin the smallest capacitor first, so it takes
+    the spot nearest the pin (Task 15d, XH-050: U401's 10 uF had taken it from its 100 nF)."""
+    first = {}
+    for k, (ref, pad, ic, pin, net) in enumerate(decouplers):
+        first.setdefault((ic, pin), k)
+    return sorted(decouplers, key=lambda d: (first[(d[2], d[3])], _farads(comps[d[0]].value)))
+
+
 def _supply_sites(ic, net) -> list[str]:
     """The first pin of each run of adjacent pins of `ic` on `net`."""
     pins, out = sorted(int(k) for k, v in ic.pads.items() if v == net and k.isdigit()), []
@@ -555,11 +574,13 @@ def _supply_sites(ic, net) -> list[str]:
 
 
 def _pin_target(comps, at, ic, pin, out=1.2):
-    """A point `out` mm beyond `pin`'s outer end, along the pin (fanout.pad_axis)."""
+    """A point `out` mm beyond `pin`'s outer end, along the pin (fanout.pad_axis), away from the
+    part's body: its courtyard's centre, which for a through-hole part (the link's AFBR receptacles,
+    whose origin is pin 1) is not its origin (Task 15d, XH-050)."""
     c = comps[ic]
-    x, y, rot = at[ic]
+    x0, y0, x1, y1 = placed_box(geometry(c.lib, c.mod)[0], *at[ic])
     q = next(q for q in fanout.board_pads({ic: c}, {ic: at[ic]}) if q.num == pin)
-    ux, uy = fanout.pad_axis(q, (x, y))
+    ux, uy = fanout.pad_axis(q, ((x0 + x1) / 2, (y0 + y1) / 2))
     reach = max(q.w, q.h) / 2
     return (q.x + ux * (reach + out), q.y + uy * (reach + out))
 
@@ -684,7 +705,19 @@ def hub_plan(comps):
     # Each ESD part at its connector first (the connectors are fixed), then the ICs, then each
     # decoupling capacitor at its IC's pin, then the rest.
     # Each ESD part at its connector's pins (XH-051): at the pads of the nets it shares with them.
-    for ref in sorted((r for r, c in comps.items() if c.value == "ESD2CAN24" and r not in p.at), key=_refkey):
+    # Those whose ground is their connector's own half go first, so a part placed across the split
+    # (the booth header's, XH-055) does not take their room (Task 15c's D901 and D902 pushed J1001's
+    # D1002 and D1003 15 and 18 mm off; Task 15d, XH-051).
+    def esd_order(ref):
+        c = comps[ref]
+        own = []
+        for net in c.pads.values():
+            for j in (r for r in front if net in comps[r].pads.values() and net not in GROUNDS):
+                own.append(p.at[j][0] < split)
+        ground_left = "AGND" in c.pads.values()
+        return (not own or any(o != ground_left for o in own), _refkey(ref))
+
+    for ref in sorted((r for r, c in comps.items() if c.value == "ESD2CAN24" and r not in p.at), key=esd_order):
         c = comps[ref]
         pulls = []
         for num, net in c.pads.items():
@@ -697,11 +730,63 @@ def hub_plan(comps):
         assert pulls, f"{ref}: no connector shares its nets"
         reg = analog_side if "AGND" in c.pads.values() else digital_side
         regions.pop(ref, None)
+        # its connector's room narrowed as an IC's is for its capacitors (Task 15d, XH-051)
+        conns = sorted({j for j in front if set(c.pads.values()) & set(comps[j].pads.values()) - set(GROUNDS)})
+        for j in conns:
+            p.relax(j, SATELLITE_GAP, -1)
         p.place_near(ref, [pulls], reg, radius=14.0)
+        for j in conns:
+            p.relax(j, SATELLITE_GAP, +1)
 
+    # Each fiber LED's switched loop at the LED (Task 15d, XH-050): its 43 ohm at its anode pins, its
+    # FET at its cathode pin, and its own 100 nF at the resistor's +5V0 end, in the room below the
+    # LEDs; the comparator's gate line is the long one.
+    for led in ("U503", "U504"):
+        nets = comps[led].pads
+        anode = next(n for n in nets.values() if n.endswith("_A"))
+        cathode = next(n for n in nets.values() if n.endswith("_K"))
+        pin = lambda net: next(kp.place_point(*p.at[led], *geometry(comps[led].lib, comps[led].mod)[1][k][0])
+                               for k, v in sorted(nets.items()) if v == net)
+        res = next(r for r, c in comps.items() if r.startswith("R") and anode in c.pads.values())
+        fet = next(r for r, c in comps.items() if r.startswith("Q") and cathode in c.pads.values())
+        box = placed_box(geometry(comps[led].lib, comps[led].mod)[0], *p.at[led])
+        below = rect(box[0], box[3], box[2], box[3] + 12.0)
+        for ref, pulls in ((fet, [(k, pin(cathode)) for k, v in comps[fet].pads.items() if v == cathode]),
+                           (res, [(k, pin(anode)) for k, v in comps[res].pads.items() if v == anode])):
+            regions.pop(ref, None)
+            p.place_near(ref, [pulls], below, radius=8.0)
+        feed = next(kp.place_point(*p.at[res], *geometry(comps[res].lib, comps[res].mod)[1][k][0])
+                    for k, v in comps[res].pads.items() if v == "+5V0")
+        cap = next(r for r in sorted(comps, key=_refkey) if r.startswith("C") and r not in p.at
+                   and comps[r].sheetfile == comps[led].sheetfile and set(comps[r].pads.values()) == {"+5V0", "GND"}
+                   and comps[r].value == "100n")
+        regions.pop(cap, None)
+        p.place_near(cap, [[(k, feed) for k, v in comps[cap].pads.items() if v == "+5V0"]], below, radius=6.0)
+    # The USB ESD part's VBUS capacitor at its pin 5 (Task 15d, XH-050), beside the pair, which
+    # runs on through the part to the receptacle (fanout.usb_pair)
+    jtop = placed_box(geometry(comps["J202"].lib, comps["J202"].mod)[0], *p.at["J202"])[1]
+    p.block((HUB_USB.x_turn - 1.6, HUB_USB.y_esd, HUB_USB.x_turn + 1.6, jtop))
+    vbus_cap = next(r for r, c in comps.items() if r.startswith("C") and set(c.pads.values()) == {"USB_VBUS", "GND"})
+    q5 = next(q for q in fanout.board_pads({"U202": comps["U202"]}, {"U202": p.at["U202"]})
+              if comps["U202"].pads[q.num] == "USB_VBUS")
+    regions.pop(vbus_cap, None)
+    p.relax("U202", SATELLITE_GAP, -1)
+    p.place_near(vbus_cap, [[(k, (q5.x, q5.y)) for k, v in comps[vbus_cap].pads.items() if v == "USB_VBUS"]],
+                 digital_side, radius=5.0)
+    p.relax("U202", SATELLITE_GAP, +1)
     p.place_free({r: v for r, v in regions.items() if r.startswith("U") and r not in p.at})
+    # The RP2354A's core regulator's inductor at its switching pin, VREG_LX (pin 48), before the
+    # decoupling takes the room there (Task 15d: from 9.5 mm away the router could not reach it at the
+    # rail's width; the switching node wants the short loop anyway).
+    lx = next(r for r, c in comps.items() if r.startswith("L") and "MCU_VREG_LX" in c.pads.values())
+    lx_pin = next(k for k, v in comps["U201"].pads.items() if v == "MCU_VREG_LX")
+    regions.pop(lx, None)
+    p.relax("U201", SATELLITE_MARGIN["U201"], -1)
+    p.place_near(lx, [[(k, _pin_target(comps, p.at, "U201", lx_pin, out=2.0))
+                       for k, v in comps[lx].pads.items() if v == "MCU_VREG_LX"]], digital_side, radius=6.0)
+    p.relax("U201", SATELLITE_MARGIN["U201"], +1)
     # Decoupling at its pins (XH-050): each capacitor at its IC's pin, by its own sheet's rule above.
-    for ref, pad, ic, pin, net in _decouplers(comps, p.at):
+    for ref, pad, ic, pin, net in _smallest_first(comps, _decouplers(comps, p.at)):
         reg = analog_side if "AGND" in comps[ref].pads.values() and comps[ic].sheetfile != "power.kicad_sch" else digital_side
         if ic == "U301":
             reg = rect(split - 22, 46, split - 1.0, H)
@@ -746,6 +831,12 @@ def hub_plan(comps):
     for name, (y0, y1) in zip(board_rules.SPLIT_AREAS, ((e, lo), (hi, H - e))):
         zones.append((None, ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"),
                       [(split - 1.5, y0), (split + 1.5, y0), (split + 1.5, y1), (split - 1.5, y1)], name, 0))
+    # No analog signal over the split's gap itself, the corridor included (Task 15d: the seventh trial
+    # ran JOYY_BUF_IN along it, off its AGND reference): a rule area the ANALOG class may not enter,
+    # as wide as the gap, so the photodiodes' resistors across it (R502, R507) are still reached.
+    zones.append((None, ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"),
+                  [(split - 0.5, e), (split + 0.5, e), (split + 0.5, H - e), (split - 0.5, H - e)],
+                  board_rules.ANALOG_SPLIT, 0))
     zones += switcher_fills(p.at)
     # The net ties' copper between their pads is drawn, not a pad, and the router does not see it
     # (trial 3 laid a +3V3 via on NT302's): no track or via of any net over it.
@@ -759,11 +850,17 @@ def hub_plan(comps):
     # surface pad on a plane's net where its plane lies under it.
     pads = fanout.board_pads(comps, p.at)
     for ref in (r for r in comps if r.startswith("NT")):  # a net tie's copper is a drawn shape
-        x0, y0, x1, y1 = placed_box(geometry(comps[ref].lib, comps[ref].mod)[0], *p.at[ref])
-        pads.append(fanout.Pad(ref, "tie", None, (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, 0.0, True, 0.0))
+        # between its two pads: the bridge, not its pads, so each pad can still reach its own plane
+        # by a via (Task 15d: the whole footprint's box closed both pads' stubs, the router laid
+        # NT301's GND via in its pad 2)
+        a, b = (q for q in pads if q.ref == ref)
+        assert abs(a.y - b.y) < 1e-6, ref
+        x0, x1 = sorted((a.x, b.x))
+        x0, x1 = x0 + a.w / 2, x1 - b.w / 2
+        pads.append(fanout.Pad(ref, "tie", None, (x0 + x1) / 2, a.y, x1 - x0, max(a.h, b.h), 0.0, True, 0.0))
     cu = fanout.Copper(fanout.PadField(pads))
     fanout.usb_pair(cu, mcu, HUB_USB, {"R_DP": r_dp, "R_DM": r_dm})
-    fanout.mcu_power(cu, comps["U201"].pads, mcu)
+    joined = fanout.mcu_power(cu, comps["U201"].pads, mcu)
     fanout.boost_pins(cu, p.at["U104"])
     pad = {(q.ref, q.num): (q.x, q.y) for q in pads}
     wide = board_rules.CLASSES["hub"]["POWER"][0]
@@ -773,9 +870,30 @@ def hub_plan(comps):
         ("+14V", [(pad["U104", "23"][0], p.at["U104"][1] - 3.0), pad["D101", "1"]], wide),  # pin 23's stub on
         *(j for r in LDOS for j in fanout.ldo_inputs(pads, r, board_rules.NECKS["hub"][("POWER", r)], wide)),
     ])
+    # The RP2354A's escapes (Task 15d): a net that leaves the MCU's own sheet leaves the top layer by a
+    # via of the fan-out, one that stays on it keeps the top layer (fanout.mcu_escapes).
+    mcu_sheet = comps["U201"].sheetfile
+    leaves = {net for net in comps["U201"].pads.values()
+              if any(net in c.pads.values() and c.sheetfile != mcu_sheet for r, c in comps.items() if r != "U201")}
+    # and one whose other end does not lie ahead of its pin's side (within 45 degrees of straight out)
+    # leaves it too: a top-layer track to it would have to cross that side's escapes (Task 15d's third
+    # trial: USB_PRESENT, from the RP2354A's left side to R210 above it, was left open).
+    def ahead(pin, net):
+        q0 = next(q for q in pads if q.ref == "U201" and q.num == pin)
+        ux, uy = fanout.pad_axis(q0, mcu[:2])
+        return all((q.x - q0.x) * ux + (q.y - q0.y) * uy >= abs((q.x - q0.x) * uy - (q.y - q0.y) * ux)
+                   for q in pads if q.net == net and q.ref != "U201")
+    leaves |= {net for pin, net in comps["U201"].pads.items() if pin.isdigit() and net not in leaves
+               and net not in PLANES and not net.startswith("unconnected-") and not ahead(pin, net)}
+    escaped = fanout.mcu_escapes(cu, comps["U201"].pads, mcu, leaves, joined)
+    lx_pad = next(k for k, v in comps[lx].pads.items() if v == "MCU_VREG_LX")
+    fanout.vreg_lx(cu, mcu, pad["U201", lx_pin], pad["U201", str(int(lx_pin) - 1)], pad[lx, lx_pad],
+                   board_rules.CLASSES["hub"]["RAIL"][0], board_rules.NECKS["hub"][("RAIL", "U201")])
     fine = {"U201", "U301"}
-    for ref in sorted(fine):
-        fanout.signal_rays(cu, [q for q in pads if q.ref == ref and q.net not in PLANES], p.at[ref][:2])
+    fanout.signal_rays(cu, [q for q in pads if q.ref == "U301" and q.net not in PLANES], p.at["U301"][:2])
+    # the ADC's bus (its nets the MCU shares) to vias of its own, as the MCU's (fanout.bus_escapes)
+    bus = set(comps["U201"].pads.values()) - PLANES
+    fanout.bus_escapes(cu, [q for q in pads if q.ref == "U301" and q.net in bus], p.at["U301"][:2])
     # the booth header's signal pins too: trial 4's router ringed pin 7 with the header's own GND
     fanout.signal_rays(cu, [q for q in pads if q.ref == "J901" and q.net not in PLANES], p.at["J901"][:2], 1.6)
     planes = {"AGND": [agnd], "GND": [gnd], "+3V3": [gnd, adc_corner], "+12V_A": [area], "+5V_A": [adc_corner],
@@ -803,8 +921,8 @@ def hub_plan(comps):
             continue
         if (q.ref, q.num) in done:
             continue
-        if q.ref == "U201" and any(s[0] == q.net and math.dist(s[3], (q.x, q.y)) < 1e-3 for s in cu.segs):
-            continue  # joined inside the ring already
+        if q.ref == "U201" and (joined.get(int(q.num), "").startswith("via inside") or int(q.num) in escaped):
+            continue  # joined inside the ring, or by the fan-out
         done[(q.ref, q.num)] = fanout.plane_via(cu, q, q.net, where_for(q.net), q.ref in fine,
                                                 p.at[q.ref][:2], region_ok)
         if not done[(q.ref, q.num)] and q.ref == "U301":

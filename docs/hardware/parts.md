@@ -937,7 +937,11 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     and a ring on In2.Cu under it, its +3V3 pins through vias, its exposed pad joined to pin 47 (no
     via may stand in a pad: XH-054); the USB pair drawn whole on F.Cu, 0.18 mm lines 0.22 mm apart,
     through its resistors and its ESD part to the receptacle, both lines the same length within
-    0.1 mm; the TPS65131's and the LDOs' power pins joined to their parts at full width.
+    0.1 mm; the TPS65131's and the LDOs' power pins joined to their parts at full width. Task 15d
+    added the RP2354A's whole fan-out (a stub from every pin with a net, a via for each signal that
+    leaves the MCU's sheet or whose far pads lie outside the wedge its pin faces, in staggered rows
+    within 2.5 mm), its core regulator's switching node laid whole from pin 48 to L201, the ADC's
+    bus to the MCU fanned to a via a pin, and a via for each of NT301's pads to its own plane.
   - **The USB pair's impedance** (`tools/usb_impedance.py`, ARITH from the closed-form edge-coupled
     microstrip formulas, solder mask not counted):
 
@@ -953,20 +957,34 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     RP2354A turned 270 degrees at (190, 70), its ADC pins facing the star point and its USB pins the
     pair's run; the ADC at (150.46, 62); NT301 at (161.46, 65), NT302 at (158.46, 71.5), H301 at
     (152.46, 79); the expansion header J601 moved wholly onto the digital side (163.96, 99.5); the
-    LDOs at 12 mm right of the split; R502 and R507 across the split as before. The analog area is
+    LDOs at 12 mm right of the split; R502 and R507 across the split as before. Task 15d: L201 at
+    pin 48 (within 4.5 mm), the USB ESD part's VBUS capacitor C220 at its pin (ST's DS4260 Rev 7,
+    p.11, Figure 17), each fiber transmitter's drive resistor, FET and its own 100 nF (C505, C506)
+    beside it, the Versatile Link parts' capacitors at their pins, and J1001's ESD parts within
+    11.5 mm of its pins. The analog area is
     a rule area no digital net's track or via may enter. The switching converters sit at the rear
     right, over 120 mm from the XLRs' pins. The status LED D601 and its switch SW601, USB (J202), the
     bays' connector J101 and J601 are on the rear edge.
   - **Routing** (`hardware/gen/route_pcb.py`, KiCadRoutingTools at `3235ba66`, F.Cu, In2.Cu and
-    B.Cu, one run at a time, 2026-12-20): ten trials, each held to `kicad-cli pcb drc` with the
-    board's own rules. The best, trial 9 from the committed generator: no DRC error, schematic
-    parity, every class width held, no via in a pad, and one connection open (BUTTON_N at the
-    RP2354A's pin 29). The others left 3 to 11 open, nearly all at the RP2354A's 0.4 mm pins. **The
-    hub is not routed** (XH-037); its committed board is the placement.
-  - **The EMC check** (kicad-happy 2.1.0, on trial 9): no BNC or XLR ESD finding and no ADC digital
-    line off its plane; the USB pair on one outer layer (DP-004, by design: microstrip over In1.Cu);
-    still open, U401/U402 5.3 and 5.8 mm and U202 5.4 mm from their nearest capacitor, U503/U504
-    with none within 10 mm (XH-050), and J1001's D1002/D1003 15 and 18 mm from it (XH-051).
+    B.Cu, one run at a time, 2026-12-20). **The hub is routed** (six layers, power on fills). Task
+    15c's ten trials left 1 to 11 open at the RP2354A's pins; Task 15d's nine, from the generated
+    fan-out, went 7, 5, 4, 0, 1, 6, 0, 2 and 0 open. Trial 4 had none open but stood a via in NT301's pad
+    (the generator now lays that pad's plane via itself); trial 7 had none open but ran an analog trace
+    (JOYY_BUF_IN) along the split's gap, which test (b) caught: a rule area over the gap, one the
+    ANALOG class may not enter (`board_rules.py`, "analog off the split"), fixed it. The committed
+    board, the run from the committed generator: `kicad-cli pcb drc` with the board's own rules
+    shows no error and no open connection, with schematic parity; every class width held, no via
+    in a pad, and checks (a) to (d) pass. DRC's warnings: 11 fan-out vias and 4 stubs the router
+    did not use (XH-057), and the silkscreen and library notes the other boards have.
+  - **The EMC check** (kicad-happy 2.1.0, on the routed board): no decoupling finding at U401,
+    U402 or U202 (DC-001), none at J1001's ESD parts (ES-001), no BNC or XLR ESD finding, no ADC
+    digital line off its plane; the USB pair on one outer layer (DP-004, by design: microstrip over
+    In1.Cu). Still found: U503/U504 have no capacitor within 10 mm of their origin (DC-002): C505
+    and C506 close each LED's drive loop at its resistor, 14 mm from the LED's pins (XH-050); C106
+    6.9 mm from a via (DC-003, XH-050); D901/D902 16 to 17 mm from the booth header (XH-055); the
+    fiber transmitters' anode straps between their own pins over the plane's antipads (GP-001, 44
+    to 75 %); the analog nets at 88 to 95 % (GP-001, which test (b) reads as over their plane: the
+    holes are the plane's clearance round through-hole pins); SW-001 and PD-001, as before.
 - **The ambient sensor's board** (34 x 34 mm, two layers): the RJ45 at one corner, the OPT4001 on
   the opposite edge, a GND pour on B.Cu. Routed, DRC clean.
 - **The stand-in's adapter** (64 x 80 mm, two layers): the four fiber ports on the front edge, the

@@ -6662,15 +6662,70 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
+	(symbol
+		(lib_id "Device:C")
+		(at 619.76 236.22 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "4c7648dd-60d8-5490-9114-7b654f3e99e9")
+		(property "Reference" "C220"
+			(at 621.792 236.22 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "100n"
+			(at 621.792 238.76 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 619.76 236.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 619.76 236.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "94e68b19-277f-5d7e-a455-d827329985ca"))
+		(pin "2" (uuid "9556577c-df59-5dd4-ae18-4b0212494d23"))
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be/8a179bce-bcc9-550b-8740-67a7a2af2e39"
+					(reference "C220") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "USB_VBUS"
+		(shape bidirectional)
+		(at 619.76 232.41 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "8351133b-8fa7-50bb-91a0-ea6e8dea98da")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 619.76 232.41 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 619.76 240.03 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "78375fc9-49a1-560d-8100-2db6813ad4af")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 619.76 240.03 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
 	(text "USB VBUS powers nothing: programming over USB needs a pack seated."
 		(at 25.4 294.64 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "94e68b19-277f-5d7e-a455-d827329985ca")
+		(uuid "5df83b04-d4b3-5bd0-bea4-ed65dfe223e2")
 	)
 	(text "Watchdog: the RP2354A's own (design section 8), started by firmware; no external part."
 		(at 25.4 299.72 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "9556577c-df59-5dd4-ae18-4b0212494d23")
+		(uuid "5e9b704c-1283-5b60-b4cf-e730918a142f")
 	)
 	(embedded_fonts no)
 )

@@ -161,7 +161,7 @@ third_party:
       runs its py_router/route.py (v0.24.5, its Rust router built from source)
       on the placement gen_pcb.py writes, with the boards' own rules and none
       relaxed, and writes the committed boards (the ambient sensor's and the
-      stand-in's; the hub's signals once a run is DRC-clean, XH-037). Pinned to the commit that
+      stand-in's; the hub's signals, its power on fills). Pinned to the commit that
       routed them, which hardware/<board>/route.json records: another commit
       routes differently, so a re-route is a new review, not a refresh. Only
       route_pcb.py needs it, with numpy, scipy and shapely in its Python; the
