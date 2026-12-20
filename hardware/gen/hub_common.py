@@ -74,6 +74,7 @@ class Sheet:
         self.x, self.y = self.x0, self.y0
         self.row_h = 0.0
         self.flagged: set[str] = set()
+        self.project = project
 
     # -- layout ------------------------------------------------------------------------------------
     def _cell(self, pins: dict) -> tuple[float, float]:
@@ -107,6 +108,9 @@ class Sheet:
         missing = set(pins) - set(nets)
         extra = set(nets) - set(pins)
         assert not missing and not extra, f"{lib}:{sym}: pins not given {sorted(missing)}, unknown {sorted(extra)}"
+        if self.project == "hub" and lib == "Device" and sym in PASSIVE_SYMBOLS and not dnp \
+                and "MPN" not in (props or {}):
+            props = {"MPN": passive_mpn(sym, value, footprint, props or {}), **(props or {})}
         x, y = self._cell(pins)
         ref = ref or self.sch.next_ref(prefix)
         self.sch.place(lib, sym, ref, value, x, y, unit=unit, footprint=footprint, extra_props=props, dnp=dnp)
@@ -152,3 +156,74 @@ class Sheet:
 
     def render(self, paper: str = "A0") -> str:
         return self.sch.render(paper)
+
+
+# -- the hub's passives' part numbers (Task 15e, review M-10) --------------------------------------
+# Every fitted resistor, capacitor and inductor on the hub carries a manufacturer's part number, read
+# from DigiKey's product records on 2026-12-20 (each "Active"): a sheet names one only where the
+# part is special (the switchers' inductors). Resistors: Yageo RC series, 1 % thick film (a 1 % part
+# where the sheet asks no tolerance); 0.1 %: Panasonic ERA-3AEB thin film. Capacitors: Murata GCM/GRM
+# X7R or C0G (KEMET C0G below 10 pF and at 10 pF and 47 pF, Murata's being "not for new designs"),
+# each rated above its highest net (25 V or 50 V on the +-14 V and pack nets). Two have none in stock
+# that match what is drawn; they say so (UNVERIFIED, XH-004 and XH-031).
+PASSIVE_SYMBOLS = ("R", "C", "C_Polarized", "L")
+_YAGEO = {"Resistor_SMD:R_0603_1608Metric": "RC0603FR-07{}L", "Resistor_SMD:R_0402_1005Metric": "RC0402FR-07{}L"}
+_PRECISE = {("10.2k", "Resistor_SMD:R_0603_1608Metric"): "ERA-3AEB1022V",
+            ("14.7k", "Resistor_SMD:R_0603_1608Metric"): "ERA-3AEB1472V",
+            ("150", "Resistor_SMD:R_0603_1608Metric"): "ERA-3AEB151V",
+            ("680", "Resistor_SMD:R_2512_6332Metric"):
+                "UNVERIFIED: no 680 ohm 0.1 % 1 W 2512 in DigiKey's stock on 2026-12-20 (XH-004)"}
+_OTHER_R = {("43", "Resistor_SMD:R_2010_5025Metric"): "RC2010FK-0743RL"}
+_CAPS = {
+    ("100n", "Capacitor_SMD:C_0603_1608Metric"): "GCM188R71H104KA57D",
+    ("100n", "Capacitor_SMD:C_0402_1005Metric"): "GRM155R71C104KA88D",
+    ("10n", "Capacitor_SMD:C_0603_1608Metric"): "GCM188R71H103KA37D",
+    ("4.7n", "Capacitor_SMD:C_0603_1608Metric"): "GCM188R71H472KA37D",
+    ("220n", "Capacitor_SMD:C_0603_1608Metric"): "GRM188R71H224KAC4D",
+    ("1u", "Capacitor_SMD:C_0603_1608Metric"): "GCM188R71E105KA64D",
+    ("1u", "Capacitor_SMD:C_0805_2012Metric"): "GCM21BR71H105KA03L",
+    ("4.7u", "Capacitor_SMD:C_0402_1005Metric"): "ZRB15XR61A475ME01D",
+    ("4.7u", "Capacitor_SMD:C_0805_2012Metric"): "GRM21BR71C475KE51L",
+    ("10u", "Capacitor_SMD:C_0805_2012Metric"): "GRM21BZ71C106KE15L",
+    ("4.7u 25V", "Capacitor_SMD:C_1206_3216Metric"): "GCM31CR71E475KA55K",
+    ("10u 25V", "Capacitor_SMD:C_1206_3216Metric"): "GRM31CR71E106KA12L",
+    ("22u 25V", "Capacitor_SMD:C_1210_3225Metric"): "GRM32ER71E226KE15L",
+    ("6.8p", "Capacitor_SMD:C_0603_1608Metric"): "C0603C689D5GACTU",
+    ("7.5p", "Capacitor_SMD:C_0603_1608Metric"): "C0603C759D5GACTU",
+    ("10p", "Capacitor_SMD:C_0603_1608Metric"): "C0603C100J5GACTU",
+    ("15p", "Capacitor_SMD:C_0402_1005Metric"): "GRM1555C1H150JA01D",
+    ("47p", "Capacitor_SMD:C_0603_1608Metric"): "C0603C470J5GACTU",
+    ("470p", "Capacitor_SMD:C_0603_1608Metric"): "GCM1885C1H471JA16D",
+    ("1n", "Capacitor_SMD:C_0603_1608Metric"): "GCM1885C1H102JA16D",
+    ("2.2n", "Capacitor_SMD:C_0603_1608Metric"): "GCM1885C1H222JA16D",
+    ("3.3n", "Capacitor_SMD:C_0603_1608Metric"): "GCM1885C1H332JA16D",
+    ("150n", "Capacitor_SMD:C_1206_3216Metric"): "GRM31C5C1H154JE02L",
+    ("470u 25V", "Capacitor_THT:CP_Radial_D10.0mm_P5.00mm"): "EEU-FR1E471",
+    ("22u 50V", "Capacitor_SMD:CP_Elec_6.3x7.7"): "EEE-FK1H220P (its can's size against the footprint UNVERIFIED, XH-031)",
+    ("470u 6.3V bipolar", "Capacitor_SMD:CP_Elec_8x10"):
+        "UNVERIFIED: no bipolar 470 uF 6.3 V 8x10 mm part found at DigiKey on 2026-12-20 (XH-031)",
+}
+_INDUCTORS = {("2.2u", "Inductor_SMD:L_1210_3225Metric"): "SRP3212A-2R2M (its land pattern UNVERIFIED, XH-023)",
+              ("1u", "Inductor_SMD:L_0805_2012Metric"): "LQM21PN1R0MC0D"}
+
+
+def _r_code(value: str) -> str:
+    """Yageo's resistance code: 10 -> 10R, 2.2k -> 2K2, 10k -> 10K, 1.21M -> 1M21."""
+    for unit in ("k", "M"):
+        if value.endswith(unit) or unit in value:
+            a, _, b = value.partition(unit)
+            return a.replace(".", unit.upper()) + b if "." in a else a + unit.upper() + b
+    return value.replace(".", "R") if "." in value else value + "R"
+
+
+def passive_mpn(sym: str, value: str, footprint: str, props: dict[str, str]) -> str:
+    """The part number of a hub passive (above); a passive not in the tables is a mistake."""
+    if sym == "R":
+        if props.get("Tolerance") == "0.1%":
+            return _PRECISE[(value, footprint)]
+        if (value, footprint) in _OTHER_R:
+            return _OTHER_R[(value, footprint)]
+        return _YAGEO[footprint].format(_r_code(value))
+    if sym in ("C", "C_Polarized"):
+        return _CAPS[(value, footprint)]
+    return _INDUCTORS[(value, footprint)]

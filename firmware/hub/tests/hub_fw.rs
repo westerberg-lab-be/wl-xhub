@@ -368,10 +368,10 @@ fn housekeeping_numbers() {
     // 7.40 V at a bay is 2.0764 V at its pin, code 2577 (ARITH); back to 7.399 V.
     assert_eq!(house::bay_mv(2577), 7399);
     assert_eq!(house::bay_mv(0), 0);
-    // 4.8 mA is 0.96 V, code 1191: 48 in 0.1 mA; saturated at 255.
-    assert_eq!(house::phantom_100ua(1191), 47);
-    assert_eq!(house::phantom_100ua(1192), 48);
-    assert_eq!(house::phantom_100ua(4095), 164);
+    // 4.8 mA is 0.48 V at the pin, code 596: 48 in 0.1 mA; saturated at 255.
+    assert_eq!(house::phantom_100ua(595), 47);
+    assert_eq!(house::phantom_100ua(596), 48);
+    assert_eq!(house::phantom_100ua(4095), 255);
     // The data sheet's formula, within 0.1 °C, across the range.
     for code in (500..1100).step_by(7) {
         let v = code as f64 * 3.3 / 4096.0;

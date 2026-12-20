@@ -5,11 +5,11 @@ wl-xhub bench: pack swap, bay B pulled
 *
 * Sheet power, the pack swap (design section 9): bay B supplies (it is the higher pack) and is pulled
 * at 2m; bay A stays, at each of 7.2, 6.6 V. To 10 ms.
-* Loads per rail (mA, LOADS): +3V3 126.02, +5V0 471, +12V_A 31.4, -12V_A 31.4, +12V_PH 9.9, +5V_A 24.
+* Loads per rail (mA, LOADS): +3V3 125.5, +5V0 471, +12V_A 31.4, -12V_A 31.4, +12V_PH 9.9, +5V_A 24.52.
 *
 * Parts and the model each runs on (resistors, capacitors and inductors are ideal, at their drawn value):
-*   D101 MBRM120 (D_Schottky): stand-in D_SCHOTTKY_SI
-*   D102 MBRM120 (D_Schottky): stand-in D_SCHOTTKY_SI
+*   D101 DFLS140 (D_Schottky): stand-in D_SCHOTTKY_SI
+*   D102 DFLS140 (D_Schottky): stand-in D_SCHOTTKY_SI
 *   Q101 IRLML0030 (IRLML0030): stand-in IRLML0030_SI
 *   Q102 IRLML0030 (IRLML0030): stand-in IRLML0030_SI
 *   U101 LM74700-Q1 (LM74700): stand-in LM74700_SI
@@ -21,7 +21,7 @@ wl-xhub bench: pack swap, bay B pulled
 *   U107 TPS7A4901 (TPS7A4901): maker TPS7A4901_TRANS (tps7a4901)
 *   U108 TPS7A3001 (TPS7A3001): maker TPS7A3001_TRANS (tps7a3001)
 *   U109 TPS7A2033 (TPS7A20xxxDBV): stand-in TPS7A2033_SI
-* Terminals (the bench drives their nets): J101 (NP-F bays)
+* Terminals (the bench drives their nets): J101 (NP-F bays), TP101 (VBUS), TP102 (+5V0), TP103 (+14V), TP104 (-14V), TP105 (+3V3), TP106 (GND)
 .include ../standins.lib
 .include ../models/fetched/tps7a4901/TPS7A4901_TRANS.LIB
 .include ../models/fetched/tps7a3001/TPS7A3001_TRANS.LIB
@@ -74,6 +74,7 @@ CC144 N_M12V_A N_P12VN_FB 1e-08
 CC145 N_P5V0 0 1e-06
 CC146 N_P3V3 0 1e-06
 CC147 N_P3V3 0 1e-05
+CC148 N_P5V0 0 2.2e-05
 DD101 N_P14_LP N_P14V D_SCHOTTKY_SI
 DD102 N_M14V N_P14_LN D_SCHOTTKY_SI
 LL101 N_P5V0_SW N_P5V0 2.2e-06
@@ -130,12 +131,12 @@ Rcontact contact_A N_BAY_A 1m
 * The full estimated load (LOADS in gen_benches.py): constant currents while each rail is above
 * half its set point, falling in proportion below that (so the operating point can be found;
 * the test holds every rail far above its knee).
-Bload_P3V3 N_P3V3 0 I = 0.12602 * min(max(V(N_P3V3) / 1.65, 0), 1)
+Bload_P3V3 N_P3V3 0 I = 0.1255 * min(max(V(N_P3V3) / 1.65, 0), 1)
 Bload_P5V0 N_P5V0 0 I = 0.471 * min(max(V(N_P5V0) / 2.492, 0), 1)
 Bload_P12V_A N_P12V_A 0 I = 0.0314 * min(max(V(N_P12V_A) / 6.02373, 0), 1)
 Bload_M12V_A N_M12V_A 0 I = -0.0314 * min(max(V(N_M12V_A) / -6.07775, 0), 1)
 Bload_P12V_PH N_P12V_PH 0 I = 0.0099 * min(max(V(N_P12V_PH) / 6.02373, 0), 1)
-Bload_P5V_A N_P5V_A 0 I = 0.024 * min(max(V(N_P5V_A) / 2.53128, 0), 1)
+Bload_P5V_A N_P5V_A 0 I = 0.02452 * min(max(V(N_P5V_A) / 2.53128, 0), 1)
 
 .control
 set wr_singlescale

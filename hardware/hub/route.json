@@ -15,6 +15,28 @@
     "B.Cu",
     "--no-power-tap-neckdown"
   ],
-  "placed_sha256": "9a08e6c88ffe3765d3d01210ee8214c292a16f889ae40d476250684df67fe247",
+  "routed_first": [
+    [
+      "+14V",
+      "-14V",
+      "+5V_A",
+      "+12V_A",
+      "-12V_A"
+    ],
+    [
+      "ADC_BUSY",
+      "ADC_CS",
+      "ADC_DOUTA",
+      "ADC_DOUTB",
+      "ADC_FRSTDATA",
+      "ADC_RESET",
+      "ADC_SCLK",
+      "CONVST",
+      "CASE",
+      "MIC1_PHI_OUT",
+      "MIC2_PHI_OUT"
+    ]
+  ],
+  "placed_sha256": "04ac4819a511da28b9c28c8ccef071fdd07272dcf49afdd045cc69807775d90c",
   "zones_filled_by": "kicad-cli pcb drc --refill-zones --save-board"
 }

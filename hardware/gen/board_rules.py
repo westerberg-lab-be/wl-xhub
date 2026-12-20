@@ -91,6 +91,10 @@ CLASSES = {
         # star point (SPLIT_AREAS below). At the Default width.
         "ADCDIG": (TRACK["hub"], 0.15, ["CONVST", "ADC_RESET", "ADC_CS", "ADC_SCLK", "ADC_BUSY",
                                        "ADC_FRSTDATA", "ADC_DOUTA", "ADC_DOUTB"]),
+        # The phantom feeds' current senses (Task 15e, review I-4): each INA181 stands at its jack on
+        # the analog side, and its slow DC output runs to the MCU, crossing the split at the star
+        # point. Not ANALOG (whose class keeps off the split's gap), but let into the analog area.
+        "SENSE": (TRACK["hub"], 0.15, ["MIC1_PHI_OUT", "MIC2_PHI_OUT"]),
     },
     "amb": {
         "RAIL": (0.3, 0.15, ["SENS_5V", "+3V3"]),
@@ -104,8 +108,9 @@ CLASSES = {
 
 
 # The analog area (Task 15b): a rule area gen_pcb.py draws round the hub's analog front ends, named
-# so, which no digital net's track or via may enter. Only the analog classes and the two grounds of
-# the analog side may: AGND, and CASE, whose bond NT302 sits beside the star point.
+# so, which no digital net's track or via may enter. Only the analog classes (and the phantom senses'
+# outputs, SENSE) and the two grounds of the analog side may: AGND, and CASE, whose bond NT302 sits
+# beside the star point.
 ANALOG_AREA = "ANALOG"
 
 
@@ -115,23 +120,36 @@ def net_class(board: str, net: str) -> str | None:
         if net in nets:
             return name
     return None
-ANALOG_AREA_NETS = {"hub": ("ANALOG", "ASUPPLY", ("AGND", "CASE"))}
-# The strip along the ground split away from the star point (gen_pcb.py draws it, one rule area on
-# each side of the corridor): no track or via of SPLIT_CLASSES or SPLIT_NETS enters it (Task 15c,
-# XH-052).
+ANALOG_AREA_NETS = {"hub": (("ANALOG", "ASUPPLY", "SENSE"), ("AGND", "CASE"))}
+# The split's gap away from the star point (gen_pcb.py draws it, one keep-out on each side of the
+# corridor, tracks and vias not allowed): no track or via of any net enters it, so every signal and supply that crosses the split
+# crosses it within gen_pcb.CORRIDOR of NT301 (Task 15c, XH-052, for the ADC's lines and +3V3; Task
+# 15e, review I-5, for every net). The strip is the gap itself: any track from one side to the other
+# must pass through it, and the booth header's pins either side of it keep their ways out.
 SPLIT_AREAS = ("SPLIT_FRONT", "SPLIT_REAR")
-# What may cross only there: the ADC's digital lines, and +3V3, its digital supply (DVDD), whose
-# return would otherwise go round by the star point.
-SPLIT_CLASSES = ("ADCDIG",)
-SPLIT_NETS = ("+3V3",)
 # The split's gap itself, its whole length (gen_pcb.py draws it): no track or via of the ANALOG class
 # enters it, so every analog trace keeps In1.Cu's AGND under it (Task 15d; the analog-reference check
 # in tests/test_layout.py).
 ANALOG_SPLIT = "SPLIT_ANALOG"
+# The photodiode TIA's guards (Task 15e, review I-3): round each channel's summing junction,
+# gen_pcb.py draws an AGND fill on F.Cu and a rule area of the same outline, named here, which no
+# track or via enters but the channel's own nets' and AGND's.
+# The switchers' F.Cu fills (gen_pcb.switcher_fills) each lie under a rule area of the same outline
+# named FILL_<net>, which no other net's track or via may enter (Task 15e: the second router trial
+# ran U103's enable across the switching node's fill, which then reached neither its pin nor L101).
+FILL_NETS = {"hub": ("P5V0_SW", "VBUS", "+5V0", "GND", "P14_LP", "+14V", "P14_LN", "-14V")}
+
+
+def fill_area(net: str) -> str:
+    return "FILL_" + net.replace("+", "P").replace("-", "N")
+
+
+GUARDS = {"PD1": ("PD1_GUARD", ("PD1_SJ", "PD1_TIA", "PD1_IN", "AGND")),
+          "PD2": ("PD2_GUARD", ("PD2_SJ", "PD2_TIA", "PD2_IN", "AGND"))}
 # Layers the analog classes keep off (Task 15c): In2.Cu lies 0.175 mm from In3.Cu's supply fills and
 # 0.43 mm from In1.Cu's ground (gen_pcb.HUB_STACKUP), so a trace there takes its return in the
 # supply; the analog signals run on F.Cu and B.Cu, each 0.12 mm from a ground plane.
-OUTER_ONLY = {"hub": ("ANALOG", "ASUPPLY")}
+OUTER_ONLY = {"hub": ("ANALOG", "ASUPPLY", "SENSE")}
 
 
 # The parts whose power pins a fill on F.Cu reaches by spokes (gen_pcb.switcher_fills: the switchers
@@ -139,7 +157,9 @@ OUTER_ONLY = {"hub": ("ANALOG", "ASUPPLY")}
 # spoke: as wide as their narrowest pin, and one is enough (each pin's tip is its only side open).
 SPOKED = {"hub": (("U103", "U104", "U201"), 0.2)}
 # The parts those fills join solid (gen_pcb.switcher_fills): inductors, diodes, capacitors.
-SOLID = {"hub": ("L101", "L102", "L103", "D101", "D102", "C107", "C108", "C121", "C122")}
+SOLID = {"hub": ("L101", "L102", "L103", "D101", "D102", "C107", "C108", "C121",
+                 # the buck's output and the boost/inverter's input and -14 V capacitors (Task 15e)
+                 "C110", "C111", "C148", "C114", "C115", "C125", "C126")}
 
 
 def _spokes(board: str) -> str:
@@ -167,8 +187,8 @@ def _spokes(board: str) -> str:
 def _analog_area(board: str) -> str:
     if board not in ANALOG_AREA_NETS:
         return ""
-    a, b, nets = ANALOG_AREA_NETS[board]
-    allowed = " || ".join([f"A.NetClass == '{a}'", f"A.NetClass == '{b}'", *(f"A.NetName == '{n}'" for n in nets)])
+    classes, nets = ANALOG_AREA_NETS[board]
+    allowed = " || ".join([*(f"A.NetClass == '{c}'" for c in classes), *(f"A.NetName == '{n}'" for n in nets)])
     return f"""# No digital net's copper in the analog area (gen_pcb.py's rule area '{ANALOG_AREA}'; Task 15b).
 (rule "no digital copper in the analog area"
   (condition "A.intersectsArea('{ANALOG_AREA}') && !({allowed})")
@@ -184,26 +204,28 @@ def _six_layers(board: str) -> str:
     if board not in OUTER_ONLY:
         return ""
     cond = " || ".join(f"A.NetClass == '{c}'" for c in OUTER_ONLY[board])
-    split = " || ".join(f"A.intersectsArea('{a}')" for a in SPLIT_AREAS)
-    crossing = " || ".join([f"A.NetClass == '{c}'" for c in SPLIT_CLASSES] + [f"A.NetName == '{n}'" for n in SPLIT_NETS])
     return f"""# The analog classes on the outer layers only (Task 15c): In2.Cu takes its return in In3.Cu's supply.
 (rule "analog off In2.Cu"
   (layer "In2.Cu")
   (condition "{cond}")
   (constraint disallow track))
 
-# The ADC's digital lines, and its digital supply, cross the split only beside the star point
-# (Task 15c, XH-052).
-(rule "ADC lines cross at the star point"
-  (condition "({crossing}) && ({split})")
-  (constraint disallow track via))
-
 # No analog signal over the split, the corridor included (Task 15d).
 (rule "analog off the split"
   (condition "A.NetClass == 'ANALOG' && A.intersectsArea('{ANALOG_SPLIT}')")
   (constraint disallow track via))
 
-"""
+""" + "".join(f"""# Only its own channel's nets and AGND inside a TIA's guard (Task 15e, review I-3).
+(rule "{area} only its own nets"
+  (condition "A.intersectsArea('{area}') && {' && '.join(f"A.NetName != '{n}'" for n in nets)}")
+  (constraint disallow track via))
+
+""" for area, nets in GUARDS.values()) + "".join(f"""# No other net's copper in the switchers' {net} fills (Task 15e).
+(rule "{fill_area(net)} only its own net"
+  (condition "A.intersectsArea('{fill_area(net)}') && A.NetName != '{net}'")
+  (constraint disallow track via))
+
+""" for net in FILL_NETS.get(board, ()))
 
 
 def canary_rule(board: str) -> str:

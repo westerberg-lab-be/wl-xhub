@@ -182,9 +182,27 @@
         "line_style": 0,
         "microvia_diameter": 0.3,
         "microvia_drill": 0.1,
-        "name": "USB",
+        "name": "SENSE",
         "pcb_color": "rgba(0, 0, 0, 0.000)",
         "priority": 6,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.15,
+        "via_diameter": 0.5,
+        "via_drill": 0.2,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.15,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.15,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "USB",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 7,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.18,
         "via_diameter": 0.5,
@@ -583,6 +601,14 @@
       {
         "netclass": "RAIL",
         "pattern": "P14_VIN"
+      },
+      {
+        "netclass": "SENSE",
+        "pattern": "MIC1_PHI_OUT"
+      },
+      {
+        "netclass": "SENSE",
+        "pattern": "MIC2_PHI_OUT"
       },
       {
         "netclass": "USB",

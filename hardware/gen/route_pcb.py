@@ -60,6 +60,19 @@ UNROUTABLE: dict[str, str] = {}  # a board no router run leaves clean: refused h
 # its session read back by KiCad (pcbnew's ExportSpecctraDSN and ImportSpecctraSES). Pinned to the
 # release jar by its SHA-256 (GitHub's release v2.6.0), as wl-touchtrain pins it.
 FREEROUTING_JAR_SHA256 = "a2929fe37767a71d119f52ac99a1615a9aa2b0538742fa514ddafd72a7785729"
+# Nets routed first, alone, and then locked, before the rest (Task 15e: with the analog regulators
+# moved to the analog side, review I-5, +14V runs 100 mm from the boost converter through the star
+# point's corridor, and in the second and third trials the router, taking it in its usual order, found
+# the way taken by then; -14V too, once its pin 15 had a track into its fill (gen_pcb.hub_plan).
+# The analog supplies to the expansion header J601, on the digital side, cross there too: trials 4 and
+# 5, taking them late, laid them on In2.Cu, where the analog classes may not run (board_rules).
+# Each list is a run of its own, locked before the next. After the supplies, the other nets that must
+# cross there: the ADC's bus to the MCU, the chassis net CASE and the phantom senses (trials 8 and 9,
+# taking them with the rest, left ADC_BUSY's escape boxed in by the supplies' vias and CASE's two
+# halves apart; trial 10, taking them before the supplies, left +14V no way through).
+FIRST = {"hub": [["+14V", "-14V", "+5V_A", "+12V_A", "-12V_A"],
+                 ["ADC_BUSY", "ADC_CS", "ADC_DOUTA", "ADC_DOUTB", "ADC_FRSTDATA", "ADC_RESET", "ADC_SCLK",
+                  "CONVST", "CASE", "MIC1_PHI_OUT", "MIC2_PHI_OUT"]], "amb": [], "standin": []}
 FREEROUTING_VERSION = "2.6.0"
 FREEROUTING_ARGS = [
     "--router.autorouter.max_passes=100",
@@ -119,6 +132,127 @@ def freeroute(board: str, jar: Path, kicad_python: str, scratch: Path) -> int:
     return 0
 
 
+DANGLING = ("via_dangling", "track_dangling")
+
+
+def _drop_items(text: str, uuids: set[str]) -> tuple[str, int]:
+    """`text` without the top-level segments, arcs and vias whose uuid is in `uuids`."""
+    out, i, n = [], 0, 0
+    starts = re.compile(r"^\t\((segment|arc|via)\b", re.M)
+    for m in starts.finditer(text):
+        if m.start() < i:
+            continue
+        depth, j = 0, m.start() + 1
+        while True:  # the item's own closing paren (no string in these items holds a paren)
+            c = text[j]
+            depth += c == "("
+            depth -= c == ")"
+            j += 1
+            if depth == 0:
+                break
+        u = re.search(r'\(uuid "([^"]+)"\)', text[m.start():j])
+        if u and u.group(1) in uuids:
+            out.append(text[i:m.start()])
+            i = j + 1 if text[j:j + 1] == "\n" else j
+            n += 1
+    out.append(text[i:])
+    return "".join(out), n
+
+
+def prune_dangling(board_file: Path, work: Path) -> int:
+    """Delete the router's dangling vias and track stubs (Task 15e, review M-4: they act as antennas,
+    and a stub on the crystal's line loads it), as DRC finds them, until none is left; then refill.
+    Deleting one can leave the track that fed it dangling, so it runs again; each pass refills the
+    zones first, since a refill can leave a track's end bare (Task 15e's seventh trial). A pass that
+    opens a connection DRC counted closed is undone and its items tried one at a time, each kept out
+    only if nothing opens (trial 10 lost all of ADC_FRSTDATA's copper, which the router had joined)."""
+    total, held, rpt = 0, None, work / "dangling.json"
+    for _ in range(20):
+        report = _drc(board_file, rpt, refill=True)
+        if held is None:
+            held = len(report["unconnected_items"])
+        found = [i["uuid"] for v in report["violations"] if v["type"] in DANGLING for i in v["items"]]
+        if not found:
+            break
+        before = board_file.read_text()
+        text, n = _drop_items(before, set(found))
+        if not n:
+            break
+        board_file.write_text(text)
+        if len(_drc(board_file, rpt, refill=True)["unconnected_items"]) > held:
+            board_file.write_text(before)
+            n = 0
+            for uuid in dict.fromkeys(found):
+                keep = board_file.read_text()
+                text, k = _drop_items(keep, {uuid})
+                if not k:
+                    continue
+                board_file.write_text(text)
+                if len(_drc(board_file, rpt)["unconnected_items"]) > held:
+                    board_file.write_text(keep)
+                else:
+                    n += k
+            if not n:
+                break
+        total += n
+    _drc(board_file, rpt, refill=True)
+    return total
+
+
+def _lock(text: str) -> str:
+    """`text` with every top-level track and via marked locked, so a later run keeps it."""
+    out, i = [], 0
+    for m in re.finditer(r"^\t\((segment|arc|via)\b", text, re.M):
+        if m.start() < i:
+            continue
+        depth, j = 0, m.start() + 1
+        while True:
+            depth += text[j] == "("
+            depth -= text[j] == ")"
+            j += 1
+            if depth == 0:
+                break
+        item = text[m.start():j]
+        if "(locked yes)" not in item:
+            item = item.replace("\n\t\t(net ", "\n\t\t(locked yes)\n\t\t(net ", 1)
+            assert "(locked yes)" in item, item[:200]
+        out.append(text[i:m.start()] + item)
+        i = j
+    out.append(text[i:])
+    return "".join(out)
+
+
+def _drc(board_file: Path, rpt: Path, refill: bool = False) -> dict:
+    """KiCad's DRC report on `board_file`; with `refill`, its zones refilled and saved first."""
+    fill = ["--refill-zones", "--save-board"] if refill else []
+    subprocess.run(["kicad-cli", "pcb", "drc", *fill, "--severity-all", "--format", "json", "-o", str(rpt),
+                    str(board_file)], capture_output=True, text=True)
+    return json.loads(rpt.read_text())
+
+
+def prune_narrow(board_file: Path, work: Path) -> int:
+    """Delete the router's tracks narrower than their rule that join nothing the rest of the net does
+    not (Task 15e's trials: its plane taps laid a 0.15 mm track under its own 0.5 mm one), each kept
+    only if DRC then counts no more unconnected items. A narrow track the net needs stays, and DRC
+    reports it."""
+    rpt = work / "narrow.json"
+    base = _drc(board_file, rpt)
+    held = len(base["unconnected_items"])
+    narrow = [i["uuid"] for v in base["violations"] if v["type"] == "track_width" for i in v["items"]]
+    total = 0
+    for uuid in narrow:
+        before = board_file.read_text()
+        text, n = _drop_items(before, {uuid})
+        if not n:
+            continue
+        board_file.write_text(text)
+        if len(_drc(board_file, rpt)["unconnected_items"]) > held:
+            board_file.write_text(before)
+        else:
+            total += n
+    return total
+
+
 def route(board: str, krt: Path, python: str, scratch: Path | None = None) -> int:
     """Route `board`; write the committed board and route.json, or with `scratch` only that file."""
     placed = gen_pcb.build(board)
@@ -132,9 +266,29 @@ def route(board: str, krt: Path, python: str, scratch: Path | None = None) -> in
         out.parent.mkdir()
         for name in (f"{board}.kicad_pro", f"{board}.kicad_dru"):
             shutil.copy(HARDWARE / board / name, out.parent / name)
+        log = ""
+        for i, nets in enumerate(FIRST[board]):
+            first = work / f"first{i}" / f"{board}.kicad_pcb"
+            first.parent.mkdir()
+            for name in (f"{board}.kicad_pro", f"{board}.kicad_dru"):
+                shutil.copy(HARDWARE / board / name, first.parent / name)
+            args = [python, str(krt / "py_router" / "route.py"), str(src), str(first), *ROUTER_ARGS, *LAYERS[board]]
+            k = args.index("--nets")
+            assert args[k + 1] == "*"
+            args[k + 1:k + 2] = nets
+            run = subprocess.run(args, cwd=krt, capture_output=True, text=True)
+            log += run.stdout + run.stderr
+            print("first:", " ".join(nets))
+            print("\n".join(line for line in (run.stdout + run.stderr).splitlines()
+                            if "Single-ended:" in line or "Multi-point:" in line))
+            if run.returncode != 0 or not first.exists():
+                print(log[-3000:])
+                print(f"the router's first run stopped (exit {run.returncode}); nothing written")
+                return 1
+            src.write_text(_lock(first.read_text()))
         args = [python, str(krt / "py_router" / "route.py"), str(src), str(out), *ROUTER_ARGS, *LAYERS[board]]
         run = subprocess.run(args, cwd=krt, capture_output=True, text=True)
-        log = run.stdout + run.stderr
+        log += run.stdout + run.stderr
         (work / "route.log").write_text(log)
         print("\n".join(line for line in log.splitlines() if "Single-ended:" in line or "Multi-point:" in line))
         if run.returncode != 0 or not out.exists():
@@ -149,6 +303,10 @@ def route(board: str, krt: Path, python: str, scratch: Path | None = None) -> in
         if fill.returncode not in (0, 5):
             print(fill.stdout, fill.stderr)
             return 1
+        narrow = prune_narrow(out, work)
+        print(f"pruned {narrow} narrow tracks the net does not need")
+        pruned = prune_dangling(out, work)
+        print(f"pruned {pruned} dangling vias and track stubs")
         if scratch is not None:
             shutil.copy(out, scratch)
             shutil.copy(work / "route.log", Path(scratch).with_suffix(".log"))
@@ -162,6 +320,7 @@ def route(board: str, krt: Path, python: str, scratch: Path | None = None) -> in
             "router": "KiCadRoutingTools py_router/route.py",
             "router_commit": commit,
             "router_args": ROUTER_ARGS + LAYERS[board],
+            "routed_first": FIRST[board],
             "placed_sha256": hashlib.sha256(placed.encode()).hexdigest(),
             "zones_filled_by": "kicad-cli pcb drc --refill-zones --save-board",
         }

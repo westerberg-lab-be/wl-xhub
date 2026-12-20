@@ -10,6 +10,7 @@ output is low with no light (p.9, note 10), so the link idles lit and reads high
 from __future__ import annotations
 
 from hub_common import Sheet
+from sheet_power import test_point
 
 TITLE = "link"
 FILE = "link.kicad_sch"
@@ -45,3 +46,5 @@ def build(s: Sheet) -> None:
     receiver(s, "TICK_RX", "+3V3", "LINK_VCCR", "CASE")
     transmitter(s, "LINK_TX", "+3V3", "LINK_VCCT", "CASE")
     s.note("Ticks in: AFBR-2624Z to GPIO2 (TICK_RX). Frames out: GPIO4 (LINK_TX) to AFBR-1624Z. 25 MBd, 8N1.")
+    test_point(s, "TICK_RX")  # Task 15e, review M-7: a bring-up test point, last so no reference moves
+    test_point(s, "LINK_TX")  # Task 15e, review M-7: a bring-up test point, last so no reference moves

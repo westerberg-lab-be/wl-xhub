@@ -18,6 +18,7 @@ shield is CASE at the hub and left open at the sensor, so it carries no ground c
 from __future__ import annotations
 
 from hub_common import Sheet
+from sheet_power import test_point
 from sheet_booth import current_limited_switch
 
 TITLE = "ambient"
@@ -64,6 +65,7 @@ def build(s: Sheet) -> None:
     dic_end(s, "AMB", "+3V3", "AMB_5V", "I2C_SDA", "I2C_SCL", "CASE")
     s.note("Ambient light sensor's cable: shielded Cat 5, locking RJ45 plugs; the sensor board is hardware/amb/.",
            "AMB_FAULT_N low = the cable's 5 V is limiting (a short): ambient light not measured, reason 2.")
+    test_point(s, "AMB_5V")  # Task 15e, review M-7: a bring-up test point, last so no reference moves
 
 
 def build_board(s: Sheet) -> None:

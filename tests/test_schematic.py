@@ -541,6 +541,8 @@ def test_every_analog_connector_is_protected(netlists):
                         todo.append((far, blocked or part != "R"))
                     elif part in ("ESD2CAN24", "D", "BAT54S") or ref == j:
                         continue
+                    elif part == "TestPoint":  # a bare pad for a probe (Task 15e, M-7): no part to harm
+                        continue
                     elif part == "TPS2553":
                         assert func == "OUT", f"{name}: {ref} {func}"  # the current-limited supply itself
                     elif part == "INA181":

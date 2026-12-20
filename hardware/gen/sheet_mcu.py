@@ -13,6 +13,7 @@ The watchdog that resets a hung hub (design section 8) is the RP2354A's own, sta
 from __future__ import annotations
 
 from hub_common import Sheet
+from sheet_power import test_point
 
 TITLE = "mcu"
 FILE = "mcu.kicad_sch"
@@ -119,3 +120,4 @@ def build(s: Sheet) -> None:
     s.c("100n", "USB_VBUS", "GND")
     s.note("USB VBUS powers nothing: programming over USB needs a pack seated.",
            "Watchdog: the RP2354A's own (design section 8), started by firmware; no external part.")
+    test_point(s, "+1V1")  # Task 15e, review M-7: a bring-up test point, last so no reference moves

@@ -91,7 +91,7 @@ NOT_USED = {
                 "(SBAM310) is digital I/O only",
     "ESD2CAN24": "not searched for: the stand-in is the data sheet's capacitance and leakage, which is all a bench "
                  "below its 24 V stand-off sees",
-    "1N4004GP, 1N4148W, MBRM120": "not searched for (XH-031, XH-023): generic stand-ins, reverse-biased in every bench",
+    "1N4004GP, 1N4148W, DFLS140": "not searched for (XH-031, XH-023): generic stand-ins, reverse-biased in every bench",
     "HFBR-1414TZ": "not searched for: the stand-in is a diode fitted to the data sheet's forward voltage",
 }
 

@@ -12,8 +12,10 @@ use xhub_core::battery::ABSENT_BELOW_MV;
 pub const AVDD_MV: u32 = 3_300;
 /// The bay sense dividers' ratio, ×10⁴: 0.2806 (`pinmap.toml`, GPIO 26 and 27).
 pub const BAY_DIVIDER_E4: u32 = 2_806;
-/// The INA181's output per mA of phantom current, mV (`pinmap.toml`: 0.2 V/mA).
-pub const PHANTOM_MV_PER_MA: u32 = 200;
+/// A mic's phantom current at its ADC pin, mV per mA (`pinmap.toml`: 0.1 V/mA): the INA181's
+/// 0.2 V/mA (gain 20 across 10 ohm) halved by its 10k/10k divider, which keeps its +5V_A output
+/// within the pin's 3.3 V (Task 15e, review I-4).
+pub const PHANTOM_MV_PER_MA: u32 = 100;
 
 /// A 12-bit code from the chip's ADC, in mV at its pin.
 pub const fn pin_mv(code: u16) -> u32 {

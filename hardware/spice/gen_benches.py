@@ -89,12 +89,13 @@ SPECS: dict[tuple[str, str], Spec] = {
     ("wl-xhub", "TPS65131"): Spec({"": [str(i) for i in range(1, 26)]}, "TPS65131_SI", "standin"),
     ("Regulator_Linear", "TPS7A20xxxDBV"): Spec({"": ["1", "2", "3", "4", "5"]}, "TPS7A2033_SI", "standin"),
 }
-DIODES = {"1N4004GP": "D_RECT_SI", "1N4148W": "D_SIG_SI", "MBRM120": "D_SCHOTTKY_SI"}
+DIODES = {"1N4004GP": "D_RECT_SI", "1N4148W": "D_SIG_SI", "DFLS140": "D_SCHOTTKY_SI"}
 TWO_PIN = {("Device", "R"): "R", ("Device", "C"): "C", ("Device", "C_Polarized"): "C", ("Device", "L"): "L"}
 
 
 def is_terminal(p: nl.Part) -> bool:
-    return p.ref.startswith("J")
+    """A connector, or a test point (Task 15e): a bare pad, open on every bench."""
+    return p.ref.startswith(("J", "TP"))
 
 
 def is_adc(p: nl.Part) -> bool:
@@ -256,7 +257,8 @@ VREF = {
 def _divider(net: nl.Netlist, out: str, fb: str, low: str) -> tuple[float, float]:
     """(R from out to fb, R from fb to low), each the one resistor the netlist draws there."""
     def between(a, b):
-        rs = [r for r, p in net.parts.items() if p.part == "R" and not p.dnp and set(p.pins.values()) == {a, b}]
+        ends = [{a, b}] if b not in GROUNDS else [{a, g} for g in GROUNDS]  # a ground is any ground
+        rs = [r for r, p in net.parts.items() if p.part == "R" and not p.dnp and set(p.pins.values()) in ends]
         if len(rs) != 1:
             raise ValueError(f"want one resistor between {a} and {b}, found {rs}")
         return nl.number(net.parts[rs[0]].value)
@@ -344,7 +346,7 @@ def _check_nodes(r: Region) -> None:
     seen: dict[str, str] = {}
     for n in r.nets:
         k = node(n)
-        if k in seen and seen[k] != n:
+        if k in seen and seen[k] != n and not {seen[k], n} <= GROUNDS:  # the grounds are all node 0
             raise ValueError(f"nets {seen[k]} and {n} map to one node {k}")
         seen[k] = n
 
@@ -594,7 +596,6 @@ LOADS = (
     ("+3V3", 30.0, "AFBR-2624Z, ICCR maximum (AV02-4369EN, receiver electrical characteristics)"),
     ("+3V3", 10.0, "TLV3502, 5 mA maximum a channel, two (SBOS321E p.5)"),
     ("+3V3", 1.4, "MCP4728, IDD maximum (DS22187E p.3)"),
-    ("+3V3", 0.52, "INA181 x 2, IQ 260 uA maximum (SBOS793H p.8)"),
     ("+3V3", 0.3, "ADS8588S DVDD, maximum (SBAS642A p.10)"),
     ("+3V3", 1.4, "I2C pull-ups, 2 x 4.7 kOhm, both low (ARITH)"),
     ("+3V3", 1.4, "status LED, 1 kOhm from a GPIO (ARITH, about 1.9 V across the LED)"),
@@ -606,6 +607,7 @@ LOADS = (
     ("-12V_A", 31.4, "the same, on the negative rail"),
     ("+12V_PH", 9.9, "two mics at 4.8 mA (design section 5.1) and the INA181s' 75 uA bias currents (SBOS793H p.8)"),
     ("+5V_A", 24.0, "ADS8588S AVDD, IAVDD_DYN maximum (SBAS642A p.10)"),
+    ("+5V_A", 0.52, "INA181 x 2, IQ 260 uA maximum (SBOS793H p.8), on +5V_A since Task 15e (review I-4)"),
 )
 # The packs, stood in for: two cells in series (XH-010; no NP-F data sheet read). The internal
 # resistance is the builder's figure, UNVERIFIED.

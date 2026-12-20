@@ -4,7 +4,7 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-20)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 16, 5b, 15b, 15c and 15d of 24 are done, all three boards routed and DRC-clean (the hub on six layers, its power on fills), Task 16's firmware
+to 16, 5b, 15b, 15c, 15d and 15e of 24 are done, all three boards routed and DRC-clean (the hub on six layers, its power on fills), Task 16's firmware
 built for the RP2354A but never run (no board exists). Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
@@ -266,6 +266,20 @@ written yet, and its rev B board is still being laid out.
   closed; XH-050 narrowed (U503/U504's drive loop 14 mm, C106's via); new XH-057 (11 fan-out vias and 4
   stubs the router did not use, DRC warnings). New tests: the fan-out, the ADC's bus vias, the
   switching node, NT301's plane vias, the local capacitors, J1001's ESD; each hand-broken.
+- **(Task 15e) the hardware review's fixes, the hub re-routed.** Every Important of the
+  independent hardware review of the main board (I-1 to I-7) fixed through the generators:
+  DB0-DB6 on AGND; the ADC's reference and regulator capacitors at their pins with no via, 1 uF at each AVDD/DVDD pin; the TIA U803
+  between its BNCs, each summing junction on F.Cu inside an AGND guard; each phantom sense on the
+  analog side in its mic's front third; every net crossing the split within 6 mm of NT301 (a
+  keep-out elsewhere, J901's pinout re-ordered), the analog LDOs on AGND on the analog side; three
+  22 uF at U103 (derating UNVERIFIED, XH-058); C115 at U104's INN pins, C125/C126 at D102. Minors:
+  fiducials, test points, the crystal and core regulator per their data sheets, DFLS140-7 diodes,
+  an MPN on every passive, one stack-up figure (1.55 mm), panel rails, the BNC/XLR drawings checked,
+  and the unused fan-out pruned (XH-057 and XH-055 closed); M-3, M-8, M-12, M-14, M-15 deferred
+  (XH-061, XH-054, XH-059, XH-060, XH-062). `route_pcb.py` routes the supplies, then the other
+  star-point nets, alone and locked before the rest, prunes narrow taps and dangling copper. Twelve
+  trials, the last clean; **the committed hub: DRC no error, no open connection, parity, every
+  layout check passing.** EMC 87 findings (15d: 92); new XH-063 (C101 7.5 mm from U101's VCAP).
 - **(Task 16) the hub's firmware, `firmware/hub` (`xhub-fw`).** Built for `thumbv8m.main-none-eabihf`,
   **never run.** `build.rs` takes every pin from `hardware/hub/pinmap.toml` (a missing net, the booth's
   four included, or a pin a PIO program cannot read fails the build). The library (`no_std`, host-tested
@@ -303,8 +317,8 @@ written yet, and its rev B board is still being laid out.
   default member).
 
 ## What is next
-1. Task 17 on `build-1`. Before the hub's fab output: XH-057 (prune the unused fan-out), and XH-050,
-   XH-054 and XH-055 if the PI wants them first (each a re-placement and a router run). The hardware tasks wait for boards the PI orders, and Task 18 runs Task 16's firmware for
+1. Task 17 on `build-1`. Before the hub's fab output: XH-050, XH-054 and XH-063 if the PI wants
+   them first (each a re-placement and a router run). The hardware tasks wait for boards the PI orders, and Task 18 runs Task 16's firmware for
    the first time (XH-043 to XH-046 are its checks).
 2. At the first push, read CI's ngspice version and whether TI's site serves its model fetches
    (XH-033, XH-034).

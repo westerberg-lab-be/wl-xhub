@@ -254,15 +254,22 @@ def pad_axis(pad: Pad, centre) -> tuple[float, float]:
     return ux, uy
 
 
-def plane_via(cu: Copper, pad: Pad, net: str, where, fine: bool, centre, region_ok, inward: bool = False) -> bool:
+def plane_via(cu: Copper, pad: Pad, net: str, where, fine: bool, centre, region_ok, inward: bool = False,
+              corner: bool = False) -> bool:
     """Lay one via for `pad` to its plane and the track that joins them; False if none fits.
     `where(x, y)` says whether the net's plane lies under that spot; `fine` keeps the via on the
     pad's outward axis (a fine-pitch part, whose neighbours escape the same way), or with `inward` on
-    the same axis turned in, under the part's body."""
+    the same axis turned in, under the part's body; with `corner`, a fine part's last pin of a side
+    takes the small via past the part's corner, out of the pins' way (the RP2354A's pin 30, Task
+    15e's trials: the fan-out filled its own axis and the router laid two other nets' vias there)."""
     dia, drill = SMALL_VIA if fine else VIA
     w = stub_width(net, pad)
     reach = max(pad.w, pad.h) / 2
-    if fine:
+    if corner:
+        ux, uy = pad_axis(pad, centre)
+        side = 1.0 if (pad.x - centre[0]) * -uy + (pad.y - centre[1]) * ux > 0 else -1.0
+        dirs = [(-uy * side, ux * side), ((ux - uy * side) / math.sqrt(2), (uy + ux * side) / math.sqrt(2))]
+    elif fine:
         ux, uy = pad_axis(pad, centre)
         dirs = [(ux, uy)]
         if inward:  # under the part's body, past the pin's inner end, when the outside has no room

@@ -36,7 +36,7 @@ BOOTH_FAULT_N = 21  # the booth switch's FAULT (TPS2553, open drain, 10k to +3V3
 AMB_FAULT_N = 22    # the ambient cable's switch FAULT: low = limiting (sheet "ambient")
 BAY_A_SENSE = 26    # ADC0: bay A's voltage through 1M/390k (x 0.2806)
 BAY_B_SENSE = 27    # ADC1: bay B's
-MIC1_PH_I = 28      # ADC2: mic 1's phantom current, INA181A1 across 10 ohm: 0.2 V/mA (sheet "mics")
+MIC1_PH_I = 28      # ADC2: mic 1's phantom current, INA181A1 across 10 ohm, then 10k/10k: 0.1 V/mA (sheet "mics")
 MIC2_PH_I = 29      # ADC3: mic 2's
 
 [fixed]

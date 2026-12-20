@@ -43,11 +43,23 @@ footprint's pads, so a symbol, a footprint and this page cannot disagree silentl
 | Ambient light sensor | Texas Instruments | OPT4001DTSR | SBOS993A, December 2021, revised December 2022 | amb |
 | Pico 2 (adapter) | Raspberry Pi | Pico 2 | Raspberry Pi Pico 2 Datasheet, build d4e0f1799616, 03/07/2026 | adapter |
 
-Not read, and UNVERIFIED until they are (XH-023): the passives' own data sheets (inductors, the
-MBRM120 Schottky diodes named in TI's SLVS493E Table 8-2, capacitors' bias derating), the stock
-footprints' land patterns against each package drawing, and the connectors and switch (XH-022,
-XH-028). Task 13's unread parts (XH-031): the XLR, BNC and RJ45 receptacles, the booth connector
-and its board header, the 1N4004GP, 1N4148W and BAT54S diodes, the 22 uF and 470 uF electrolytics,
+Not read, and UNVERIFIED until they are (XH-023): the passives' own data sheets (inductors; the
+capacitors' bias derating, XH-058; the TPS65131's rectifiers are the 40 V DFLS140, read below, not
+SLVS493E Table 8-2's MBRM120), the stock footprints' land patterns against each package drawing, and
+the connectors and switch (XH-022, XH-028). Every fitted passive on the hub carries a part number
+(Task 15e, the review's M-10; `hardware/gen/hub_common.py`, from DigiKey's records of 2026-12-20,
+each "Active"), two of them marked UNVERIFIED where none in stock matches (XH-004, XH-031). Read
+since (Task 15e, 2026-12-20): the XLR's drawing, Neutrik ST-NC3FAAH2 index B (17.11.08), whose
+"PCB-Layout (component side)" puts pin 2 7.62 mm across and 0.635 mm behind pin 1, pin 3 3.81 across
+and 4.45 behind, G 4.44 the other way and 5.72 forward, the two 1.6 mm posts at 8.89 and 3.81 mm
+forward, drills 1.6 (4x) and 1.2 (2x), and the panel's rear face 12.7 mm forward of pin 1: KiCad's
+`Jack_XLR_Neutrik_NC3FAAH2_Horizontal` matches each, and `tests/test_layout.py`'s 12.7 mm; and the
+BNC's hole pattern, from Amphenol RF's BNC catalog (the footprint's own source, Farnell 612848, 2006,
+"Commercial Right Angle P.C. Board Mount Jack", B6252H5 to H8): two 2.01 mm holes 10.16 mm apart,
+two 0.89 mm 2.54 apart, 5.08 mm behind, which the footprint matches; the B6252HB's own drawing was
+refused (amphenolrf.com, HTTP 403, 2026-12-20), so the part itself stays UNVERIFIED. Task 13's unread
+parts (XH-031): the BNC (its own drawing) and RJ45 receptacles, the booth connector and its board
+header, the 1N4004GP, 1N4148W and BAT54S diodes, the 22 uF and 470 uF electrolytics,
 and the 2512 feed resistors' power rating. The P12 feed resistors' value is IEC 61938's, which was
 not read (XH-004).
 
@@ -75,13 +87,18 @@ not read (XH-004).
   mode (8.4.1.4); "When the device operates in serial interface mode (PAR/SER/BYTE SEL = 1 and DB15/BYTE
   SEL = 0), this pin [DB14/HBEN] must be tied to DGND or to a logic low input" (8.4.1.13); DB[13:9]
   "When the device is not in parallel interface mode (PAR/SER/BYTE SEL = 1), these pins must be tied
-  to DGND or to a logic low input" (8.4.1.14); DB[6:0] (8.4.1.17) says nothing of serial mode: they are
-  outputs and are left unconnected. STBY high for normal operation (8.4.1.3). REFSEL high: internal
+  to DGND or to a logic low input" (8.4.1.14); DB[6:0] (8.4.1.17, p.37) in serial mode likewise "must
+  be tied to DGND or to a logic low input": tied to AGND (Task 15e, the hardware review's I-1; Task 13
+  had read them as outputs and left them open). STBY high for normal operation (8.4.1.3). REFSEL high: internal
   reference. The device has no DGND pin; "logic low" is AGND here. (KiCad's ERC warns about DB9-DB13,
   outputs tied to ground: that is what the data sheet asks.)
 - **Decoupling** (pin functions, pp.5-6): "REFCAPA ... must be shorted to REFCAPB and decoupled to AGND
   using a low ESR, 10-uF ceramic capacitor"; REFIN/REFOUT 10 uF to REFGND; REGCAP1, REGCAP2 1 uF each;
-  "DVDD ... decouple with AGND on pin 26."
+  "DVDD ... decouple with AGND on pin 26." Layout (section 10, p.51, and 11.1, p.52, Figure 11-1): a
+  1 uF at each AVDD pin and at DVDD, and REFIO's and REFCAP's 10 uF on the top layer "directly"
+  at their pins, no vias. The hub (Task 15e, review I-2): C305-C308 1 uF at AVDD pins 1, 37/38 and 48,
+  C310 1 uF at DVDD pin 23, C309 10 uF beside them; C301, C302 (10 uF), C303 (1 uF) just outside the
+  ADC's courtyard over their pins, C304 one row out, each joined to its pin by F.Cu, no via.
 
 ### Timing, R and the readout
 
@@ -406,13 +423,24 @@ rating GATE to ANODE 15 V". EN tied to ANODE: always on.
   Table 7-1, p.18). EN/SYNC from 52.3k over 10k on VBUS is the hub's undervoltage lockout: on at 1.01 x
   6.23 = 6.29 V, off at 0.90 x 6.23 = 5.61 V (ARITH). Whether 5.61 V sits above the packs' own cut-off
   is XH-010's question. Not synchronized to the frame rate (design section 9, "if the builder can"):
-  the MCU that would clock EN/SYNC is powered by this converter (XH-024).
+  the MCU that would clock EN/SYNC is powered by this converter (XH-024). Output capacitance
+  (Task 15e, the hardware review's I-6): "minimum effective output capacitance 40 uF" (section 6.3;
+  8.2.2.2.3, p.25, three 22 uF in its example), so three 22 uF 25 V X7R 1210 (C110, C111, C148), the
+  first against VOS and PGND (section 10.1). Their capacitance at 5 V bias is UNVERIFIED (XH-058): the
+  maker's derating curve was not read. Three hold 40 uF if each keeps 61 % at 5 V (ARITH). L101 is
+  Bourns SRP3212A-2R2M (review M-10: 2 A saturation or more): DigiKey's listing, read 2026-12-20,
+  gives "Current - Saturation (Isat) 4.8A", "DCR 73mOhm Max", 1210; Bourns' own sheet and its land
+  pattern against the stock 1210 footprint were not read (XH-023).
 - **TPS65131** (SLVS493E): "Application input voltage range ... 2.7 5.5 V" (p.4); VPOS "The maximum
   recommended output voltage at the boost converter is 15 V", VNEG "The minimum recommended output
   voltage at the inverting converter is -15 V", Equations 1 and 2 with VREF 1.213 V (p.13); the
   circuit is Figure 8-1 (p.11) without Q1, with Table 8-2's parts (p.12). PSP and PSN low: "Power-save
   mode enable ... (0 V: disabled, VIN: enabled)" (Table 5-1, p.3), so neither converter skips pulses
-  at an audio rate.
+  at an audio rate. Input capacitance at least 4.7 uF at INP and at INN (8.2.2.3.1, p.14), the parts
+  "as close as possible" (section 9.1): C115 at the INN pins (C114 at L102) and the -14 V
+  capacitors C125/C126 at D102's anode (Task 15e, review I-7). The rectifiers are DFLS140-7 (Diodes Inc. DS30446 Rev. 9-2,
+  August 2022: "VRRM 40 V", "IO 1.1 A", PowerDI123), not Table 8-2's 20 V MBRM120: each sees about
+  19 V (VIN + 14 V) reverse (review M-9).
 - **TPS7A4901** (SBVS121E): "VREF Internal reference ... 1.176 1.188 1.212 V" (p.6); "Adjustable
   Output: 1.194 V to 33 V" (p.1); "Output voltage range VIN >= VOUT(nom) + 1 V" (p.6): 13.95 V in for
   12.05 V out leaves 1.9 V; Equation 2 (p.14); 10 nF on NR/SS and as CFF "to minimize noise and
@@ -507,11 +535,14 @@ PD at the NI, 10 kHz: hub +0.10 + board -0.66 = -0.56 dB worst (-0.77 at -10 % A
   XH-031). 680 ohm is design section 5.1's figure for IEC 61938 P12, **UNVERIFIED**: the standard was
   not readable here (its preview pages returned no text, 2026-12-19), so XH-004 stays open.
 - **phantom current sense: 10 ohm shunt** from +12V_PH to the feed's node, an INA181A1 across it
-  (gain 20 V/V, "INA181A1 ... 20", p.3): 0.2 V per mA, 4.8 mA (P12 per the mic's sheet) reads 0.96 V
-  at GPIO28 or 29 (ADC2, ADC3) through 10 kOhm / 100 nF (159 Hz). The ADC's 3.3 V full scale is 16.5
-  mA; a short (35 mA, both legs) reads full scale. "Common-mode input voltage (IN+ and IN-) -0.2 12 26
+  (gain 20 V/V, "INA181A1 ... 20", p.3): 0.2 V per mA at its output, halved by 10 kOhm / 10 kOhm to
+  0.1 V per mA at GPIO28 or 29 (ADC2, ADC3), with 100 nF there (318 Hz, ARITH): 4.8 mA (P12 per the
+  mic's sheet) reads 0.48 V. The INA181 runs from +5V_A (Task 15e, review I-4: it and its shunt stand
+  at their XLR, on AGND), so its output can reach 5 V; the divider keeps the pin within 3.3 V. The
+  ADC's 3.3 V full scale is 33 mA; the INA181's output swing (to about 5 V) is 25 mA (ARITH); a short
+  (35 mA, both legs) reads at least 2.5 V. "Common-mode input voltage (IN+ and IN-) -0.2 12 26
   V" (p.7) and "Gain error ... +-0.1% +-1%" (p.8); "Operating supply voltage 2.7 5 5.5 V" (p.7):
-  +3V3. A mic drawing far below 4.8 mA makes its channel not measured (design section 5.1; the
+  +5V_A. A mic drawing far below 4.8 mA makes its channel not measured (design section 5.1; the
   threshold is firmware's, Task 16).
 - Pins (Table 5-1, p.4, DBV): 1 OUT, 2 GND, 3 IN+, 4 IN-, 5 REF, 6 VS. KiCad's `INA181` names pin 1
   "" and is replaced by the hub's own.
@@ -612,16 +643,20 @@ presence pin to its return inside its shell.
 | Pin | Signal | Net |
 |---|---|---|
 | 1 | lever supply | `BOOTH_5V` |
-| 2 | lever position | `LEVER_POS` |
-| 3 | lever return | `AGND` |
-| 4 | lever presence | `BOOTH_LEVER_PRES` |
-| 5 | button contact | `BOOTH_BUTTON` |
-| 6 | button return | `GND` |
-| 7 | button presence | `BOOTH_BUTTON_PRES` |
-| 8 | spare | - |
+| 2 | lever presence | `BOOTH_LEVER_PRES` |
+| 3 | button contact | `BOOTH_BUTTON` |
+| 4 | button return | `GND` |
+| 5 | button presence | `BOOTH_BUTTON_PRES` |
+| 6 | spare | - |
+| 7 | lever return | `AGND` |
+| 8 | lever position | `LEVER_POS` |
 
-The lever returns to AGND, its position being an analog channel; the button to GND. Each of pins 4, 5
-and 7: an ESD2CAN24 to GND at the connector, 10 kOhm to BOOTH_5V, 10 kOhm in series to the MCU (GPIO18
+The lever returns to AGND, its position being an analog channel; the button to GND. The order (Task
+15e, review I-5): the digital pins at the header's right end (pin 1 is rightmost as it stands, turned
+180 degrees, on the front edge), the analog pins at its left, the spare between them; the ground split
+runs under the spare, so no line of either side crosses it at the front. The header's two solder tabs
+are on no net, one over each ground. The face connector's own pin numbers are wired to these by the
+harness, whose drawing waits on the connector (XH-031). Each of pins 2, 3 and 5: an ESD2CAN24 to GND at the connector, 10 kOhm to BOOTH_5V, 10 kOhm in series to the MCU (GPIO18
 BUTTON_N, GPIO19 LEVER_PRESENT_N, GPIO20 BUTTON_PRESENT_N), and a BAT54S at the MCU side to GND and to
 BOOTH_5V (UNVERIFIED, XH-031): a cable at +-15 V drives 1.5 mA at most, the pin held within 0.3 V of
 the clamps (typical Schottky drop, not read). The switch's FAULT is GPIO21, BOOTH_FAULT_N.
@@ -687,12 +722,12 @@ the clamps (typical Schottky drop, not read). The switch's FAULT is GPIO21, BOOT
 
 | Pin | Name | Use |
 |---|---|---|
-| 1 | OUT | 10 kOhm / 100 nF to the MCU's ADC |
-| 2 | GND | GND |
+| 1 | OUT | MICn_PHI_OUT: across the split at the star point, 10 kOhm / 10 kOhm and 100 nF to the MCU's ADC |
+| 2 | GND | AGND |
 | 3 | IN+ | +12V_PH |
 | 4 | IN- | the feed's node |
-| 5 | REF | GND |
-| 6 | VS | +3V3 |
+| 5 | REF | AGND |
+| 6 | VS | +5V_A |
 
 #### Pins: TPS2553
 
@@ -911,8 +946,9 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
   the ambient cable's RJ45 J1001, the Versatile Link pair U401-U402, the ST transmitters U503-U504; the
   outline and these positions are Task 15's. The fiber transmitters are housed parts; their light
   leaves only into the fiber.
-  - **Stack-up**: PCBWay's six-layer build, 1.6 mm (its page "Multi-layer laminated structure", 6
-    layers, the first entry, read 2026-12-20): F.Cu 1 oz (0.5 oz plated up) / 2116 prepreg 0.1195 mm,
+  - **Stack-up**: PCBWay's six-layer build, 1.55 mm finished (its page "Multi-layer laminated
+    structure", 6 layers, the first entry, read 2026-12-20; one figure everywhere since Task 15e, the
+    review's M-11: the file's layers sum to 1.504 mm with the masks, inside its +-10 %): F.Cu 1 oz (0.5 oz plated up) / 2116 prepreg 0.1195 mm,
     er 4.45 / In1.Cu 1 oz / core 0.43 mm, er 4.6 / In2.Cu / 7628 prepreg 0.175 mm, er 4.74 / In3.Cu /
     core 0.43 mm / In4.Cu / 2116 prepreg 0.1195 mm / B.Cu; 1.55 mm finished, +-10 %. F.Cu signals over
     In1.Cu ground; In2.Cu digital signals and -12V_A's fill over the analog area; In3.Cu the supplies'
@@ -920,11 +956,22 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     In4.Cu ground under B.Cu signals. In PCBWay's build In2.Cu lies 0.175 mm from In3.Cu and 0.43 mm
     from In1.Cu, so a trace there takes its return mostly in In3.Cu's supply fill: the analog signals
     keep to F.Cu and B.Cu, each 0.12 mm from an AGND plane (a DRC rule, `board_rules.py`).
-  - **The grounds**: In1.Cu and In4.Cu are each split alike, AGND (left) and GND (right), just right
-    of the booth header; they meet only at NT301, the star point at the ADC's corner, and AGND meets
-    the case only at NT302 beside it, with H301, the case stud. The ADC's eight digital lines and
-    +3V3 (its digital supply) cross the split only within 6 mm of NT301 (rule areas SPLIT_FRONT and
-    SPLIT_REAR, a DRC rule, and `tests/test_layout.py`).
+  - **The grounds**: In1.Cu and In4.Cu are each split alike, AGND (left) and GND (right), through
+    the booth header's spare pin 6 (Task 15e: its analog pins 7 and 8 at its left end, its digital
+    pins 1 to 5 at its right); they meet only at NT301, the star point at the ADC's corner, and AGND
+    meets the case only at NT302 beside it, with H301, the case stud. Every net that crosses the split
+    crosses within 6 mm of NT301 (gen_pcb.CORRIDOR; the hardware review's I-5, Task 15e): the gap
+    elsewhere is a keep-out for every net (SPLIT_FRONT, SPLIT_REAR), which the router and DRC hold,
+    and `tests/test_layout.py` checks every track and via. Six millimetres either side: about twenty
+    nets cross (the ADC's eight lines, +3V3, +-14 V to the analog regulators, the phantom senses, the
+    comparators' outputs, CASE), which at the router's 0.15 mm lines and 0.6 mm vias on three layers
+    want about 12 mm; a crossing's return then detours at most about 6 mm to the star point, against
+    the 28 to 63 mm the review measured before.
+  - **Panelization** (the review's M-13, Task 15e): the panel connectors overhang the front edge (the
+    BNCs' courtyards 21 mm past it) and the USB receptacle, the bays' connector and the status LED's
+    switch stand at the rear edge, so the order asks PCBWay for breakaway rails on the left and right
+    edges only, none on the front or rear (or for single boards, no panel). Task 17's order notes
+    carry this line.
   - **PCBWay's figures for six layers** (its capabilities page, read 2026-12-20): least track and
     space 0.1 mm (4 mil); drill 0.15 mm and up; annular ring 0.15 mm; via hole to hole 11 mil;
     six-layer inner isolation ring 8 mil; copper 0.25 mm from a routed edge. `board_rules.py` holds
@@ -941,7 +988,18 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     added the RP2354A's whole fan-out (a stub from every pin with a net, a via for each signal that
     leaves the MCU's sheet or whose far pads lie outside the wedge its pin faces, in staggered rows
     within 2.5 mm), its core regulator's switching node laid whole from pin 48 to L201, the ADC's
-    bus to the MCU fanned to a via a pin, and a via for each of NT301's pads to its own plane.
+    bus to the MCU fanned to a via a pin, and a via for each of NT301's pads to its own plane. Task
+    15e added the ADC's reference and regulator pins to their capacitors and each TIA channel's
+    input, feedback and summing junction (reviews I-2, I-3), all on F.Cu with no via; the buck's
+    VIN and SW pins to C107, C108 and L101 at the part's neck; the TPS65131's pin 4 to pins 8 and
+    10 by a via each and B.Cu under the part; VREG_AVDD (pin 46) to R201 and C216; pin 30's +3V3
+    via past the corner; I2C_SDA's fan-out via led out on B.Cu past C201; each ideal-diode
+    controller's pin 3 out toward J101; the crystal's XIN, XOUT and XTAL whole on F.Cu (M-5); RUN's
+    capacitor C219 to R203; the case bond NT302 to the stud H301; C1001 to the ambient load switch's
+    input; MIC2_PH through its sense amplifier's input to C717 and R713; and the TPS65131's -14V pin
+    15 into its fill. Each switcher fill lies under a rule area of its outline that no other net's
+    track or via may enter (`board_rules.FILL_NETS`). A +12V_A pad takes no via where +5V_A's fill
+    lies over In3.Cu (C802's stood in a ring of +12V_A of its own); the router joins it.
   - **The USB pair's impedance** (`tools/usb_impedance.py`, ARITH from the closed-form edge-coupled
     microstrip formulas, solder mask not counted):
 
@@ -964,7 +1022,16 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     11.5 mm of its pins. The analog area is
     a rule area no digital net's track or via may enter. The switching converters sit at the rear
     right, over 120 mm from the XLRs' pins. The status LED D601 and its switch SW601, USB (J202), the
-    bays' connector J101 and J601 are on the rear edge.
+    bays' connector J101 and J601 are on the rear edge. Task 15e (the review's I-3 to I-5, M-1, M-5,
+    M-6, M-7): the ADC at (140.85, 62), NT301 at (151.85, 65) under J901's spare pin 6, NT302 at
+    (147.85, 71) turned 180 degrees (its CASE pad toward H301), H301 at (142.85, 79), R502 and R507 at (149, 74) and (149, 76.5), all on the analog
+    side; the LDOs U105 to U108 at x 123.15 in the ADC's corner, grounds on AGND; J601 at (157.85,
+    87) on the digital side; the TIA U803 at (127.8, 19) between J804 and J805; each phantom sense
+    (U701, U703) in its mic's front third; the crystal Y201 at (181, 67.4) on XIN's lane, R202 under
+    its XTAL pad, C217 and C218 against its pads; C215 at VREG_FB; fiducials FID1 to FID3 at (3.5,
+    111.5), (241.5, 62) and (3.5, 24); the test points beside their nets' parts, the ADC's lines'
+    six north of the corridor's mouth; C1002 placed before the other decouplers, at the ambient
+    load switch's output.
   - **Routing** (`hardware/gen/route_pcb.py`, KiCadRoutingTools at `3235ba66`, F.Cu, In2.Cu and
     B.Cu, one run at a time, 2026-12-20). **The hub is routed** (six layers, power on fills). Task
     15c's ten trials left 1 to 11 open at the RP2354A's pins; Task 15d's nine, from the generated
@@ -974,17 +1041,29 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     ANALOG class may not enter (`board_rules.py`, "analog off the split"), fixed it. The committed
     board, the run from the committed generator: `kicad-cli pcb drc` with the board's own rules
     shows no error and no open connection, with schematic parity; every class width held, no via
-    in a pad, and checks (a) to (d) pass. DRC's warnings: 11 fan-out vias and 4 stubs the router
-    did not use (XH-057), and the silkscreen and library notes the other boards have.
-  - **The EMC check** (kicad-happy 2.1.0, on the routed board): no decoupling finding at U401,
-    U402 or U202 (DC-001), none at J1001's ESD parts (ES-001), no BNC or XLR ESD finding, no ADC
-    digital line off its plane; the USB pair on one outer layer (DP-004, by design: microstrip over
-    In1.Cu). Still found: U503/U504 have no capacitor within 10 mm of their origin (DC-002): C505
-    and C506 close each LED's drive loop at its resistor, 14 mm from the LED's pins (XH-050); C106
-    6.9 mm from a via (DC-003, XH-050); D901/D902 16 to 17 mm from the booth header (XH-055); the
-    fiber transmitters' anode straps between their own pins over the plane's antipads (GP-001, 44
-    to 75 %); the analog nets at 88 to 95 % (GP-001, which test (b) reads as over their plane: the
-    holes are the plane's clearance round through-hole pins); SW-001 and PD-001, as before.
+    in a pad, and checks (a) to (d) pass. Task 15e re-routed it after the review's fixes, in twelve
+    trials: 5, 8, 7, 7, 3, 3, 3, 4, 6, 4, 2 and 0 open. The first five also broke rules: 0.15 mm
+    plane taps under a 0.5 mm track (now `prune_narrow` deletes each one the net does not need) and
+    analog supplies laid on In2.Cu by the router's plane repair. Routing the supplies first, alone,
+    and locking them (`route_pcb.FIRST`), then the other nets that cross at the star point (the
+    ADC's bus, CASE, the phantom senses), cleared both; the generator now lays the joins the router
+    kept leaving open (the list under "Generated copper"). After the fill `prune_dangling` deletes
+    every via and stub the router did not use, refilling each pass and keeping any whose removal
+    would open a connection (XH-057 closed). The committed board: no DRC error, no open connection,
+    schematic parity, no dangling copper, and every check in `tests/test_layout.py` passes. DRC's
+    warnings are the silkscreen and library notes the other boards have.
+  - **The EMC check** (kicad-happy 2.1.0, on the routed board; Task 15e's run, 87 findings against
+    Task 15d's 92): no ADC digital line off its plane; no BNC, XLR or booth-header ESD finding
+    (ES-001 gone: the booth's ESD parts now stand at J901's pins, XH-055 closed); the USB pair on
+    one outer layer (DP-004, by design: microstrip over In1.Cu). Still found: U503/U504 with no
+    capacitor within 10 mm (DC-002, XH-050); the fiber transmitters' anode straps over the plane's
+    antipads (GP-001, 44 to 75 %); the analog nets and CASE at 88 to 94 % (GP-001: the holes are the
+    plane's clearance round through-hole pins); SW-001 and PD-001, as before. New: U101's charge-pump
+    capacitor C101 7.5 mm from its VCAP pin (DC-001, XH-063); C103, C105, C106, C806 and C809 3.6
+    to 5.2 mm from a via (DC-003: C103 is U102's charge-pump capacitor and C806/C809 the TIAs'
+    feedback capacitors, none with a ground pad; C105/C106 are the bulk 470 uF, XH-050); and the
+    TIAs' AGND guards on F.Cu at 57 and 59 % fill (GP-004: each guard holds its channel's own
+    tracks by design, review I-3).
 - **The ambient sensor's board** (34 x 34 mm, two layers): the RJ45 at one corner, the OPT4001 on
   the opposite edge, a GND pour on B.Cu. Routed, DRC clean.
 - **The stand-in's adapter** (64 x 80 mm, two layers): the four fiber ports on the front edge, the

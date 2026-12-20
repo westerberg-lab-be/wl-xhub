@@ -16,17 +16,21 @@ The floor plan of the hub (design sections 10 and 11; the plan's Task 15):
   ports, in that order from the left. Their bodies' fronts sit on the edge.
 - The analog half on the left, over a solid AGND plane: the mic front ends behind the XLR, the BNC
   front ends behind the BNC, the ADC at the half's right edge. The digital and power half on the
-  right, over GND. The split runs just right of the booth connector's header (whose analog pins,
-  LEVER_POS and AGND, are at its right end), so the whole header stands over AGND.
+  right, over GND. The split runs through the booth connector's header, at its spare pin 6: its
+  analog pins (7, AGND, and 8, LEVER_POS) stand over AGND, its digital pins (1 to 5) over GND, each
+  ESD part beside its own pins (Task 15e, review I-5; XH-055).
 - The layers (the PI's ruling of 2026-12-19, Task 15b): In1.Cu is the solid ground plane, AGND and
   GND side by side, meeting only at NT301, the star point, beside the ADC; NT302 joins the case there
   too, with H301, the case stud. In2.Cu carries the supplies as fills: +12V_A under the analog half,
   +5V_A under the ADC's corner, +3V3 under the digital half. B.Cu carries -12V_A as a fill over the
   analog area. The analog area is also a rule area (ANALOG): no digital net's track or via enters
   it (board_rules.py, held by DRC and by tests/test_layout.py). Signals route on F.Cu and B.Cu only.
+  Every net that crosses the split crosses it within CORRIDOR of the star point (Task 15e, review
+  I-5): a rule area over the gap elsewhere (board_rules.SPLIT_AREAS).
 - The switching regulators and their inductors in the rear right corner, the farthest point from
   the mic inputs, their power pins joined by local F.Cu fills (switcher_fills); the analog linear
-  regulators just right of the split, their outputs a short way from the analog fills.
+  regulators on the analog side, in the ADC's corner, their grounds on AGND (Task 15e, I-5): only
+  their +-14 V inputs cross the split, at the star point.
 - Rear edge: the NP-F bays' one connector, the USB-C port, and the status LED with its switch. No
   LED on the front edge (design section 10: none toward the animal or the sensors).
 """
@@ -319,6 +323,17 @@ def write_board(name: str, comps: dict[str, Comp], at: dict, width: float, heigh
         b.footprints_text[-1] = b.footprints_text[-1].replace(" exclude_from_bom", "", 1)
         if c.fields:  # the symbol's fields, hidden on the footprint, as "update PCB" would copy them
             b.footprints_text[-1] = _with_fields(b.footprints_text[-1], c.fields)
+    # The booth header's two solder tabs share one pad number and no net, one over each ground
+    # (sheet_booth.py): they are one metal part, so KiCad is told so rather than asked to join them
+    # with copper across the split.
+    for i, t in enumerate(b.footprints_text):
+        if '(property "Reference" "J901"' in t:
+            assert "(duplicate_pad_numbers_are_jumpers no)" in t
+            b.footprints_text[i] = t.replace("(duplicate_pad_numbers_are_jumpers no)",
+                                             "(duplicate_pad_numbers_are_jumpers yes)", 1)
+    for ref in sorted(set(at) - set(comps), key=_refkey):  # the board's own marks (fiducials): no symbol
+        assert ref.startswith("FID"), f"{ref}: placed, but not in the schematic"
+        b.place(*FIDUCIAL, ref, FIDUCIAL[1], *at[ref], board_only=True)
     # References go on the fabrication layer: on a board this dense, silkscreen references would
     # overlap one another and the pads (the PI: no overlapping text on anything shown).
     b.footprints_text = [t.replace('(layer "F.SilkS")\n\t\t\t(uuid', '(layer "F.Fab")\n\t\t\t(uuid', 1)
@@ -375,7 +390,7 @@ def six_layer_stackup(layers, mask: float, finish: str) -> str:
             "\t\t)\n")
 
 
-# The hub's build (Task 15c): PCBWay's first six-layer stack-up, 1.6 mm, outer copper 1 oz (0.5 oz
+# The hub's build (Task 15c): PCBWay's first six-layer stack-up, 1.55 mm finished, outer copper 1 oz (0.5 oz
 # base plated up), inner 1 oz, for an inner-layer residual copper ratio of 70 % (four of the inner
 # layers here are planes and fills), as its page lists it ("Multi-layer laminated structure",
 # https://www.pcbway.com/multi-layer-laminated-structure.html, 6 Layers, entry 1, read 2026-12-20):
@@ -383,7 +398,9 @@ def six_layer_stackup(layers, mask: float, finish: str) -> str:
 # DK 4.6, 0.43 mm (0.5 with its copper); L3 1 oz; PP 7628 RC46% DK 4.74, 0.175 mm after lamination;
 # L4 1 oz; core DK 4.6, 0.43 mm; L5 1 oz; PP 2116 RC58% DK 4.45, 0.1195 mm; L6 0.0175 mm plated to
 # 1 oz. "Thickness after lamination: 1.45mm ... Finished PCB Thickness: 1.55mm, tolerance: +-10%."
-# Copper is written at its finished 0.035 mm.
+# Copper is written at its finished 0.035 mm. The layers sum to 1.484 mm, 1.504 with the masks
+# (1.45 laminated, as the page says, before the outer layers' plating); the board is ordered as this
+# structure, 1.55 mm finished, and every document gives that one figure (Task 15e, review M-11).
 HUB_STACKUP = [0.035, ("prepreg", 0.1195, "2116 RC58%", 4.45), 0.035, ("core", 0.43, "FR4 core", 4.6),
                0.035, ("prepreg", 0.175, "7628 RC46%", 4.74), 0.035, ("core", 0.43, "FR4 core", 4.6),
                0.035, ("prepreg", 0.1195, "2116 RC58%", 4.45), 0.035]
@@ -458,34 +475,51 @@ def switcher_fills(at) -> list:
         ("P5V0_SW", rel("U103", rect(-3.8, -0.05, -0.7, 0.55))),
         ("VBUS", rel("U103", rect(0.9, -0.55, 3.2, 0.05))),
         ("VBUS", rel("U103", rect(-1.0, -2.75, -0.55, -0.95))),
-        ("+5V0", rel("U103", rect(-6.6, 0.68, -0.55, 2.6))),
+        ("+5V0", rel("U103", rect(-8.85, 0.68, -0.55, 3.0))),
+        # Task 15e (review I-6): the output capacitors under it, the first (C110) with its ground pad
+        # at PGND (pin 4) by its own fill, the other two (C111, C148) on a ground bar of their own.
+        ("GND", rel("U103", rect(0.45, 0.6, 1.95, 3.0))),
+        ("GND", rel("U103", rect(-8.85, 5.0, -2.9, 6.25))),
         # U104: LP (pins 1 and 24) to L102 and D101's anode; +5V0 (pins 5, 6) to L102; +14V (pin 23)
         # to D101's cathode, C121 and C122; LN (pins 13, 14) to L103 and D102's cathode; -14V (pin 15)
         # over L103 to D102's anode.
         ("P14_LP", rel("U104", [(-4.7, -5.1), (-3.35, -5.1), (-3.35, -2.45), (-1.05, -2.45), (-1.05, -1.05),
                                 (-3.35, -1.05), (-3.35, -0.7), (-4.7, -0.7)])),
-        ("+5V0", rel("U104", [(-5.8, -2.0), (-4.75, -2.0), (-4.75, 0.45), (-2.05, 0.45), (-2.05, 1.55),
-                              (-5.8, 1.55)])),
-        ("+14V", rel("U104", [(-2.6, -9.8), (-0.55, -9.8), (-0.55, -2.05), (-0.95, -2.05), (-0.95, -3.4),
+        # (Task 15e, review I-7: on to C114 at L102 and C115 at the INN pins, 5 and 6.)
+        ("+5V0", rel("U104", [(-7.45, -2.5), (-4.75, -2.5), (-4.75, 0.45), (-2.05, 0.45), (-2.05, 1.55),
+                              (-4.6, 1.55), (-4.6, 3.0), (-5.8, 3.0), (-5.8, -1.4), (-7.45, -1.4)])),
+        ("+14V", rel("U104", [(-2.6, -8.0), (-0.55, -8.0), (-0.55, -2.05), (-0.95, -2.05), (-0.95, -3.4),
                               (-2.6, -3.4)])),
         ("P14_LN", rel("U104", [(2.1, 0.62), (4.45, 0.62), (4.45, 3.85), (5.75, 3.85), (5.75, 5.35),
                                 (3.9, 5.35), (3.9, 1.55), (2.1, 1.55)])),
-        ("-14V", rel("U104", [(2.1, -0.02), (8.4, -0.02), (8.4, 5.4), (6.9, 5.4), (6.9, 0.5), (2.1, 0.5)])),
+        # (Task 15e, review I-7: on to C125 and C126 beside D102's anode.)
+        ("-14V", rel("U104", [(2.1, -0.02), (10.0, -0.02), (10.0, 5.4), (6.9, 5.4), (6.9, 0.5), (2.1, 0.5)])),
     ]
     return [(net, "F.Cu", pts, f"{net} fill F.Cu {i}", 2 + i) for i, (net, pts) in enumerate(f)]
 
 
-def analog_area(comps, at, split, H, notch):
-    """The hub's analog area (Task 15b): the AGND side of the split, less the ADC's corner (from the
-    ADC's courtyard to the split and the rear edge: the ADC's digital pins, J601 and the star point)
-    and the booth header's corner at the front (its button and supply pins are digital). Every
-    part of the mics' and front ends' sheets that carries only analog nets stands inside it
-    (tests/test_layout.py); no digital net's copper may enter it (board_rules.py's rule)."""
+def adc_corner(split, H, notch, ldo):
+    """The ADC's corner (Task 15c; Task 15e): the AGND side's part that is not the analog area, where
+    the ADC's digital pins, its digital lines' test points' way to the star point, the star point, the
+    case bond and stud, and the analog linear regulators stand (their +-14 V inputs are digital
+    supplies). From the ADC's courtyard (`notch`) to the split's gap and the rear edge, wider below
+    the ADC (`ldo`: the regulators' block's left edge and top)."""
     e = board_rules.EDGE
-    j = placed_box(geometry(comps["J901"].lib, comps["J901"].mod)[0], *at["J901"])
+    x1 = split - 0.5
+    return [(notch[0], notch[1]), (x1, notch[1]), (x1, H - e), (ldo[0], H - e), (ldo[0], ldo[1]),
+            (notch[0], ldo[1])]
+
+
+def analog_area(split, H, notch, ldo):
+    """The hub's analog area (Task 15b): the AGND side of the split, 1 mm short of its gap, less the
+    ADC's corner (adc_corner). Every part of the mics' and front ends' sheets that carries only
+    analog nets stands inside it (tests/test_layout.py); no digital net's copper may enter it
+    (board_rules.py's rule). Task 15e: the booth header's corner is no longer cut out of it, since
+    the split now runs through the header and its digital pins stand over GND."""
+    e = board_rules.EDGE
     x1 = split - 1.0
-    jx, jy = j[0] - 1.0, j[3] + 1.0
-    return [(e, e), (jx, e), (jx, jy), (x1, jy), (x1, notch[1]), (notch[0], notch[1]), (notch[0], H - e), (e, H - e)]
+    return [(e, e), (x1, e), (x1, notch[1]), (notch[0], notch[1]), (notch[0], ldo[1]), (ldo[0], ldo[1]),
+            (ldo[0], H - e), (e, H - e)]
 
 
 KEEPOUT = "<keep-out>"
@@ -501,7 +535,46 @@ SATELLITE_MARGIN = {"U201": 1.6, "U301": 1.2, "U401": 0.0, "U402": 0.0}
 SUPPLY_CLASSES = ("POWER", "RAIL", "ASUPPLY")
 HUB_USB = fanout.UsbPlan(pitch=0.4, width=board_rules.CLASSES["hub"]["USB"][0], x_res=197.6, x_turn=206.0,
                          y_esd=102.0, y_j202=HUB_H - 3.68 - 0.2)
-CORRIDOR = 6.0  # the ADC's digital lines cross the split within this of the star point (XH-052)
+# Every net crosses the split within this of the star point (XH-052; Task 15e, review I-5): 6 mm
+# either side gives the 12 mm the crossings need (about twenty nets, the +-14 V feeds at their class's
+# 0.5 mm, on F.Cu and B.Cu), and keeps each crossing's return detour through NT301 under about 6 mm, a
+# tenth of the 28 to 63 mm the review measured on Task 15d's board.
+CORRIDOR = 6.0
+# Three fiducials (review M-6; PCBWay asks for them with fine-pitch parts): 1 mm copper in a 2 mm mask
+# opening, near three corners and not symmetric, so the board cannot be read turned round.
+FIDUCIAL = ("Fiducial", "Fiducial_1mm_Mask2mm")
+FIDUCIAL_KEEP = 1.5  # no part within this of a fiducial's centre (its mask opening and a margin)
+
+
+def FIDUCIALS(W, H):  # noqa: N802 (a table, computed from the board's size)
+    return {"FID1": (3.5, H - 3.5), "FID2": (W - 3.5, 62.0), "FID3": (3.5, 24.0)}
+
+
+# The ADC's reference and regulator capacitors (review I-2), relative to the ADC's centre (rotation
+# 90: its north pins, 33 to 48, at y -5.675, their tips at -6.45, its courtyard at -6.7): each just
+# outside the courtyard, its pin's pad straight below it, joined by ADC_TRACKS on F.Cu, no via
+# (ADS8588S SBAS642A section 11.1, p.52, Figure 11-1). REFCAP (pins 44, 45) and REFIO (42), the two
+# 10 uF, side by side; REGCAP1 (36) beside them; REGCAP2 (39) one row out, its track between them.
+ADC_CAPS = {"C302": (-2.12, -8.4, 90), "C301": (-0.1, -8.4, 90), "C303": (2.25, -8.18, 90),
+            "C304": (1.2, -11.6, 90)}
+ADC_TRACKS = [("ADC_REFCAP", [(-1.75, -5.675), (-1.75, -7.2)]), ("ADC_REFCAP", [(-2.25, -5.675), (-2.25, -7.2)]),
+              ("ADC_REFIO", [(-0.75, -5.675), (-0.75, -7.2)]), ("ADC_REGCAP1", [(2.25, -5.675), (2.25, -7.2)]),
+              ("ADC_REGCAP2", [(0.75, -5.675), (0.75, -6.6), (1.2, -7.05), (1.2, -10.6)])]
+ADC_TRACK_W = 0.25  # the pins are 0.3 mm wide at 0.5 mm: 0.225 mm from a 0.25 mm track to the next pin
+# The photodiodes' TIA (review I-3), relative to U803 (rotation 0) at TIA_Y, midway between the two
+# BNCs: each channel's feedback parts (R811, C806, R812; R816, C809, R817) upright against its own side
+# of the part, its input resistor (R810, R815) at the end of the row, the summing junction a straight
+# bus on F.Cu along the parts' pads (TIA_TRACKS), no via, the output a second bus. The channels' junctions
+# stand 5 mm apart, U803's AGND pins (3, 5) between them; each is ringed by an AGND fill on F.Cu that no
+# other net may enter (TIA_GUARDS; board_rules.GUARDS).
+TIA_Y = 19.0
+TIA_PARTS = {"U803": (0.0, 0.0, 0), "R811": (-4.45, -1.3, 270), "C806": (-5.95, -1.3, 270), "R812": (-7.45, -1.3, 270),
+             "R810": (-9.75, -0.55, 0), "R816": (4.45, 0.0, 270), "C809": (5.95, 0.0, 270), "R817": (7.45, 0.0, 270),
+             "R815": (9.75, 0.65, 180)}
+TIA_TRACKS = [("PD1_SJ", [(-2.475, -0.55), (-8.925, -0.55)]), ("PD1_TIA", [(-2.475, -2.0), (-7.45, -2.0)]),
+              ("PD2_SJ", [(2.475, 0.65), (8.925, 0.65)]), ("PD2_TIA", [(2.475, -0.635), (7.45, -0.635)])]
+TIA_TRACK_W = 0.2
+TIA_GUARDS = {"PD1": (-11.6, -3.0, -1.45, 1.3), "PD2": (1.45, -1.5, 11.6, 3.0)}
 
 
 def _decouplers(comps, fixed) -> list[tuple[str, str, str, str, str]]:
@@ -598,13 +671,15 @@ def hub_plan(comps):
     for ref, (x, y, rot) in front.items():
         p.fix(ref, x, y, rot)
     xs = {r: front[r][0] for r in front}
-    # The planes split just right of the booth header (Task 15b): its lever input (pin 2) and that
-    # input's AGND (pin 3) lie at its right end, the digital pins to their left, so the header stands
-    # wholly over AGND and only its slow digital lines (button, presence, 5 V) cross to GND.
-    j901 = placed_box(geometry(comps["J901"].lib, comps["J901"].mod)[0], *front["J901"])
-    split = round(j901[2] + 0.5, 2)
+    # The planes split through the booth header at its spare pin 6 (Task 15e, review I-5): its analog
+    # pins (7, AGND; 8, LEVER_POS) at its left end stand over AGND, its digital pins (1 to 5) over GND.
+    j9 = comps["J901"]
+    assert j9.pads["6"].startswith("unconnected-"), "the booth header's pin 6 is the split's spare pin"
+    split = round(kp.place_point(*front["J901"], *geometry(j9.lib, j9.mod)[1]["6"][0])[0], 2)
     mic_r = (xs["J702"] + xs["J801"]) / 2 - 1.0
     e = board_rules.EDGE
+    for ref, (fx, fy) in FIDUCIALS(W, H).items():  # board-only marks: nothing else stands on them
+        p.block((fx - FIDUCIAL_KEEP, fy - FIDUCIAL_KEEP, fx + FIDUCIAL_KEEP, fy + FIDUCIAL_KEEP))
 
     # The ADC at the analog half's right edge, inputs (pins 49-63) to the left, its digital pins
     # (9-15 on its rear face, 24-25 on its right) toward the star point; the star point on the split
@@ -613,8 +688,30 @@ def hub_plan(comps):
     p.fix("U301", adc_x, adc_y, 90)
     star = (split, adc_y + 3.0)
     p.fix("NT301", *star, 0)
-    p.fix("NT302", split - 3.0, adc_y + 9.5, 0)
+    # NT302 turned so its CASE pad faces H301, the case stud, and its AGND pad the split, a millimetre
+    # clear of the gap's keep-out (Task 15e's trials 3, 4 and 7: at split - 3 its CASE pad met the gap,
+    # and facing it the router found no way to H301)
+    p.fix("NT302", split - 4.0, adc_y + 9.0, 180)
     p.fix("H301", split - 9.0, adc_y + 17.0, 0)
+    adc = placed_box(geometry(comps["U301"].lib, comps["U301"].mod)[0], *p.at["U301"])
+    notch = (adc[0] - 1.0, adc[1] - 1.0)  # the ADC's corner: the ADC, its supplies, the star point
+    ldo = (notch[0] - 14.0, adc_y + 10.0)  # and below it, wider, the analog linear regulators
+    # Every crossing of the split runs within CORRIDOR of the star point (review I-5): no part stands
+    # in the corridor's mouth on the digital side, where the crossings fan out.
+    lo, hi = star[1] - CORRIDOR, star[1] + CORRIDOR
+    p.block((split + 1.0, lo, split + 5.0, hi))
+    # A probe pair for bring-up, AGND and GND either side of the corridor's front end (review M-7).
+    p.fix("TP305", split - 2.5, lo - 2.5, 0)
+    p.fix("TP106", split + 2.5, lo - 2.5, 0)
+    # The ADC's reference and regulator capacitors at their pins, on F.Cu (review I-2; ADS8588S
+    # SBAS642A section 11.1, p.52: REFIO and REFCAP "directly connected", no vias): adc_caps().
+    for ref, (dx, dy, rot) in ADC_CAPS.items():
+        p.fix(ref, adc_x + dx, adc_y + dy, rot)
+    # The photodiodes' TIA (U803) behind the two BNCs, its summing junctions' parts against its pins
+    # (review I-3): tia_parts().
+    tia = ((xs["J804"] + xs["J805"]) / 2, TIA_Y)
+    for ref, (dx, dy, rot) in TIA_PARTS.items():
+        p.fix(ref, tia[0] + dx, tia[1] + dy, rot)
     # The MCU turned so its ADC pins (1-15) face the front and the star point, its USB pins (51, 52)
     # face right, toward the pair's run down to the receptacle on the rear edge (fanout.usb_pair).
     mcu = (190.0, 70.0, 270)
@@ -634,35 +731,43 @@ def hub_plan(comps):
     p.fix("J101", W - 12.0, H - 6.0, 0)           # the NP-F bays' one connector, rear edge
     p.fix("SW601", 192.0, H - 4.0, 0)             # the status LED's switch, rear edge
     p.fix("D601", 182.0, H - 2.5, 0)              # the status LED, rear edge only
-    p.fix("J601", split + 2.5, H - 15.5, 0)       # expansion header (2x6, pins run +y), digital side, rear
+    # The expansion header on the digital side just behind the corridor, its analog pins (9 to 12)
+    # nearest it, so they reach the analog side through it (review I-5); its digital pins behind.
+    p.fix("J601", split + 6.0, hi + 16.0, 180)
     # The switchers' power stages, each part at the pins it serves (Task 15b), so the switching
     # loops are short and the local fills on F.Cu join them: the buck's inductor at its SW pin,
-    # its input capacitors at its VIN pins; the boost/inverter's two inductors and two diodes at
-    # their pins.
+    # its input capacitors at its VIN pins, its three output capacitors under VO and PGND (Task 15e,
+    # review I-6); the boost/inverter's two inductors and two diodes at their pins, an input capacitor
+    # at its INN pins and at L102, and two -14 V capacitors at D102's anode (review I-7).
     p.fix("U103", W - 18.0, 82.0, 0)              # buck, rear right corner
     p.fix("L101", W - 22.7, 82.25, 180)           # SW pad (1) at U103's pin 2
     p.fix("C107", W - 13.8, 81.75, 0)             # VBUS pad at U103's pin 6
     p.fix("C108", W - 19.5, 78.2, 90)             # VBUS pad at U103's pin 10
+    p.fix("C110", W - 18.1, 84.85, 0)             # +5V0 pad under pin 3 (VOS), GND pad under pin 4 (PGND)
+    p.fix("C111", W - 22.25, 86.15, 270)          # +5V0 pads up into the output fill, GND pads on a bar
+    p.fix("C148", W - 25.5, 86.15, 270)
     p.fix("U104", W - 18.0, 97.0, 0)              # boost/inverter, rear right corner
     p.fix("L102", W - 22.4, 95.75, 0)             # +5V0 to LP: LP pad at U104's pin 1
     p.fix("D101", W - 20.6, 92.7, 180)            # LP to +14V: anode at L102, cathode toward pin 23
     p.fix("L103", W - 13.4, 99.0, 0)              # LN pad at U104's pins 13 and 14
     p.fix("D102", W - 12.0, 101.6, 0)             # LN to -14V
     p.fix("C121", W - 18.6, 90.2, 0)              # +14V out, beside D101's cathode
-    p.fix("C122", W - 18.6, 87.8, 0)
-    # The analog LDOs behind the star point, on the digital side (their grounds are GND): only the
-    # pre-regulated +-14 V reaches them, and their outputs cross the split to the analog fills a
-    # short way off. Inputs (pins 5-8) face right, outputs (pin 1) face the split.
-    ldo_x = split + 12.0
-    p.fix("U105", ldo_x, 84.0, 0)                 # +12V_A
-    p.fix("U108", ldo_x, 92.0, 0)                 # -12V_A
-    p.fix("U107", ldo_x, 100.0, 0)                # +5V_A
-    p.fix("U106", ldo_x + 13.0, 88.0, 0)          # +12V_PH, toward the phantom sense
+    p.fix("C114", W - 24.95, 95.8, 270)           # +5V0 in at L102's +5V0 pad
+    p.fix("C115", W - 22.3, 99.9, 0)              # +5V0 in at the INN pins (5, 6), GND pad toward PGND
+    p.fix("C125", W - 7.15, 98.5, 0)              # -14V out, -14V pads on D102's anode fill
+    p.fix("C126", W - 7.15, 101.2, 0)
+    p.fix("R113", W - 14.0, 95.2, 270)            # -14V divider: its -14V pad just above the -14V fill
+    # The analog linear regulators in the ADC's corner, on AGND (review I-5): only their +-14 V inputs
+    # (pins 5 and 8, on their right) cross the split, at the star point; their outputs (pin 1, on
+    # their left) a short way from the analog fills, +5V_A's (the ADC's) first.
+    ldo_x = ldo[0] + 4.0
+    p.fix("U107", ldo_x, ldo[1] + 4.0, 0)         # +5V_A
+    p.fix("U105", ldo_x, ldo[1] + 12.0, 0)        # +12V_A
+    p.fix("U108", ldo_x, ldo[1] + 20.0, 0)        # -12V_A
+    p.fix("U106", ldo_x, ldo[1] + 28.0, 0)        # +12V_PH, toward the phantom feeds at the XLRs
     # The photodiodes' edge comparators (sheet edges) sit on the digital side; each TIA output reaches
-    # one through a 14.7k resistor, which stands across the split (pin 1, PDn_TIA, over AGND; pin 2,
-    # PDn_CMP, over GND), so the analog trace never crosses the gap and nothing routes over it.
-    p.fix("R502", split, 42.0, 0)
-    p.fix("R507", split, 45.0, 0)
+    # one through a 14.7k resistor, which stands in the ADC's corner (review I-3: off the split), so
+    # only its output, PDn_CMP, crosses, at the star point. Placed with the corner's parts below.
 
     def rect(x0, y0, x1, y1):
         return (x0, y0, x1, y1)
@@ -682,19 +787,31 @@ def hub_plan(comps):
     sheet = lambda n: [r for r in comps if _refkey(r)[1] // 100 == n or (n == 10 and _refkey(r)[1] >= 1000)]
     mic1 = [r for r in sheet(7) if comps[r].pads and any("MIC1" in v for v in comps[r].pads.values())]
     mic2 = [r for r in sheet(7) if comps[r].pads and any("MIC2" in v for v in comps[r].pads.values())]
-    phantom_sense = ["R701", "R713", "U701", "U703", "C705", "C718", "C706", "C719", "R704", "R716"]
+    # The phantom feeds' sense (review I-4): the shunts, the INA181s and their capacitors stand with
+    # their mic's parts at its XLR (the mic lists below); only the INA181s' outputs (SENSE) cross the
+    # split, at the star point, to their dividers and filters beside the MCU's ADC pins.
+    phantom_out = ["R704", "R716", "C706", "C719", "R725", "R726"]
     mid = (xs["J701"] + xs["J702"]) / 2
     ldo_parts = ["U105", "U106", "U107", "U108", *(f"C{n}" for n in range(129, 145)),
                  *(f"R{n}" for n in range(114, 122))]
-    put(ldo_parts, rect(split + 7, 78, 203, H - 8))
+    corner_low = rect(ldo[0], ldo[1], split - 1, H - 1)
+    put(ldo_parts + ["R502", "R507"], corner_low)
+    put([f"TP{n}" for n in range(301, 305)], corner_low)  # the analog rails' test points
+    # the ADC's lines' test points north of the corridor's mouth, clear of the supplies' run south-east
+    # from it to J601 and the switchers (Task 15e's eighth trial: south of it, two were left open)
+    put([f"TP{n}" for n in range(306, 312)], rect(split + 4, 45, 167, lo - 1.5))  # the ADC's lines'
     put(["C145", "C146", "C147"], rect(W - 32, 66, W - 18, 80))  # U109's (TPS7A2033) own capacitors
-    put(phantom_sense, rect(194, 76, 203.5, H - 8))
+    put(phantom_out, rect(168, 46, 200, 66))
     put(["U705"], rect(mic_r - 8, 50, mic_r + 20, 80))
+    # Each feed's shunt, sense amplifier and their capacitors in its mic's front third, nearer the
+    # jack than the regulators that feed them (review I-4).
+    for refs, x0, x1 in ((("R701", "U701", "C704", "C705"), 0, mid), (("R713", "U703", "C717", "C718"), mid, mic_r)):
+        put([r for r in refs if r in comps], rect(x0, 21, x1, 66))
     put(mic1, rect(0, 21, mid, H))
     put(mic2, rect(mid, 21, mic_r, H))
     put(sheet(7), rect(0, 21, mic_r, H))
     put(sheet(8) + ["D903"], rect(mic_r, 16, split - 1, 52))
-    put(sheet(3), rect(mic_r + 10, 46, split - 1, H - 1))
+    put(sheet(3), rect(notch[0], notch[1], split - 1, H - 1))
     put(sheet(9), rect(split + 1, 17, split + 22, 52))
     put(sheet(10), rect(split + 1, 17, 186, 52))  # none over AGND
     put(sheet(4), rect(183, 13, 212, 32))
@@ -784,9 +901,47 @@ def hub_plan(comps):
     p.relax("U201", SATELLITE_MARGIN["U201"], -1)
     p.place_near(lx, [[(k, _pin_target(comps, p.at, "U201", lx_pin, out=2.0))
                        for k, v in comps[lx].pads.items() if v == "MCU_VREG_LX"]], digital_side, radius=6.0)
+    # Then, as the Pico 2's reference layout has them (review M-1, M-5): the core regulator's output
+    # capacitor at VREG_FB (pin 50) and the inductor's +1V1 pad; the crystal's series resistor at XOUT,
+    # the crystal at XIN and that resistor, and each load capacitor at the crystal's pad.
+    def pads_on(ref, net):
+        return [k for k, v in comps[ref].pads.items() if v == net]
+
+    def pad_at(ref, net):
+        k = pads_on(ref, net)[0]
+        return kp.place_point(*p.at[ref], *geometry(comps[ref].lib, comps[ref].mod)[1][k][0])
+
+    fb = next(k for k, v in comps["U201"].pads.items() if v == "+1V1" and k == "50")
+    regions.pop("C215", None)
+    p.place_near("C215", [[*((k, _pin_target(comps, p.at, "U201", fb, out=1.0)) for k in pads_on("C215", "+1V1")),
+                           *((k, pad_at(lx, "+1V1")) for k in pads_on("C215", "+1V1"))]], digital_side, radius=5.0)
+    # The crystal's block beyond the RP2354A's fan-out vias on its XIN/XOUT side, and within 45 degrees
+    # of straight out from those pins, so each leaves its pin by a straight lane on F.Cu, no via (the
+    # MCU's escapes, below: Task 15d's MCU_XIN ran 15.9 mm with 4 vias).
+    # The two lanes leave 0.4 mm apart, so they part: the crystal above-out of XIN, 1.3 mm clear of
+    # the fan-out's vias (3.85 to 4.3 mm out from the pins), and the series resistor straight under
+    # the crystal's XTAL pad (3), so that net is the resistor's pad against the crystal's, nothing
+    # between them (Task 15e, review M-5: the first trial found no way from one to the other past
+    # the crystal's ground pad's via).
+    xin = next(k for k, v in comps["U201"].pads.items() if v == "MCU_XIN")
+    q21 = next(q for q in fanout.board_pads({"U201": comps["U201"]}, {"U201": p.at["U201"]}) if q.num == xin)
+    assert fanout.pad_axis(q21, mcu[:2]) == (-1.0, 0.0) or max(abs(a - b) for a, b in
+                                                               zip(fanout.pad_axis(q21, mcu[:2]), (-1.0, 0.0))) < 1e-9
+    # Each load capacitor's pad against its crystal pad, its ground pad outward (RP2350 data sheet's
+    # crystal layout, the load capacitors' grounds close to the crystal's): C217 above XIN's pad (1),
+    # C218 left of XTAL's (3), each just outside the crystal's courtyard.
+    for ref, (dx, dy, rot) in (("Y201", (-5.55, -1.8, 180)), ("R202", (-6.65, 1.05, 90)),
+                               ("C217", (-4.45, -4.6, 90)), ("C218", (-8.65, -0.95, 180))):
+        regions.pop(ref, None)
+        p.fix(ref, q21.x + dx, q21.y + dy, rot)
+    for cap, net in (("C217", "MCU_XIN"), ("C218", "MCU_XTAL")):
+        assert math.dist(pad_at(cap, net), pad_at("Y201", net)) < 2.0, cap
     p.relax("U201", SATELLITE_MARGIN["U201"], +1)
     # Decoupling at its pins (XH-050): each capacitor at its IC's pin, by its own sheet's rule above.
-    for ref, pad, ic, pin, net in _smallest_first(comps, _decouplers(comps, p.at)):
+    # The ambient cable's 5 V capacitor (C1002, at the load switch's output) first: with the booth's
+    # ESD part and its capacitor beside the load switch since Task 15e, it found room only 7.3 mm out.
+    for ref, pad, ic, pin, net in sorted(_smallest_first(comps, _decouplers(comps, p.at)),
+                                         key=lambda d: d[0] not in ("C1002",)):
         reg = analog_side if "AGND" in comps[ref].pads.values() and comps[ic].sheetfile != "power.kicad_sch" else digital_side
         if ic == "U301":
             reg = rect(split - 22, 46, split - 1.0, H)
@@ -798,51 +953,60 @@ def hub_plan(comps):
     p.place_free({r: v for r, v in regions.items() if r not in p.at})
     missing = set(comps) - set(p.at)
     assert not missing, f"not placed: {sorted(missing)}"
+    for ref, (fx, fy) in FIDUCIALS(W, H).items():
+        p.at[ref] = (fx, fy, 0)
 
     # The planes and fills (design section 11; Task 15c, six layers, the PI's ruling of 2026-12-19):
     # - In1.Cu and In4.Cu, ground: AGND left of the split, GND right, 1 mm apart, meeting only at
     #   NT301; F.Cu sits on In1.Cu and B.Cu on In4.Cu.
     # - In3.Cu, power: the analog supply's own island over the analog area (+12V_A, with +5V_A, the
-    #   ADC's, over the ADC's corner), and +3V3 over the digital side; no digital fill crosses the
-    #   split.
+    #   ADC's, over the ADC's corner and its reference capacitors north of it), and +3V3 over the
+    #   digital side; no digital fill crosses the split.
     # - In2.Cu: a signal layer on the digital side (beside In1.Cu's ground, and In3.Cu's supply
     #   0.175 mm away), -12V_A poured over the analog area, where no signal runs on it (board_rules).
+    #   No +3V3 island under the ADC's corner any more (Task 15e, review M-2: it lay 0.175 mm under
+    #   +5V_A's): the ADC's DVDD pin takes a track through the corridor.
     # - F.Cu: the switchers' local fills (switcher_fills), which reach their narrow pins with
-    #   thermal-relief spokes.
+    #   thermal-relief spokes; and an AGND guard round each TIA summing junction (TIA_GUARDS).
     agnd = [(e, e), (split - 0.5, e), (split - 0.5, H - e), (e, H - e)]
     gnd = [(split + 0.5, e), (W - e, e), (W - e, H - e), (split + 0.5, H - e)]
-    adc = placed_box(geometry(comps["U301"].lib, comps["U301"].mod)[0], *p.at["U301"])
-    notch = (adc[0] - 1.0, adc[1] - 1.0)  # the ADC's corner: the ADC, its supplies, the star point
-    adc_corner = [(notch[0], notch[1]), (split - 0.5, notch[1]), (split - 0.5, H - e), (notch[0], H - e)]
-    area = analog_area(comps, p.at, split, H, notch)
+    corner = adc_corner(split, H, notch, ldo)
+    v5a = [(notch[0], notch[1] - 8.0), (split - 0.5, notch[1] - 8.0), *corner[2:]]
+    area = analog_area(split, H, notch, ldo)
     zones = [("AGND", "In1.Cu", agnd, "AGND plane In1.Cu", 0), ("GND", "In1.Cu", gnd, "GND plane In1.Cu", 0),
              ("AGND", "In4.Cu", agnd, "AGND plane In4.Cu", 0), ("GND", "In4.Cu", gnd, "GND plane In4.Cu", 0),
              ("+12V_A", "In3.Cu", area, "+12V_A fill In3.Cu", 0),
-             ("+5V_A", "In3.Cu", adc_corner, "+5V_A fill In3.Cu", 1),
+             ("+5V_A", "In3.Cu", v5a, "+5V_A fill In3.Cu", 1),
              ("+3V3", "In3.Cu", gnd, "+3V3 fill In3.Cu", 0),
              ("-12V_A", "In2.Cu", area, "-12V_A fill In2.Cu", 0),
-             # the ADC's digital supply under its corner, beside its DVDD pins (over AGND, decoupled
-             # to AGND there); joined to the digital side's +3V3 through the star point's corridor
-             ("+3V3", "In2.Cu", adc_corner, "+3V3 fill In2.Cu", 0),
              (None, ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"), area, board_rules.ANALOG_AREA, 0)]
-    # The ADC's digital lines cross the split only beside the star point (XH-052): the split's strip
-    # away from it is a rule area they may not enter (board_rules.py).
-    lo, hi = star[1] - CORRIDOR, star[1] + CORRIDOR
+    # Every net crosses the split only beside the star point (XH-052; Task 15e, review I-5): the gap
+    # away from it is a keep-out for every net's tracks and vias, which the router reads as such.
     for name, (y0, y1) in zip(board_rules.SPLIT_AREAS, ((e, lo), (hi, H - e))):
-        zones.append((None, ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"),
-                      [(split - 1.5, y0), (split + 1.5, y0), (split + 1.5, y1), (split - 1.5, y1)], name, 0))
+        zones.append((KEEPOUT, ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"),
+                      [(split - 0.5, y0), (split + 0.5, y0), (split + 0.5, y1), (split - 0.5, y1)], name, 0))
     # No analog signal over the split's gap itself, the corridor included (Task 15d: the seventh trial
-    # ran JOYY_BUF_IN along it, off its AGND reference): a rule area the ANALOG class may not enter,
-    # as wide as the gap, so the photodiodes' resistors across it (R502, R507) are still reached.
+    # ran JOYY_BUF_IN along it, off its AGND reference): a rule area the ANALOG class may not enter.
     zones.append((None, ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"),
                   [(split - 0.5, e), (split + 0.5, e), (split + 0.5, H - e), (split - 0.5, H - e)],
                   board_rules.ANALOG_SPLIT, 0))
-    zones += switcher_fills(p.at)
+    # Each TIA summing junction's guard (review I-3): an AGND fill on F.Cu over In1.Cu's AGND, and a
+    # rule area of the same outline that only the channel's own nets and AGND may enter.
+    for ch, (x0, y0, x1, y1) in TIA_GUARDS.items():
+        pts = [(tia[0] + x0, tia[1] + y0), (tia[0] + x1, tia[1] + y0), (tia[0] + x1, tia[1] + y1),
+               (tia[0] + x0, tia[1] + y1)]
+        zones.append(("AGND", "F.Cu", pts, f"{ch} guard F.Cu", 1))
+        zones.append((None, ("F.Cu",), pts, board_rules.GUARDS[ch][0], 0))
+    fills = switcher_fills(p.at)
+    assert {net for net, *_ in fills} == set(board_rules.FILL_NETS["hub"]), {net for net, *_ in fills}
+    zones += fills
+    # Each fill's outline again as a rule area only its own net may enter (board_rules.FILL_NETS).
+    zones += [(None, ("F.Cu",), pts, board_rules.fill_area(net), 0) for net, _, pts, _, _ in fills]
     # The net ties' copper between their pads is drawn, not a pad, and the router does not see it
     # (trial 3 laid a +3V3 via on NT302's): no track or via of any net over it.
     for ref in ("NT301", "NT302"):
         x, y, rot = p.at[ref]
-        assert rot == 0
+        assert rot in (0, 180)
         zones.append((KEEPOUT, ALL_COPPER, [(x - 1.0, y - 1.0), (x + 1.0, y - 1.0), (x + 1.0, y + 1.0), (x - 1.0, y + 1.0)],
                       f"{ref} bridge", 0))
 
@@ -859,6 +1023,10 @@ def hub_plan(comps):
         x0, x1 = x0 + a.w / 2, x1 - b.w / 2
         pads.append(fanout.Pad(ref, "tie", None, (x0 + x1) / 2, a.y, x1 - x0, max(a.h, b.h), 0.0, True, 0.0))
     cu = fanout.Copper(fanout.PadField(pads))
+    # The ADC's reference and regulator pins to their capacitors, and the TIA's summing junctions and
+    # outputs along their parts, laid first, on F.Cu (reviews I-2, I-3).
+    fanout.power_joins(cu, [(net, [(adc_x + dx, adc_y + dy) for dx, dy in pts], ADC_TRACK_W) for net, pts in ADC_TRACKS]
+                       + [(net, [(tia[0] + dx, tia[1] + dy) for dx, dy in pts], TIA_TRACK_W) for net, pts in TIA_TRACKS])
     fanout.usb_pair(cu, mcu, HUB_USB, {"R_DP": r_dp, "R_DM": r_dm})
     joined = fanout.mcu_power(cu, comps["U201"].pads, mcu)
     fanout.boost_pins(cu, p.at["U104"])
@@ -866,10 +1034,130 @@ def hub_plan(comps):
     wide = board_rules.CLASSES["hub"]["POWER"][0]
     fanout.power_joins(cu, [
         ("P14_LN", [pad["L103", "1"], pad["D102", "1"]], wide),      # the inverter's inductor to its diode
-        ("-14V", [pad["D102", "2"], pad["R113", "2"]], wide),        # the diode's anode to the divider
+        ("-14V", [pad["R113", "2"], (pad["R113", "2"][0], p.at["U104"][1] + 0.2)], wide),  # the divider into the fill
         ("+14V", [(pad["U104", "23"][0], p.at["U104"][1] - 3.0), pad["D101", "1"]], wide),  # pin 23's stub on
         *(j for r in LDOS for j in fanout.ldo_inputs(pads, r, board_rules.NECKS["hub"][("POWER", r)], wide)),
     ])
+    # The buck's pins whose fills KiCad could not join by a spoke (Task 15e's trials: VIN at pins 6 and
+    # 10, SW at pin 2): each laid at the part's neck out of its pin, then at the class's width to its
+    # capacitor's or the inductor's pad, as it stands (rotation 0, gen_pcb's fixed placement).
+    neck = board_rules.NECKS["hub"][("POWER", "U103")]
+    sw, vin, vin10 = pad["U103", "2"], pad["U103", "6"], pad["U103", "10"]
+    assert p.at["U103"][2] == 0 and pad["L101", "1"][0] < sw[0] and pad["C107", "1"][0] > vin[0] \
+        and pad["C108", "1"][1] < vin10[1]
+    fanout.power_joins(cu, [
+        ("P5V0_SW", [sw, (sw[0] - 1.0, sw[1])], neck), ("P5V0_SW", [(sw[0] - 1.0, sw[1]), pad["L101", "1"]], wide),
+        ("VBUS", [vin, (vin[0] + 1.1, vin[1])], neck), ("VBUS", [(vin[0] + 1.1, vin[1]), pad["C107", "1"]], wide),
+        ("VBUS", [vin10, (vin10[0], pad["C108", "1"][1])], neck),
+    ])
+    # Short joins between neighbouring pads the router left open in Task 15e's trials, each an L or a
+    # straight track on F.Cu at its class's width: U104's -14 V pin (15) into its fill (trials 4 to 6),
+    # MCU_RUN's capacitor C219 to R203 (trials 4 and 6), NT302's CASE pad to H301 (trials 3, 4 and 7),
+    # U1001's +5V0 pin to C1001 (trial 7), and MIC2's phantom sense amplifier's IN+ (pin
+    # 4) to its feed's capacitor and shunt (trials 2 and 6; MIC1's, its pin on the far side, has no
+    # straight way and the router has joined it in every trial).
+    def join(net, pts, width):
+        for a, b in zip(pts, pts[1:]):
+            legs = [[a, b], [a, (a[0], b[1]), b], [a, (b[0], a[1]), b]]
+            leg = next((leg for leg in legs if all(cu.seg_ok(net, "F.Cu", width, s0, s1)
+                                                   for s0, s1 in zip(leg, leg[1:]) if math.dist(s0, s1) > 1e-6)), None)
+            assert leg, f"{net}: no straight or L-shaped way from {a} to {b}"
+            for s0, s1 in zip(leg, leg[1:]):
+                if math.dist(s0, s1) > 1e-6:
+                    cu.add_seg(net, "F.Cu", width, s0, s1)
+
+    p15 = pad["U104", "15"]
+    assert comps["U104"].pads["15"] == "-14V"
+    join("-14V", [p15, (p15[0] + 0.7, p15[1])], board_rules.NECKS["hub"][("POWER", "U104")])
+    join("MCU_RUN", [pad["C219", "1"], pad["R203", "2"]], board_rules.TRACK["hub"])
+    join("CASE", [pad["NT302", "2"], pad["H301", "1"]], board_rules.CLASSES["hub"]["GROUND"][0])
+    join("+5V0", [pad["C1001", "1"], pad["U1001", "1"]], wide)
+    # the booth's pull-ups R905 and R907 on BOOTH_5V (trials 10 and 11 walled R905's in)
+    join("BOOTH_5V", [pad["R905", "1"], pad["R907", "1"]], board_rules.CLASSES["hub"]["RAIL"][0])
+    asupply = board_rules.CLASSES["hub"]["ASUPPLY"][0]
+    for net, ina, cap, shunt in (("MIC2_PH", "U703", "C717", "R713"),):
+        ends = [pad[ref, next(k for k, v in comps[ref].pads.items() if v == net)] for ref in (ina, cap, shunt)]
+        join(net, ends, asupply)
+    # Each ideal-diode controller's second anode pin (3, beside VOUT's pin 4) out toward the bays'
+    # connector J101, so VBUS cannot wrap round it (Task 15e's trials 4 and 5 boxed U102's in).
+    for ref, bay in (("U101", "BAY_A"), ("U102", "BAY_B")):
+        p3 = pad[ref, "3"]
+        assert p.at[ref][2] == 90 and comps[ref].pads["3"] == bay and pad["J101", "1"][0] > p3[0] + 3.0
+        fanout.power_joins(cu, [(bay, [p3, (p3[0] + 1.6, p3[1])], wide)])
+    # The TPS65131's own supply at pin 4 (P14_VIN), between its GND pins and the +5V0 fill at its INN
+    # pins, to pins 8 and 10's bar (fanout.boost_pins) by a via each and B.Cu under the part (Task
+    # 15e's trials 2 to 4: with C115 at the INN pins, review I-7, the router found no way round).
+    def clear_of_fills(net, x, y, r):
+        return all(net == fnet or not _inside(np.array(pts), x, y, r + board_rules.CLEARANCE)
+                   for fnet, _, pts, _, _ in fills)
+
+    dia, drill = fanout.SMALL_VIA
+    v4, bar = pad["U104", "4"], (pad["U104", "8"][0] + 0.5, pad["U104", "8"][1] + 0.8875)
+    vin_net, vin_w = "P14_VIN", board_rules.NECKS["hub"][("POWER", "U104")]
+    found = None
+    for ax, ay in sorted(((v4[0] - dx, v4[1] - dy) for dx in np.arange(0.6, 1.6, 0.05) for dy in np.arange(0.0, 0.8, 0.05)),
+                         key=lambda q: math.dist(q, v4)):
+        if not (cu.via_ok(vin_net, ax, ay, dia, drill) and clear_of_fills(vin_net, ax, ay, dia / 2)
+                and cu.seg_ok(vin_net, "F.Cu", vin_w, v4, (v4[0] - 0.4, v4[1]))
+                and cu.seg_ok(vin_net, "F.Cu", vin_w, (v4[0] - 0.4, v4[1]), (ax, ay))):
+            continue
+        for by in np.arange(bar[1] + 0.55, bar[1] + 1.5, 0.05):
+            b = (bar[0], by)
+            legs = [[(ax, ay), b], [(ax, ay), (ax, by), b], [(ax, ay), (b[0], ay), b]]
+            if not (cu.via_ok(vin_net, *b, dia, drill) and clear_of_fills(vin_net, *b, dia / 2)
+                    and cu.seg_ok(vin_net, "F.Cu", vin_w, bar, b)):
+                continue
+            leg = next((leg for leg in legs if all(cu.seg_ok(vin_net, "B.Cu", vin_w, s0, s1)
+                                                   for s0, s1 in zip(leg, leg[1:]) if math.dist(s0, s1) > 1e-6)), None)
+            if leg:
+                found = (ax, ay), b, leg
+                break
+        if found:
+            break
+    assert found, "U104: pin 4 finds no via to pins 8 and 10"
+    (ax, ay), b, leg = found
+    for s0, s1 in ((v4, (v4[0] - 0.4, v4[1])), ((v4[0] - 0.4, v4[1]), (ax, ay)), (bar, b)):
+        cu.add_seg(vin_net, "F.Cu", vin_w, s0, s1)
+    for s0, s1 in zip(leg, leg[1:]):
+        if math.dist(s0, s1) > 1e-6:
+            cu.add_seg(vin_net, "B.Cu", vin_w, s0, s1)
+    cu.add_via(vin_net, ax, ay, dia, drill)
+    cu.add_via(vin_net, *b, dia, drill)
+    # Its reference (pin 17, P14_VREF) to R112 by a via each end and B.Cu: on F.Cu, C118 and the
+    # -14V trunk stand between (Task 15e's ninth and eleventh trials left it open). C117 the router's.
+    v17, r112 = pad["U104", "17"], pad["R112", "1"]
+    assert comps["U104"].pads["17"] == comps["R112"].pads["1"] == "P14_VREF"
+    tw = board_rules.TRACK["hub"]
+    found = None
+    for a in sorted(((v17[0] + dx, v17[1] + dy) for dx in np.arange(0.75, 1.6, 0.05) for dy in np.arange(-0.3, 0.31, 0.05)),
+                    key=lambda q: math.dist(q, v17)):
+        stub_a = [v17, (v17[0] + 0.4, v17[1]), a]
+        if not (cu.via_ok("P14_VREF", *a, dia, drill) and clear_of_fills("P14_VREF", *a, dia / 2)
+                and all(cu.seg_ok("P14_VREF", "F.Cu", tw, s0, s1) for s0, s1 in zip(stub_a, stub_a[1:]))):
+            continue
+        for b in sorted(((r112[0] + dx, r112[1] + dy) for dx in np.arange(-1.2, 1.21, 0.05) for dy in np.arange(-1.2, 1.21, 0.05)
+                         if math.hypot(dx, dy) >= 0.9), key=lambda q: math.dist(q, r112)):
+            if not (cu.via_ok("P14_VREF", *b, dia, drill) and clear_of_fills("P14_VREF", *b, dia / 2)
+                    and cu.seg_ok("P14_VREF", "F.Cu", tw, b, r112)):
+                continue
+            legs = [[a, b], [a, (a[0], b[1]), b], [a, (b[0], a[1]), b]]
+            leg = next((leg for leg in legs if all(cu.seg_ok("P14_VREF", "B.Cu", tw, s0, s1)
+                                                   for s0, s1 in zip(leg, leg[1:]) if math.dist(s0, s1) > 1e-6)), None)
+            if leg:
+                found = stub_a, b, leg
+                break
+        if found:
+            break
+    assert found, "U104: pin 17 finds no via to R112"
+    stub_a, b, leg = found
+    for s0, s1 in [*zip(stub_a, stub_a[1:]), (b, r112)]:
+        if math.dist(s0, s1) > 1e-6:
+            cu.add_seg("P14_VREF", "F.Cu", tw, s0, s1)
+    for s0, s1 in zip(leg, leg[1:]):
+        if math.dist(s0, s1) > 1e-6:
+            cu.add_seg("P14_VREF", "B.Cu", tw, s0, s1)
+    cu.add_via("P14_VREF", *stub_a[-1], dia, drill)
+    cu.add_via("P14_VREF", *b, dia, drill)
     # The RP2354A's escapes (Task 15d): a net that leaves the MCU's own sheet leaves the top layer by a
     # via of the fan-out, one that stays on it keeps the top layer (fanout.mcu_escapes).
     mcu_sheet = comps["U201"].sheetfile
@@ -889,6 +1177,36 @@ def hub_plan(comps):
     lx_pad = next(k for k, v in comps[lx].pads.items() if v == "MCU_VREG_LX")
     fanout.vreg_lx(cu, mcu, pad["U201", lx_pin], pad["U201", str(int(lx_pin) - 1)], pad[lx, lx_pad],
                    board_rules.CLASSES["hub"]["RAIL"][0], board_rules.NECKS["hub"][("RAIL", "U201")])
+    # The crystal's nets laid whole on F.Cu (review M-5; Task 15e's seventh trial ran MCU_XIN through
+    # two vias): XIN from its pin's escape (fanout.mcu_escapes) to the crystal's pad 1 and C217, XOUT's
+    # to R202, R202 to the crystal's pad 3 and C218.
+    def on(ref, net):
+        return pad[ref, next(k for k, v in comps[ref].pads.items() if v == net)]
+
+    def lane_end(net):
+        q = on("U201", net)
+        return max((e for n, layer, _, a, b in cu.segs if n == net and layer == "F.Cu" for e in (a, b)),
+                   key=lambda e: math.dist(e, q))
+
+    for net, pts in (("MCU_XIN", [lane_end("MCU_XIN"), on("Y201", "MCU_XIN"), on("C217", "MCU_XIN")]),
+                     ("MCU_XOUT", [lane_end("MCU_XOUT"), on("R202", "MCU_XOUT")]),
+                     ("MCU_XTAL", [on("R202", "MCU_XTAL"), on("Y201", "MCU_XTAL"), on("C218", "MCU_XTAL")])):
+        join(net, pts, board_rules.TRACK["hub"])
+    # The core regulator's analog supply (VREG_AVDD, the corner pin 46) to its filter, R201 and C216,
+    # laid whole (Task 15e's trials: with the filter at the inductor, the router found no way out of
+    # the corner past the fan-out): out along the pin, down beside the filter, into both pads.
+    avdd = "MCU_VREG_AVDD"
+    q46 = pad["U201", next(k for k, v in comps["U201"].pads.items() if v == avdd)]
+    r_av, c_av = (pad[ref, next(k for k, v in comps[ref].pads.items() if v == avdd)] for ref in ("R201", "C216"))
+    assert q46[1] < r_av[1] and abs(r_av[1] - c_av[1]) < 0.1 and r_av[0] < c_av[0], (q46, r_av, c_av)
+    for x1 in np.arange(r_av[0] + 0.3, c_av[0] - 0.3, 0.05):
+        bend = (q46[0] + 0.5, q46[1])
+        legs = [[q46, bend, (x1, q46[1] + x1 - bend[0]), (x1, r_av[1])], [(x1, r_av[1]), r_av], [(x1, r_av[1]), c_av]]
+        if x1 - bend[0] > 0 and all(cu.seg_ok(avdd, "F.Cu", 0.15, a, b) for leg in legs for a, b in zip(leg, leg[1:])):
+            fanout.power_joins(cu, [(avdd, leg, 0.15) for leg in legs])
+            break
+    else:
+        raise AssertionError("U201: VREG_AVDD finds no way to R201 and C216")
     fine = {"U201", "U301"}
     fanout.signal_rays(cu, [q for q in pads if q.ref == "U301" and q.net not in PLANES], p.at["U301"][:2])
     # the ADC's bus (its nets the MCU shares) to vias of its own, as the MCU's (fanout.bus_escapes)
@@ -896,8 +1214,7 @@ def hub_plan(comps):
     fanout.bus_escapes(cu, [q for q in pads if q.ref == "U301" and q.net in bus], p.at["U301"][:2])
     # the booth header's signal pins too: trial 4's router ringed pin 7 with the header's own GND
     fanout.signal_rays(cu, [q for q in pads if q.ref == "J901" and q.net not in PLANES], p.at["J901"][:2], 1.6)
-    planes = {"AGND": [agnd], "GND": [gnd], "+3V3": [gnd, adc_corner], "+12V_A": [area], "+5V_A": [adc_corner],
-              "-12V_A": [area]}
+    planes = {"AGND": [agnd], "GND": [gnd], "+3V3": [gnd], "+12V_A": [area], "+5V_A": [v5a], "-12V_A": [area]}
     area_np = np.array(area)
 
     def region_ok(net, x, y, dia):
@@ -907,13 +1224,19 @@ def hub_plan(comps):
         digital = net in ("GND", "+3V3")
         if digital and _inside(area_np, x, y, r):
             return False
-        if abs(x - split) < 1.5 + dia / 2 + 0.05:  # the split, and the corridor's rule areas beside it
+        if abs(x - split) < 0.5 + dia / 2 + 0.15:  # the split's gap (and the rule areas over it)
             return False
         return True
 
+    # a fill a higher-priority one on its layer covers: +12V_A's via under +5V_A's fill stood in a ring
+    # of +12V_A of its own (Task 15e's eighth trial, C802's)
+    under = {"+12V_A": [v5a]}
+
     def where_for(net):
         polys = [np.array(q) for q in planes[net]]
-        return lambda x, y: any(_inside(q, x, y, 0.8, whole=True) for q in polys)
+        over = [np.array(q) for q in under.get(net, [])]
+        return lambda x, y: (any(_inside(q, x, y, 0.8, whole=True) for q in polys)
+                             and not any(_inside(q, x, y, 0.8) for q in over))
 
     done = {}
     for q in sorted(pads, key=lambda q: (q.ref not in fine, _refkey(q.ref), q.num)):
@@ -930,6 +1253,27 @@ def hub_plan(comps):
             # takes its via inside its pin ring (trial 7's 0.15 mm +3V3 track at pin 34)
             done[(q.ref, q.num)] = fanout.plane_via(cu, q, q.net, where_for(q.net), True, p.at[q.ref][:2],
                                                     region_ok, inward=True)
+        if not done[(q.ref, q.num)] and q.ref == "U201":
+            done[(q.ref, q.num)] = fanout.plane_via(cu, q, q.net, where_for(q.net), True, p.at[q.ref][:2],
+                                                    region_ok, corner=True)
+    # I2C_SDA's fan-out via, in the outer row between I2C_SCL's and +3V3's and with C201 beyond them,
+    # led out on B.Cu past C201's vias (Task 15e's trials 3 to 5 left it boxed, the lane between those
+    # vias taken by I2C_SCL and TICK_RX).
+    sda = next((x, y) for net, x, y, _, _ in cu.vias if net == "I2C_SDA" and math.dist((x, y), mcu[:2]) < 7.0)
+    out = (0.0, -1.0)  # the top row faces -y at the RP2354A's rotation (270)
+    assert mcu[2] == 270 and sda[1] < mcu[1] - 4.0, sda
+    for lx in np.arange(0.0, 0.45, 0.05):
+        for sgn in (-1, 1):
+            leg = [sda, (sda[0] + sgn * lx, sda[1] - 0.3), (sda[0] + sgn * lx, sda[1] - 2.6)]
+            if all(cu.seg_ok("I2C_SDA", "B.Cu", 0.15, a, b) for a, b in zip(leg, leg[1:])):
+                break
+        else:
+            continue
+        break
+    else:
+        raise AssertionError(f"U201: no B.Cu lane out from I2C_SDA's via at {sda}")
+    for a, b in zip(leg, leg[1:]):
+        cu.add_seg("I2C_SDA", "B.Cu", 0.15, a, b)
     # each of the booth header's signal pins its own straight way out, laid before the router runs (the
     # RP2354A's too in Task 15c's trial 5 left 11 of its connections open: its fan-out is the router's)
     boxed = fanout.escapes(cu, [q for q in pads if q.ref == "J901"])
@@ -940,6 +1284,7 @@ def hub_plan(comps):
 
 
 PLANES = {"AGND", "GND", "+3V3", "+12V_A", "+5V_A", "-12V_A"}
+
 
 
 def _inside(poly: np.ndarray, x: float, y: float, r: float, whole: bool = False) -> bool:

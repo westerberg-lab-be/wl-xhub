@@ -772,12 +772,12 @@ on the case allows one strap to the booth's grounding scheme; it is left open by
 on the rig by test B2 (neural recording noise with and without it).
 
 **The board's planes** (the PI's ruling of 2026-12-19, "Go straight to 6 layers"; Task 15c). The hub is
-a six-layer board, PCBWay's standard 1.6 mm build: F.Cu signals over In1.Cu ground; In2.Cu signals
+a six-layer board, PCBWay's six-layer laminated structure (entry 1), 1.55 mm finished: F.Cu signals over In1.Cu ground; In2.Cu signals
 (digital only) and In3.Cu the supply fills; In4.Cu ground under B.Cu signals. Both ground planes are
 split alike, AGND under the analog side and GND under the digital, meeting only at the star point;
-the analog signals run on the outer layers, each next to its AGND plane. The ADC's digital lines and
-its digital supply cross the split only within 6 mm of the star point, and no analog signal runs over
-the split's gap. The board's generator lays the MCU's fan-out and the ADC's bus escapes before the
+the analog signals run on the outer layers, each next to its AGND plane. Every net that crosses the
+split, signal or supply, crosses within 6 mm of the star point (the hardware review's I-5, Task 15e),
+and no analog signal runs over the split's gap. The board's generator lays the MCU's fan-out and the ADC's bus escapes before the
 router runs; the router (KiCadRoutingTools) lays the rest of the signals on F.Cu, In2.Cu and B.Cu,
 the power being the fills (Task 15d).
 

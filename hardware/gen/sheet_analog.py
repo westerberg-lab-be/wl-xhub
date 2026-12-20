@@ -3,7 +3,7 @@ connector to its ADC input (design sections 5.2-5.4 and 5.6).
 
     Shook    BNC -> 1 MOhm to AGND, ESD -> 10 kOhm -> OPA2197 follower -> 1 kOhm / 150 nF (1.06 kHz) -> ADC_SHOOK
     JOYX/Y   BNC -> 1 MOhm to AGND, ESD -> 10 kOhm -> OPA2197 follower -> ADC_JOYX, ADC_JOYY
-    lever    booth connector pin 2 (sheet "booth") -> the joystick's front end, unchanged -> ADC_LEVER
+    lever    booth connector pin 8 (sheet "booth") -> the joystick's front end, unchanged -> ADC_LEVER
     PD1/2    BNC (cathode on the centre) -> ESD -> 2.2 kOhm -> OPA2197 TIA, 180 kOhm || 10 pF (trim position
              unfitted) -> PDn_TIA -> Sallen-Key 22.9 kHz, Q 0.91 -> ADC_PDn
              PDn_TIA also feeds the edge comparator on sheet "edges", before the filter
@@ -23,6 +23,7 @@ Every BNC shell is AGND, the star point's net (design section 11).
 from __future__ import annotations
 
 from hub_common import Sheet
+from sheet_power import test_point
 
 TITLE = "analog"
 FILE = "analog.kicad_sch"
@@ -108,3 +109,5 @@ def build(s: Sheet) -> None:
     s.note("Joystick and lever: the ADC's own third-order 16 kHz low-pass is their anti-alias filter (19 us typical);",
            "no second filter adds delay (parts.md, Front ends). PDn_TIA feeds the edge comparators (sheet edges) before",
            "the photodiodes' Sallen-Key; the comparators never see the filter.")
+    test_point(s, "PD1_TIA")  # Task 15e, review M-7: a bring-up test point, last so no reference moves
+    test_point(s, "PD2_TIA")  # Task 15e, review M-7: a bring-up test point, last so no reference moves

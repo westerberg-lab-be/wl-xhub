@@ -40,7 +40,7 @@ DO41 = "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal"
 # tests/test_schematic.py finds again in KiCad's netlist.
 RG = "150"  # THAT 1512: AV = 0.5 + 5 kOhm / RG = 33.83 (600031 Rev 09 p.3, "Gain Equation")
 FEED = "680"  # P12 feed resistor per leg (IEC 61938 per design section 5.1; UNVERIFIED, XH-004)
-SHUNT = "10"  # phantom current sense: 4.8 mA -> 48 mV -> x20 -> 0.96 V at the MCU's ADC
+SHUNT = "10"  # phantom current sense: 4.8 mA -> 48 mV -> x20 -> 0.96 V -> halved, 0.48 V at the MCU's ADC
 SK_R = "2.15k"  # Sallen-Key: both resistors
 SK_C1 = "2.2n"  # from the middle node to the output (C0G)
 SK_C2 = "1n"  # from the + input to AGND (C0G)
@@ -66,10 +66,13 @@ def _mic(s: Sheet, n: int, opamp_pins: tuple[str, str, str]) -> dict[str, str]:
     s.c("10u 25V", f"{m}_PH", "AGND", C1206)
     s.r(FEED, f"{m}_PH", hot, R2512, {"Tolerance": "0.1%", "Power": "1W", "Note": "P12 feed, UNVERIFIED (XH-004)"})
     s.r(FEED, f"{m}_PH", cold, R2512, {"Tolerance": "0.1%", "Power": "1W", "Note": "P12 feed, UNVERIFIED (XH-004)"})
-    s.part("wl-xhub", "INA181", "INA181A1", {"3": "+12V_PH", "4": f"{m}_PH", "5": "GND", "6": "+3V3",
-                                              "1": f"{m}_PHI_OUT", "2": "GND"},
+    # The sense amplifier stands at the jack on the analog side (Task 15e, review I-4), so it runs
+    # from the ADC's +5V_A against AGND; its output reaches the MCU halved (below), the MCU's ADC
+    # pins taking no more than 3.3 V.
+    s.part("wl-xhub", "INA181", "INA181A1", {"3": "+12V_PH", "4": f"{m}_PH", "5": "AGND", "6": "+5V_A",
+                                              "1": f"{m}_PHI_OUT", "2": "AGND"},
            "Package_TO_SOT_SMD:SOT-23-6", "U", {"MPN": "INA181A1IDBVR"})
-    s.c("100n", "+3V3", "GND", C0603)
+    s.c("100n", "+5V_A", "AGND", C0603)
     s.r("10k", f"{m}_PHI_OUT", f"{m}_PH_I")
     s.c("100n", f"{m}_PH_I", "GND", C0603)
     s.newline()
@@ -119,5 +122,10 @@ def build(s: Sheet) -> None:
     s.c("100n", "-12V_A", "AGND", C0603)
     s.c("10u 25V", "+12V_PH", "AGND", C1206)
     s.note("Phantom P12: 680 ohm per leg from +12V_PH (UNVERIFIED until IEC 61938 is read, XH-004); MICn_PH_I to",
-           "GPIO28/29 (ADC2/3): 0.2 V/mA. Anti-alias: Sallen-Key 49.9 kHz, Q 0.74, with the ADC's own 16 kHz in the",
+           "GPIO28/29 (ADC2/3), halved: 0.1 V/mA. Anti-alias: Sallen-Key 49.9 kHz, Q 0.74, with the ADC's own 16 kHz in the",
            "response (parts.md, Front ends); the mic FIR equalizes both per hub from its A2 measurement (XH-020).")
+    # Task 15e (review I-4), last so no reference moves: each sense output halved at the MCU, 10 kOhm
+    # from MICn_PH_I to GND under the 10 kOhm in series, so the INA181's output, which can near its
+    # +5V_A supply on a short, stays within the ADC pin's 3.3 V: 0.1 V per mA there.
+    for m in ("MIC1", "MIC2"):
+        s.r("10k", f"{m}_PH_I", "GND")

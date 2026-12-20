@@ -8,6 +8,10 @@ in docs/hardware/parts.md ("Power"); the arithmetic is there too.
     +14V -> TPS7A4901 x3 -> +12V_A (analog), +12V_PH (phantom, sheet "mics"), +5V_A (ADC)
     -14V -> TPS7A3001 -> -12V_A
     +5V0 -> TPS7A2033 -> +3V3 (MCU, fiber link, DAC, comparators); +5V0 also lights the edge LEDs
+
+The four analog regulators' grounds (their GND pins, pads, dividers and capacitors) are AGND: they
+stand on the analog side, in the ADC's corner, and only the pre-regulated +-14 V crosses the split
+to them, beside the star point (Task 15e, review I-5).
 """
 
 from __future__ import annotations
@@ -20,6 +24,17 @@ FILE = "power.kicad_sch"
 C0603 = "Capacitor_SMD:C_0603_1608Metric"
 C0805 = "Capacitor_SMD:C_0805_2012Metric"
 C1206 = "Capacitor_SMD:C_1206_3216Metric"
+C1210 = "Capacitor_SMD:C_1210_3225Metric"
+# The buck's output capacitors (Task 15e, review I-6): SLVSFP4B section 6.3 asks 40 uF effective at
+# least (8.2.2.2.3, p.25), and its Table 8-1 uses three 22 uF. Three 22 uF 25 V X7R 1210s
+# (GRM32ER71E226KE15L): at 5 V their capacitance after DC bias is UNVERIFIED (Murata's per-part
+# curve was not readable here, 2026-12-20; XH-058), so the 25 V rating is chosen to derate the least.
+COUT = "22u 25V"
+# The boost's and the inverter's rectifiers (Task 15e, review M-9): the inverter's sees VIN + |VNEG|,
+# 5 + 14 = 19 V, against the MBRM120's 20 V. DFLS140 (Diodes Inc., DS30446 Rev. 9-2, August 2022):
+# 40 V VRRM and 1.1 A IF(AV) (p.2), PowerDI123, the large pad the cathode (p.4, "Suggested Pad
+# Layout": X1 2.40 cathode, X 1.05 anode), KiCad's D_PowerDI-123 alike.
+RECTIFIER = ("DFLS140", {"MPN": "DFLS140-7"})
 BULK = "Capacitor_THT:CP_Radial_D10.0mm_P5.00mm"
 
 
@@ -36,6 +51,11 @@ def _bay(s: Sheet, bay: str) -> None:
     s.r("390k", f"{pack}_SENSE", "GND")
     s.c("100n", f"{pack}_SENSE", "GND")
     s.flag(pack)
+
+
+def test_point(s: Sheet, net: str) -> str:
+    """A bring-up test point on `net` (Task 15e, review M-7): a 1.5 mm pad on the top, no part."""
+    return s.part("Connector", "TestPoint", net, {"1": net}, "TestPoint:TestPoint_Pad_D1.5mm", "TP")
 
 
 def build(s: Sheet) -> None:
@@ -62,8 +82,8 @@ def build(s: Sheet) -> None:
     s.c("10u 25V", "VBUS", "GND", C1206)
     s.c("100n", "VBUS", "GND")
     s.l("2.2u", "P5V0_SW", "+5V0", "Inductor_SMD:L_1210_3225Metric")
-    s.c("22u 10V", "+5V0", "GND", C1206)
-    s.c("22u 10V", "+5V0", "GND", C1206)
+    s.c(COUT, "+5V0", "GND", C1210)
+    s.c(COUT, "+5V0", "GND", C1210)
     s.r("52.3k", "+5V0", "P5V0_FB")  # VOUT = 0.8 V x (1 + 52.3k/10k) = 4.98 V (ARITH)
     s.r("10k", "P5V0_FB", "GND")
     s.c("4.7n", "P5V0_NRSS", "GND")
@@ -90,7 +110,7 @@ def build(s: Sheet) -> None:
     s.c("4.7u", "+5V0", "GND", C0805)  # C2
     s.l("4.7u", "+5V0", "P14_LP", "Inductor_SMD:L_Changjiang_FTC201610S",
         {"MPN": "B82462G4472M000 (SLVS493E Table 8-2); footprint UNVERIFIED (XH-023)"})
-    s.two("D_Schottky", "MBRM120", "+14V", "P14_LP", "Diode_SMD:D_PowerDI-123", "D")  # K, A
+    s.two("D_Schottky", RECTIFIER[0], "+14V", "P14_LP", "Diode_SMD:D_PowerDI-123", "D", RECTIFIER[1])  # K, A
     s.r("909k", "+14V", "P14_FBP")  # VPOS = 1.213 V x (1 + 909k/86.6k) = 13.95 V (ARITH)
     s.r("86.6k", "P14_FBP", "GND")
     s.c("6.8p", "+14V", "P14_FBP")  # C9
@@ -102,7 +122,7 @@ def build(s: Sheet) -> None:
     s.c("4.7n", "P14_CN", "GND")  # C7
     s.l("4.7u", "P14_LN", "GND", "Inductor_SMD:L_Changjiang_FTC201610S",
         {"MPN": "B82462G4472M000 (SLVS493E Table 8-2); footprint UNVERIFIED (XH-023)"})
-    s.two("D_Schottky", "MBRM120", "P14_LN", "-14V", "Diode_SMD:D_PowerDI-123", "D")  # K, A
+    s.two("D_Schottky", RECTIFIER[0], "P14_LN", "-14V", "Diode_SMD:D_PowerDI-123", "D", RECTIFIER[1])  # K, A
     for rail in ("+14V", "-14V"):
         for _ in range(4):  # C4, C5: 4 x 4.7 uF each (Table 8-2)
             s.c("4.7u 25V", rail, "GND", C1206)
@@ -116,24 +136,24 @@ def build(s: Sheet) -> None:
         tag = rail.strip("+").replace("V_", "V")
         s.part("wl-xhub", "TPS7A4901", "TPS7A4901",
                {"8": "+14V", "5": "+14V", "6": f"P{tag}_NR", "3": None, "7": None, "1": rail,
-                "2": f"P{tag}_FB", "4": "GND", "9": "GND"},
+                "2": f"P{tag}_FB", "4": "AGND", "9": "AGND"},
                "Package_SO:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm", "U", {"MPN": mpn})
-        s.c("10u 25V", "+14V", "GND", C1206)
-        s.c("10u 25V", rail, "GND", C1206)
-        s.c("10n", f"P{tag}_NR", "GND")
+        s.c("10u 25V", "+14V", "AGND", C1206)
+        s.c("10u 25V", rail, "AGND", C1206)
+        s.c("10n", f"P{tag}_NR", "AGND")
         s.r(r1, rail, f"P{tag}_FB")
-        s.r("10k", f"P{tag}_FB", "GND")
+        s.r("10k", f"P{tag}_FB", "AGND")
         s.c("10n", rail, f"P{tag}_FB")  # CFF, 10 nF (section 9.1.4)
     # TPS7A3001: -12 V from R1 = 93.1k, R2 = 10k (SBVS125D Table 2).
     s.part("wl-xhub", "TPS7A3001", "TPS7A3001",
            {"8": "-14V", "5": "-14V", "6": "P12VN_NR", "3": None, "7": None, "1": "-12V_A",
-            "2": "P12VN_FB", "4": "GND", "9": "GND"},
+            "2": "P12VN_FB", "4": "AGND", "9": "AGND"},
            "Package_SO:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm", "U", {"MPN": "TPS7A3001DGNR"})
-    s.c("10u 25V", "-14V", "GND", C1206)
-    s.c("10u 25V", "-12V_A", "GND", C1206)
-    s.c("10n", "P12VN_NR", "GND")
+    s.c("10u 25V", "-14V", "AGND", C1206)
+    s.c("10u 25V", "-12V_A", "AGND", C1206)
+    s.c("10n", "P12VN_NR", "AGND")
     s.r("93.1k", "-12V_A", "P12VN_FB")
-    s.r("10k", "P12VN_FB", "GND")
+    s.r("10k", "P12VN_FB", "AGND")
     s.c("10n", "-12V_A", "P12VN_FB")
     # +3V3: TPS7A2033 from +5V0 (SBVS338H: IN 1, GND 2, EN 3, NC 4, OUT 5).
     s.part("Regulator_Linear", "TPS7A20xxxDBV", "TPS7A2033",
@@ -145,3 +165,9 @@ def build(s: Sheet) -> None:
     s.note("Pack bus VBUS: either pack runs the hub through its own ideal diode; no priority logic (section 9).",
            "Converters: TPS62913 at 2.2 MHz and TPS65131 in fixed-frequency mode; not synchronized to the frame",
            "rate, because the MCU that would clock them is powered by them (parts.md, XH-024).")
+    s.newline()
+    # Added in Task 15e, last so no earlier reference moves: the buck's third output capacitor (I-6)
+    # and the digital side's rails' test points (M-7). The fiducials are the board's own (gen_pcb.py).
+    s.c(COUT, "+5V0", "GND", C1210)
+    for net in ("VBUS", "+5V0", "+14V", "-14V", "+3V3", "GND"):
+        test_point(s, net)

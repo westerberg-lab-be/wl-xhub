@@ -15,7 +15,7 @@ wl-xhub bench: photodiode 1
 *   U503 HFBR-1414TZ (HFBR-1414TZ): stand-in HFBR1414_SI
 *   U803 OPA2197 (OPA2197): maker OPAx197 (opa197)
 *   U804 OPA2197 (OPA2197): maker OPAx197 (opa197)
-* Terminals (the bench drives their nets): J804 (photodiode 1)
+* Terminals (the bench drives their nets): J804 (photodiode 1), TP801 (PD1_TIA)
 .include ../standins.lib
 .include ../models/fetched/opa197/OPAx197.LIB
 .include ../models/fetched/tlv3501/tlv3501.lib
