@@ -1,0 +1,123 @@
+# The hub's case and front panel — design
+
+**Status:** written 2026-12-20 for the PI's review. It amends the wl-xhub design's §10 "Case and
+placement" and settles XH-040 (BNC shells on AGND through a metal panel). Nothing is ordered.
+
+## 1. Intent
+
+The hub's analog inputs (two microphones, the Shook, the joystick, two photodiodes) are its reason to
+exist. The case must keep them quiet, keep the hub floating (batteries and fiber only, design §11), and
+let a person swap a battery mid-session without tools. It also has to be cheap and quick to make, because
+the PI is not trained in enclosure or analog layout work and no specialist will check it (PI,
+2026-12-19, on routing: "I am not trained for that"). So every rule below is one a script, a drawing
+check or a bench test can verify.
+
+## 2. Goals, non-goals, anti-goals
+
+- **Goals:** quiet (electric-field shielding all round, one ground point); the hub still floats, so
+  test B2 decides the earth strap; batteries swapped by feel in seconds; one enclosure family shared
+  with the eye box; labels that cannot wear off.
+- **Non-goals:** shielding against low-frequency magnetic fields (aluminum does not; distance does,
+  §4); a sealed or washable case.
+- **Anti-goals:** any second path from AGND to the case (XH-040); any light toward the animal; any
+  part that needs a specialist to judge.
+
+## 3. Decisions (the PI's, 2026-12-20, unless marked [call])
+
+| # | Part | Decided | Alternatives weighed |
+|---|---|---|---|
+| 1 | Where | **Stacked on the eye box, insulated** | On the screen's VESA mount (the PI's first pick, then: "I am worried the VESA mount might not be best. Perhaps it should stack with teh eye box."); beside the eye box on its own bracket; outside the booth |
+| 2 | Enclosure | **Stock extruded aluminum, the same family for the hub and the eye box** | Stock for the hub only; custom sheet metal for both |
+| 3 | Front panel | **A circuit-board panel** | Aluminum with insulated-body BNCs; aluminum with insulating shoulder washers |
+| 4 | Batteries | **Two slide-on NP-F plates on the outside** | Inside behind a door; a separate holder on a short cable |
+| 5 | The sync box | The PI asked for circuit-board panels there too ("same for sync as well if possible"); wl-sync's owner approved them for the sync box on 2026-12-20, in its own Task 17 | — |
+
+The PI asked "Can a stock extruded box be electrically quiet?" The answer, which this design holds the
+builder to: yes, if the panels meet the body metal-to-metal all round, the board's ground meets the
+case at one point, and the openings are small (§5). Being stock or custom changes none of that.
+
+## 4. Placement
+
+- **Where:** on top of the eye box, which sits low on the booth frame near the camera plate (wl-xeyes
+  eye-box design §5.1). One bracket holds both to the frame; its shape is fixed at the first install,
+  when the booth frame is known (XH-005, replaced: the size now follows the board, §6).
+- **Insulated [call]:** the hub stands on insulating standoffs (G-10 or nylon) with a gap of at least
+  30 mm to the eye box. The eye box is bonded to the booth's earth point; the hub floats, and its case
+  stud stays open until test B2 decides (design §11). A metal-to-metal stack would settle B2 untested.
+- **Away from the eye box's power entry [call]:** the hub sits over the end of the eye box farthest
+  from its filtered DC feed-through. The eye box's motors are unpowered while recording (eye-box design
+  §11); its lamp driver and converters still run.
+- **Photodiode cables** run from the screen's patches down to the hub, about 1–1.5 m (ESTIMATE; was
+  about 0.3 m on the screen). **Before the stack is final, a simulation checks it:** the FDS100's
+  capacitance (about 24 pF, UNVERIFIED here) plus about 100 pF/m of coax (UNVERIFIED) at the OPA2197
+  TIA's input, with the 180 kΩ ∥ 10 pF feedback: stability and noise over the band, in ngspice and
+  LTspice both (XH-070). By hand (ARITH) the phase margin holds and the added noise is far below the
+  2 V signal; the simulation replaces that.
+- **Out of the animal's sight** in the booth's lower frame; the no-light rule (design §10) holds anyway.
+
+## 5. The enclosure
+
+- **One extruded-aluminum family** for the hub and the eye box [call: the family is chosen from a
+  maker's catalog in the plan, Hammond- or Takachi-style, by these rules]: the same cross-section,
+  different lengths, so both sit on one bracket with matching fixings.
+- **The hub's board** (245 × 115 mm, six layers since Task 15c) slides into the extrusion's rails. The
+  cross-section clears the tallest part (the XLR receptacles) with margin; the length is the board plus
+  the panels.
+- **Quiet, by construction [call, each checked]:**
+  1. Every panel meets the body all round. Anodizing insulates, so the contact faces are bare or
+     chromate-treated, or a conductive gasket is fitted; screws at about 25 mm pitch along the panel's
+     edge (Sync's figure for its panels, 2026-12-20).
+  2. The board's ground meets the case at exactly one point, the star point (design §11), through the
+     case stud's internal side.
+  3. Openings are the connectors and small fiber holes only. No vents (fanless, design §10).
+  4. **An assembly test** measures the panel-to-body bond (below about 10 mΩ [call]) and AGND-to-case
+     isolation with the star strap lifted (open circuit), so a cut bond or a stray contact cannot pass
+     unseen (XH-071).
+- **The rear panel** is plain aluminum: the case stud (open by default), the status light (rear,
+  switchable off, design §10) and the covered USB-C port for firmware.
+
+## 6. The front panel: a circuit board
+
+- **What it is:** a 2.4 mm FR4 board [call; Sync's figure, which also fits ST fiber nuts' 2.8 mm wall
+  limit], made in the same order as the hub's boards.
+- **Inside face:** solid copper, bonded to the case all round through plated, mask-free edge lands
+  under the panel screws, with washers or plated lands under each screw (FR4 creeps under constant
+  clamp load).
+- **Every connector shell sits in a copper-free ring** on both faces: the five BNCs, the two XLRs, the
+  two locking sensor connectors and the four fiber ports. So no shell touches the panel's copper, and
+  each shell's ground reaches the board only through the connector's own pins, as the schematic draws
+  it. **This settles XH-040.**
+- **Outside face:** silkscreen labels, one per connector, in the names the console uses; no light
+  sources.
+- **Checks [call]:** the panel is generated from the board's connector positions, so the holes cannot
+  drift from the board; a script test checks each ring's clearance to its shell's outline and the
+  edge lands' continuity in the panel's own copper (XH-072).
+
+## 7. Batteries
+
+- **Two standard NP-F slide-on battery plates** fixed on the hub's top face [call: top, because the hub
+  is the top of the stack], each wired to the board's J101 through a short cable and a sealed
+  grommet. No door and no tools: a pack slides off and on by feel, the other pack carrying the hub
+  (design §9).
+- **The plates' metal [call]:** plates whose contacts are insulated from their mounting; the case does
+  not join either pack's negative (the hub floats).
+- **The plates and the cable** are bought parts chosen in the plan (XH-073); their pinout is checked
+  against J101 before wiring.
+
+## 8. What other repositories must do
+
+- **wl-xeyes, the eye box:** adopt the same extrusion family and a matching fixing pattern for the
+  shared bracket, and keep its DC feed-through at the end the hub does not sit over (XH-074, an ask; its
+  enclosure was left to its builder, eye-box design §16).
+- **wl-sync:** nothing; its circuit-board panels are its own (approved 2026-12-20).
+
+## 9. Left to the builder
+
+The catalog family and length; the bracket's drawing once the booth frame is known; standoff parts;
+gasket or bare-face finish; the panel's screw pattern; the plates' part numbers.
+
+## 10. Backlog
+
+XH-070 (the photodiode cable simulation), XH-071 (the assembly bond and isolation test), XH-072 (the
+panel generator and its checks), XH-073 (the battery plates and cable), XH-074 (the ask to wl-xeyes).
+XH-040 closes when the panel is built; XH-005 is replaced by §4 and §5.
