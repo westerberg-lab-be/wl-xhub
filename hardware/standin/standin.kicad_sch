@@ -2524,6 +2524,10 @@
 			(at 45.72 152.4 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Broadcom"
+			(at 45.72 152.4 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "4" (uuid "8aba96b8-5300-5df4-964f-260b03328540"))
 		(pin "1" (uuid "7847c851-c731-51b7-8224-1409965ea5b1"))
 		(pin "3" (uuid "a18ad84c-ca04-5c4a-8790-9abe916f3b93"))
@@ -2885,6 +2889,10 @@
 			(at 416.56 152.4 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Broadcom"
+			(at 416.56 152.4 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "3" (uuid "591d4482-1347-5144-9fc2-fa4df6a00726"))
 		(pin "2" (uuid "9c383805-ae4a-5ba5-9a59-d02b904cf4cd"))
 		(pin "4" (uuid "65647da3-2477-5479-8436-e99983116ca0"))
@@ -3197,6 +3205,10 @@
 			(at 40.64 193.04 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Broadcom"
+			(at 40.64 193.04 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "2" (uuid "f656ec89-056c-559e-880f-d9138dad0a5e"))
 		(pin "3" (uuid "9de5f829-8eec-524e-9dd0-37bc5b9193b2"))
 		(pin "7" (uuid "1aa097b5-8fba-5ac8-8390-5a4b650e588b"))
@@ -3405,6 +3417,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "HFBR-2412TZ"
+			(at 233.68 193.04 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Broadcom"
 			(at 233.68 193.04 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)

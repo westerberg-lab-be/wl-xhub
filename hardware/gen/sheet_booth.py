@@ -70,7 +70,8 @@ def current_limited_switch(s: Sheet, out: str, fault: str) -> None:
 def build(s: Sheet) -> None:
     s.part("Connector_Generic_MountingPin", "Conn_01x08_MountingPin", "booth", dict(CONNECTOR),
            "Connector_JST:JST_GH_BM08B-GHS-TBT_1x08-1MP_P1.25mm_Vertical", "J",
-           {"MPN": "BM08B-GHS-TBT; a harness to the face's Switchcraft EN3P9F26X (EN3 bulletin 602), pin n to pin n",
+           {"MPN": "BM08B-GHS-TBT",
+            "Note": "a harness to the face's Switchcraft EN3P9F26X (EN3 bulletin 602), pin n to pin n",
             "Function": "booth: lever and button"})
     current_limited_switch(s, "BOOTH_5V", "BOOTH_FAULT_N")
     s.newline()
@@ -86,7 +87,7 @@ def build(s: Sheet) -> None:
         s.r(PULLUP, "BOOTH_5V", pin_net)
         s.r(SERIES, pin_net, mcu_net)
         s.part("Diode", "BAT54S", "BAT54S", {"1": "GND", "2": "BOOTH_5V", "3": mcu_net},
-               "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "BAT54S (UNVERIFIED, XH-031)"})
+               "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "BAT54S-7-F"})
     s.note("Presence pins: each plug shorts its own to its return; open = not measured (design section 5.6).",
            "BOOTH_FAULT_N low = the switch is limiting: both inputs not measured, lever channel 8 reason 2.")
     test_point(s, "BOOTH_5V")  # Task 15e, review M-7: a bring-up test point, last so no reference moves

@@ -19,11 +19,11 @@ HEADER = {"1": "CONVST", "2": "GND", "3": "EXP_SCLK", "4": "GND", "5": "EXP_MOSI
 
 def build(s: Sheet) -> None:
     s.part("Connector_Generic", "Conn_02x06_Odd_Even", "expansion", dict(HEADER),
-           "Connector_PinHeader_2.54mm:PinHeader_2x06_P2.54mm_Vertical", "J")
+           "Connector_PinHeader_2.54mm:PinHeader_2x06_P2.54mm_Vertical", "J", {"MPN": "61301221121"})
     s.r("1k", "STATUS_LED", "STATUS_LED_A")
     s.part("Device", "LED", "APT1608EC", {"2": "STATUS_LED_A", "1": "STATUS_LED_K"},
            "LED_SMD:LED_0603_1608Metric", "D", {"Function": "rear status", "MPN": "APT1608EC"})
     s.part("Switch", "SW_SPST", "status LED on/off", {"1": "STATUS_LED_K", "2": "GND"},
-           "Button_Switch_SMD:SW_DIP_SPSTx01_Slide_6.7x4.1mm_W8.61mm_P2.54mm_LowProfile", "SW",
-           {"Note": "slide switch part UNVERIFIED (XH-028)"})
+           "Button_Switch_SMD:SW_DIP_SPSTx01_Slide_Copal_CHS-01B_W7.62mm_P1.27mm", "SW",
+           {"MPN": "CHS-01TB"})  # review 3, BL-1: Nidec's CHS-01TB, one slide, gull wing (CHS catalog, read 2026-12-21)
     s.note("Rear status LED: on the rear face only; its switch opens its return, so off is dark whatever the firmware does.")

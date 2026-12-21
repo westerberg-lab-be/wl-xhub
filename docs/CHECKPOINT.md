@@ -2,10 +2,10 @@
 
 Rewritten in place at the end of every session; what moved is in `git log`.
 
-## Where the build is (2026-12-20)
+## Where the build is (2026-12-21)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 16, 5b, 15b, 15c, 15d, 15e and 15f of 24 are done, all three boards routed and DRC-clean (the hub on six layers, its power on fills), Task 16's firmware
-built for the RP2354A but never run (no board exists). Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
+to 16, 5b, 15b, 15c, 15d, 15e, 15f and 15g of 24 are done, all three boards routed and DRC-clean (the hub on six layers, its power on fills), Task 16's firmware
+built for the RP2354A but never run (no board exists). Nothing is ordered. The hub's enclosure is open with the PI: no stock tube extrusion takes the 258 mm board (Task 15g, IM-1; case spec §5).** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
 LEVER_THRESH (opcode 3) and slow-word sub-slots 17 and 24-28 (design §5.6, §8.3-§8.5, §8.8). **The code
@@ -169,7 +169,7 @@ written yet, and its rev B board is still being laid out.
   absent from the command line, and seven on the ADC's data pins tied low as its data sheet asks. `tests/test_schematic.py` (8 tests, each hand-broken once) asks kicad-cli for the ERC and
   the netlist and holds them to `pinmap.toml` and to parts.md's pin tables. CI installs KiCad 10.0.5
   (XH-027). Not chosen yet: the NP-F holder, the passives' and connectors' own data sheets (XH-022,
-  XH-023, XH-028); the converters run unsynchronized (XH-024).
+  XH-023; part numbers since Task 15g); the converters run unsynchronized (XH-024).
 - **(Task 13) schematic II: the front ends and the ambient sensor's board.** Four more hub sheets
   (`mics`, `analog`, `booth`, `ambient`) and a third project, `hardware/amb/` (OPT4001, PCA9615, its own
   3.3 V), from the same generator; parts, quotes and ARITH in `docs/hardware/parts.md`, "Front ends".
@@ -215,7 +215,7 @@ written yet, and its rev B board is still being laid out.
   parts where the generator put them, routed from the current placement by the pinned router, every
   panel connector on the front edge, the grounds meeting once, no front LED, the switchers away from
   the mics, one bay connector, no via in a pad. Figures: `docs/hardware/parts.md`, "The boards". Open: XH-039 to
-  XH-042 (connector drawings, the BNC shells on a metal panel, the stack-up, the BOM's net ties).
+  XH-041 (connector drawings, the BNC shells on a metal panel, the stack-up; the BOM's net ties left it in Task 15g).
 - **(Task 15b) the hub on power fills**, on four layers (Task 15c's six replace them below) (the PI's ruling of 2026-12-19, superseding "by hand";
   `docs/decisions.md`). `gen_pcb.py` draws In1.Cu as the solid split ground plane (the split now just
   right of the booth header), the supplies as fills (In2.Cu +12V_A, +5V_A, +3V3; B.Cu -12V_A), F.Cu
@@ -296,6 +296,22 @@ written yet, and its rev B board is still being laid out.
   parity, no dangling copper, every layout check passing;** the stand-in re-routed (its schematic
   changed). EMC 89 findings (15e: 87; the new ones listed in `docs/hardware/parts.md`). Report:
   `.superpowers/sdd/2026-12-19-wl-xhub/task-15f-report.md` (ignored).
+- **(Task 15g) the third hardware review's fixes ("Do not order").** BL-1: every fitted part of the
+  hub and the ambient board has one orderable part number, a Manufacturer field and notes in a Note
+  field; test pads, net ties and the case stud are out of the BOM (`hub_common.MAKERS`, `MPN_FORM`,
+  `NOT_BOUGHT`; `test_bom_is_turnkey_ready` on kicad-cli's BOM). New parts: the P12 feed resistors
+  Susumu RG3216P-6800-B-T5 (1206, 0.1 %, 1/4 W), CG Panasonic ECE-A1AN471U (470 uF 10 V bipolar,
+  10 x 16 mm), connector and switch part numbers (parts.md). IM-1: no stock tube extrusion takes the
+  258 mm board; open with the PI (case spec §5, §8). Minors fixed on the board: DVDD's and AVDD pin 1's
+  1 uF at their pins on F.Cu (0.80 and 0.52 mm, DVDD's 19.2 mm of track before), U109's and U1001's
+  capacitors within 2 mm, the AFBR supplies' second 10 uF, U104's paste windows off its vias (a
+  footprint of our own), spacing rules for the raw +-14 V, the TIA outputs and the two mic channels
+  (0.5 mm); documented: M-15 cut-outs, M-16 harness parts, M-18 accepted, M-20 kept; deferred:
+  XH-075 to XH-082 (M-3, M-2's pins 37/38, M-6, M-10, M-16's drawing, M-14, M-19, M-7) and M-5 in
+  XH-061, M-17 in XH-059, XH-066, XH-069, XH-060. XH-028 and XH-042 closed. Four trials (3, 1, 1
+  open, then a pre-routed join); **the committed hub: DRC no error, no open connection, parity,
+  every layout check passing;** the ambient and stand-in boards re-routed (their fields changed).
+  Report: `.superpowers/sdd/2026-12-19-wl-xhub/task-15g-report.md` (ignored).
 - **(Task 16) the hub's firmware, `firmware/hub` (`xhub-fw`).** Built for `thumbv8m.main-none-eabihf`,
   **never run.** `build.rs` takes every pin from `hardware/hub/pinmap.toml` (a missing net, the booth's
   four included, or a pin a PIO program cannot read fails the build). The library (`no_std`, host-tested
@@ -333,15 +349,21 @@ written yet, and its rev B board is still being laid out.
   default member).
 
 ## What is next
-1. Review 3 of the hub (on the board itself), then Task 17 on `build-1`. Before the hub's fab
-   output: XH-050 and XH-064 to XH-068 if the PI wants them first (each a re-placement or a rule,
-   and a router run). The hardware tasks wait for boards the PI orders, and Task 18 runs Task 16's firmware for
+1. The PI's choice of enclosure (IM-1, case spec §5: re-lay the board about 180 mm wide with the
+   digital connectors on the rear panel, or a side-profile case for the 258 mm board), then review 4
+   of the hub, then Task 17 on `build-1`. Before the hub's fab output: XH-075 to XH-078 (layout
+   minors deferred from review 3) and XH-050, XH-064 to XH-068 if the PI wants them first. The hardware tasks wait for boards the PI orders, and Task 18 runs Task 16's firmware for
    the first time (XH-043 to XH-046 are its checks).
 2. At the first push, read CI's ngspice version and whether TI's site serves its model fetches
    (XH-033, XH-034).
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI
+**The hub's enclosure (Task 15g, hardware review 3's IM-1):** no stock tube extrusion found takes the
+258 mm board (Takachi's widest 186.5 mm inside, Hammond 1455U 186.48 mm UNVERIFIED); case spec §5 sets
+out (a) a board about 180 mm wide with the analog connectors on the front and the digital ones on the
+rear panel, in a 186 mm-class tube, or (b) a side-profile instrument case for the board as it is.
+Asked through Task 15g's report; the eye box (XH-074) waits on the same choice.
 **Freerouting is GPL-3.0** (its repository's `LICENSE`, read 2026-12-20): asked with Task 15b's report whether it may route a committed board; until then it runs as a trial only (`docs/dependencies.md`). LTspice (closed) is used at his direction, by hand only.
 ngspice's license was approved by the PI on 2026-12-19 ("Approve"; `docs/decisions.md`). **XH-020 is decided** (the PI,
 2026-12-19): the mics stay on ±5 V and the FIR equalizes the ADC's filter per hub from A2 (Task 14 built

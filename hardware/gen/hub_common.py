@@ -12,6 +12,7 @@ Parts sit in rows on a 2.54 mm grid, each in a cell wide enough that no two pins
 from __future__ import annotations
 
 import os
+import re
 import uuid
 from pathlib import Path
 
@@ -108,12 +109,18 @@ class Sheet:
         missing = set(pins) - set(nets)
         extra = set(nets) - set(pins)
         assert not missing and not extra, f"{lib}:{sym}: pins not given {sorted(missing)}, unknown {sorted(extra)}"
-        if self.project == "hub" and lib == "Device" and sym in PASSIVE_SYMBOLS and not dnp \
+        if self.project in ORDERED and lib == "Device" and sym in PASSIVE_SYMBOLS and not dnp \
                 and "MPN" not in (props or {}):
             props = {"MPN": passive_mpn(sym, value, footprint, props or {}), **(props or {})}
+        if props and "MPN" in props:  # hardware review 3, BL-1: the part number alone, and its maker
+            assert MPN_FORM.fullmatch(props["MPN"]), f"{props['MPN']!r}: an MPN field holds the part number only (notes go in Note)"
+            props = {**props, "Manufacturer": props.get("Manufacturer") or manufacturer(props["MPN"])}
         x, y = self._cell(pins)
         ref = ref or self.sch.next_ref(prefix)
         self.sch.place(lib, sym, ref, value, x, y, unit=unit, footprint=footprint, extra_props=props, dnp=dnp)
+        if prefix in NOT_BOUGHT:  # a bare pad, a net tie, the case stud: on the board, never in the BOM
+            assert self.sch.body[-1].count("(in_bom yes)") == 1
+            self.sch.body[-1] = self.sch.body[-1].replace("(in_bom yes)", "(in_bom no)")
         for num, pin in pins.items():
             px, py = ks.pin_pos(x, y, pin)
             net = nets[num]
@@ -158,21 +165,65 @@ class Sheet:
         return self.sch.render(paper)
 
 
+# -- what PCBWay's turnkey assembly buys (hardware review 3, BL-1) -------------------------------
+# PCBWay buys every part by its MPN and its maker (the order is 5 boards, 1 assembled), so on the boards
+# it assembles, the hub and the ambient sensor's, an MPN field holds an orderable part number and nothing
+# else (a note goes in the symbol's Note field), and every part with one carries its Manufacturer. A bare
+# test pad, a net tie and the case stud are on the board but bought by no one: out of the BOM.
+ORDERED = ("hub", "amb")
+NOT_BOUGHT = ("TP", "NT", "H")
+# A maker's part number: letters, digits and - / . , and at most one space before a last block (C&K's
+# "KMR211NG LFS" is written so by its maker and by DigiKey). A note ("(UNVERIFIED ...)", "; a harness
+# ...") cannot pass.
+MPN_FORM = re.compile(r"[A-Z0-9][A-Za-z0-9\-/.]*(?: [A-Z0-9]+)?")
+# The maker of each part number, by its prefix, as each maker's own data sheet or DigiKey's record of the
+# part names it (read 2026-12-20 and 2026-12-21). The first prefix that matches wins.
+MAKERS = (
+    ("GCM", "Murata Electronics"), ("GRM", "Murata Electronics"), ("ZRB", "Murata Electronics"),
+    ("LQM", "Murata Electronics"), ("C0603C", "KEMET"), ("KAM05", "KYOCERA AVX"), ("RC0", "YAGEO"),
+    ("RC2010", "YAGEO"), ("ERA-", "Panasonic Electronic Components"),
+    ("EEE-", "Panasonic Electronic Components"), ("EEU-", "Panasonic Electronic Components"),
+    ("ECE-", "Panasonic Electronic Components"), ("RG3216", "Susumu"),
+    ("ADS8588S", "Texas Instruments"), ("TPS", "Texas Instruments"), ("INA181", "Texas Instruments"),
+    ("OPA2197", "Texas Instruments"), ("TLV3502", "Texas Instruments"), ("ESD2CAN24", "Texas Instruments"),
+    ("LM74700", "Texas Instruments"), ("OPT4001", "Texas Instruments"), ("1512S08", "THAT Corporation"),
+    ("ABM8-", "Abracon"), ("AOTA-", "Abracon"), ("AFBR-", "Broadcom"), ("HFBR-", "Broadcom"),
+    ("APT1608", "Kingbright"), ("B6252HB", "Amphenol RF"), ("RJHSE", "Amphenol ICC"),
+    ("B82462", "TDK Electronics"), ("DFLS140", "Diodes Incorporated"), ("1N4148W-7", "Diodes Incorporated"),
+    ("BAT54S-7", "Diodes Incorporated"), ("1N4004GP", "Vishay General Semiconductor"),
+    ("IRLML0030", "Infineon Technologies"), ("MCP4728", "Microchip Technology"), ("NC3FAAH2", "Neutrik"),
+    ("PCA9615", "NXP Semiconductors"), ("RP2354A", "Raspberry Pi"), ("SRP3212A", "Bourns"),
+    ("USBLC6", "STMicroelectronics"), ("B4B-XH", "JST"), ("SM03B-SRSS", "JST"), ("BM08B-GHS", "JST"),
+    ("USB4105", "GCT"), ("61301221121", "Wurth Elektronik"), ("KMR2", "C&K"), ("CHS-01", "Nidec Components"),
+)
+
+
+def manufacturer(mpn: str) -> str:
+    """The maker of `mpn` (MAKERS); a part number no prefix names is a mistake, not a blank."""
+    for prefix, maker in MAKERS:
+        if mpn.startswith(prefix):
+            return maker
+    raise KeyError(f"{mpn}: no maker in hub_common.MAKERS")
+
+
 # -- the hub's passives' part numbers (Task 15e, review M-10) --------------------------------------
-# Every fitted resistor, capacitor and inductor on the hub carries a manufacturer's part number, read
-# from DigiKey's product records on 2026-12-20 (each "Active"): a sheet names one only where the
+# Every fitted resistor, capacitor and inductor on the hub (and, since review 3, the ambient sensor's
+# board) carries a manufacturer's part number, read from DigiKey's product records on 2026-12-20
+# (each "Active"): a sheet names one only where the
 # part is special (the switchers' inductors). Resistors: Yageo RC series, 1 % thick film (a 1 % part
 # where the sheet asks no tolerance); 0.1 %: Panasonic ERA-3AEB thin film. Capacitors: Murata GCM/GRM
 # X7R or C0G (KEMET C0G below 10 pF and at 10 pF and 47 pF, Murata's being "not for new designs"),
-# each rated above its highest net (25 V or 50 V on the +-14 V and pack nets). Two have none in stock
-# that match what is drawn; they say so (UNVERIFIED, XH-004 and XH-031).
+# each rated above its highest net (25 V or 50 V on the +-14 V and pack nets). The two that had no
+# orderable part (the P12 feed resistors and CG) have one since review 3's BL-1, below.
 PASSIVE_SYMBOLS = ("R", "C", "C_Polarized", "L")
 _YAGEO = {"Resistor_SMD:R_0603_1608Metric": "RC0603FR-07{}L", "Resistor_SMD:R_0402_1005Metric": "RC0402FR-07{}L"}
 _PRECISE = {("10.2k", "Resistor_SMD:R_0603_1608Metric"): "ERA-3AEB1022V",
             ("14.7k", "Resistor_SMD:R_0603_1608Metric"): "ERA-3AEB1472V",
             ("150", "Resistor_SMD:R_0603_1608Metric"): "ERA-3AEB151V",
-            ("680", "Resistor_SMD:R_2512_6332Metric"):
-                "UNVERIFIED: no 680 ohm 0.1 % 1 W 2512 in DigiKey's stock on 2026-12-20 (XH-004)"}
+            # Review 3, BL-1: Susumu RG3216P (thin film, 0.1 %, 1/4 W, 200 V; Susumu RG series data sheet,
+            # read 2026-12-21), DigiKey "Active", 4,618 in stock on 2026-12-21. A mic pin shorted to ground
+            # puts 12 V across it, 0.21 W (ARITH), inside its 1/4 W.
+            ("680", "Resistor_SMD:R_1206_3216Metric"): "RG3216P-6800-B-T5"}
 _OTHER_R = {("43", "Resistor_SMD:R_2010_5025Metric"): "RC2010FK-0743RL"}
 _CAPS = {
     ("100n", "Capacitor_SMD:C_0603_1608Metric"): "GCM188R71H104KA57D",
@@ -201,9 +252,10 @@ _CAPS = {
     ("3.3n", "Capacitor_SMD:C_0603_1608Metric"): "GCM1885C1H332JA16D",
     ("150n", "Capacitor_SMD:C_1206_3216Metric"): "GRM31C5C1H154JE02L",
     ("470u 25V", "Capacitor_THT:CP_Radial_D10.0mm_P5.00mm"): "EEU-FR1E471",
-    ("22u 50V", "Capacitor_SMD:CP_Elec_6.3x7.7"): "EEE-FK1H220P (its can's size against the footprint UNVERIFIED, XH-031)",
-    ("470u 6.3V bipolar", "Capacitor_SMD:CP_Elec_8x10"):
-        "UNVERIFIED: no bipolar 470 uF 6.3 V 8x10 mm part found at DigiKey on 2026-12-20 (XH-031)",
+    ("22u 50V", "Capacitor_SMD:CP_Elec_6.3x7.7"): "EEE-FK1H220P",
+    # Review 3, BL-1: THAT's CG, a bipolar electrolytic. Panasonic SU ECE-A1AN471U, 470 uF +-20 %, 10 V,
+    # bipolar, 10 x 16 mm radial on 5.0 mm, DigiKey "Active", 455 in stock on 2026-12-21.
+    ("470u 10V bipolar", "Capacitor_THT:C_Radial_D10.0mm_H16.0mm_P5.00mm"): "ECE-A1AN471U",
 }
 # Each inductor on its maker's land pattern (hardware review 2, B-1; XH-023): L101 on Bourns' (hub_lib),
 # the link filters' LQM21PN on the stock 0805 (1.25 mm between 0.875 x 1.2 mm pads, 3.0 mm overall),

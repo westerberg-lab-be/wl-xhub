@@ -1090,6 +1090,10 @@
 			(at 45.72 48.26 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Broadcom"
+			(at 45.72 48.26 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "3" (uuid "40a5fc96-008d-5537-b04b-e3be650826c6"))
 		(pin "2" (uuid "e2f41639-fa96-5968-b573-8ded50d9fef5"))
 		(pin "4" (uuid "c648da28-ebea-52ca-b81c-fd2f96a32ef4"))
@@ -1193,6 +1197,10 @@
 			(at 119.38 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 119.38 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "31b93051-e1b9-5d90-90e7-5d3f05c9aaca"))
 		(pin "2" (uuid "7d5daa10-6c3d-59fb-a510-77619f323175"))
 		(instances
@@ -1252,6 +1260,10 @@
 			(at 175.26 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 175.26 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "df53e4fd-7028-5ae8-a195-1d67bf54b08e"))
 		(pin "2" (uuid "e73c96b3-7ff0-5cd7-a511-85bbed5fdb64"))
 		(instances
@@ -1308,6 +1320,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "GCM188R71H104KA57D"
+			(at 231.14 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
 			(at 231.14 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -1414,6 +1430,10 @@
 			(at 360.68 48.26 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Broadcom"
+			(at 360.68 48.26 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "4" (uuid "d2511262-f848-5cbb-93f0-5db22d5d0f59"))
 		(pin "1" (uuid "6d046c36-0b84-514f-9db5-496407f021e5"))
 		(pin "3" (uuid "ca328182-80ae-54c8-b93b-1860a5d75e13"))
@@ -1511,6 +1531,10 @@
 			(at 434.34 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "YAGEO"
+			(at 434.34 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "c12b28a0-e22a-5931-af31-ab827c0576b6"))
 		(pin "2" (uuid "b0d87420-feaf-58a4-a991-aac500048061"))
 		(instances
@@ -1567,6 +1591,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "LQM21PN1R0MC0D"
+			(at 490.22 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
 			(at 490.22 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -1629,6 +1657,10 @@
 			(at 546.1 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 546.1 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "3181e999-6433-5980-9282-094fdf1637ed"))
 		(pin "2" (uuid "ca00a340-9ed5-520d-878e-66860acf0527"))
 		(instances
@@ -1685,6 +1717,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "GCM188R71H104KA57D"
+			(at 601.98 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
 			(at 601.98 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -1772,7 +1808,7 @@
 		(at 27.94 93.98 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(dnp no)
 		(uuid "007961a4-a247-5c82-beb7-04b3adbd8038")
@@ -1816,7 +1852,7 @@
 		(at 83.82 93.98 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(dnp no)
 		(uuid "9093454a-4298-5035-9b13-2464447df51f")
@@ -1884,6 +1920,10 @@
 			(at 139.7 96.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "YAGEO"
+			(at 139.7 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "bd98aa69-a4fc-5feb-9e9e-d78ceda03bae"))
 		(pin "2" (uuid "24da2849-bfc3-5cf8-a950-e48ef8aa0f51"))
 		(instances
@@ -1943,6 +1983,10 @@
 			(at 195.58 96.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "YAGEO"
+			(at 195.58 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "62145365-47b1-5617-8380-e0cd49a08a6e"))
 		(pin "2" (uuid "f8a3f3c1-36f8-5f48-a3a0-dd76149afac1"))
 		(instances
@@ -1970,6 +2014,132 @@
 		(uuid "54f8c9d6-14dd-5679-8ca9-826e309decc6")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 195.58 100.33 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 251.46 96.52 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "9e498971-0d85-5df3-b95d-493c2acbb41f")
+		(property "Reference" "C405"
+			(at 253.49200000000002 96.52 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "10u"
+			(at 253.49200000000002 99.06 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+			(at 251.46 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 251.46 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "GRM21BZ71C106KE15L"
+			(at 251.46 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 251.46 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "9c769ca1-9b23-5041-b97b-196073518875"))
+		(pin "2" (uuid "563f5c65-9433-5835-bb8e-5909578aa140"))
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be/375c00e0-4eec-53e7-8ff7-a9cb69a1f79a"
+					(reference "C405") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "LINK_VCCR_IN"
+		(shape bidirectional)
+		(at 251.46 92.71 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "54c4cbd6-9fdb-50e7-b97a-fe07cc9d79d6")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 251.46 92.71 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 251.46 100.33 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "8130ad71-2eae-582f-86fe-3ec6bed1dacf")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 251.46 100.33 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 307.34 96.52 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "17bd6775-fb27-52ee-ad60-d2fb393e1cd0")
+		(property "Reference" "C406"
+			(at 309.37199999999996 96.52 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "10u"
+			(at 309.37199999999996 99.06 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+			(at 307.34 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 307.34 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "GRM21BZ71C106KE15L"
+			(at 307.34 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 307.34 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "5a835544-4976-54d1-8ab4-4dfc33cc02f9"))
+		(pin "2" (uuid "c6765cca-b751-52e1-bf84-6ea8a9f9b29b"))
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be/375c00e0-4eec-53e7-8ff7-a9cb69a1f79a"
+					(reference "C406") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "LINK_VCCT_IN"
+		(shape bidirectional)
+		(at 307.34 92.71 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "509db542-6fae-5735-8a40-910deb7bfa8d")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 307.34 92.71 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 307.34 100.33 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "2a3682dc-4b6a-53d1-b393-977bbf28a708")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 307.34 100.33 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)

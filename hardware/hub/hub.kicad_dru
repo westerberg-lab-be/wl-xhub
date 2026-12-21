@@ -146,6 +146,26 @@
   (condition "A.intersectsArea('FILL_N14V') && A.NetName != '-14V'")
   (constraint disallow track via))
 
+# Task 15g (hardware review 3): raw rails apart, 0.5 mm.
+(rule "raw rails apart"
+  (condition "A.Type == 'Track' && (B.Type == 'Track' || B.Type == 'Via') && (A.NetName == '+14V' || A.NetName == '-14V') && (B.NetName == '+5V_A' || B.NetName == '+12V_A' || B.NetName == '-12V_A' || B.NetName == '+12V_PH' || B.NetName == 'CONVST')")
+  (constraint clearance (min 0.5mm)))
+
+# Task 15g (hardware review 3): PD1 TIA apart, 0.5 mm.
+(rule "PD1 TIA apart"
+  (condition "A.Type == 'Track' && (B.Type == 'Track' || B.Type == 'Via') && (A.NetName == 'PD1_TIA') && (B.NetName == 'PD2_IN' || B.NetName == 'PD2_SJ' || B.NetName == 'PD2_SKN' || B.NetName == 'PD2_SKP' || B.NetName == 'PD2_TIA' || B.NetName == 'LEVER_POS' || B.NetName == 'LEVER_BUF_IN' || B.NetName == 'ADC_LEVER' || B.NetName == 'ADC_PD2')")
+  (constraint clearance (min 0.5mm)))
+
+# Task 15g (hardware review 3): PD2 TIA apart, 0.5 mm.
+(rule "PD2 TIA apart"
+  (condition "A.Type == 'Track' && (B.Type == 'Track' || B.Type == 'Via') && (A.NetName == 'PD2_TIA') && (B.NetName == 'PD1_IN' || B.NetName == 'PD1_SJ' || B.NetName == 'PD1_SKN' || B.NetName == 'PD1_SKP' || B.NetName == 'PD1_TIA' || B.NetName == 'LEVER_POS' || B.NetName == 'LEVER_BUF_IN' || B.NetName == 'ADC_LEVER' || B.NetName == 'ADC_PD1')")
+  (constraint clearance (min 0.5mm)))
+
+# Task 15g (hardware review 3): mic channels apart, 0.5 mm.
+(rule "mic channels apart"
+  (condition "A.Type == 'Track' && (B.Type == 'Track' || B.Type == 'Via') && (A.NetName == 'MIC1_CG' || A.NetName == 'MIC1_COLD' || A.NetName == 'MIC1_COLD_C' || A.NetName == 'MIC1_HOT' || A.NetName == 'MIC1_HOT_C' || A.NetName == 'MIC1_INM' || A.NetName == 'MIC1_INP' || A.NetName == 'MIC1_PRE' || A.NetName == 'MIC1_RF' || A.NetName == 'MIC1_RG1' || A.NetName == 'MIC1_RG2' || A.NetName == 'MIC1_SKN' || A.NetName == 'MIC1_SKP' || A.NetName == 'MIC1_TB') && (B.NetName == 'MIC2_CG' || B.NetName == 'MIC2_COLD' || B.NetName == 'MIC2_COLD_C' || B.NetName == 'MIC2_HOT' || B.NetName == 'MIC2_HOT_C' || B.NetName == 'MIC2_INM' || B.NetName == 'MIC2_INP' || B.NetName == 'MIC2_PRE' || B.NetName == 'MIC2_RF' || B.NetName == 'MIC2_RG1' || B.NetName == 'MIC2_RG2' || B.NetName == 'MIC2_SKN' || B.NetName == 'MIC2_SKP' || B.NetName == 'MIC2_TB')")
+  (constraint clearance (min 0.5mm)))
+
 # The switchers' pins join their F.Cu fills by thermal-relief spokes no wider than the pins (Task 15b).
 (rule "switcher pins by spokes"
   (condition "A.Type == 'Pad' && (A.Reference == 'U103' || A.Reference == 'U104' || A.Reference == 'U201') && B.Layer == 'F.Cu'")

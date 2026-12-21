@@ -72,6 +72,7 @@ class Comp:
     sheetfile: str
     dnp: bool
     pads: dict[str, str] = field(default_factory=dict)
+    in_bom: bool = True
     fields: dict[str, str] = field(default_factory=dict)  # the symbol's own fields (MPN, Note, ...)
 
 
@@ -95,7 +96,7 @@ def read_netlist(board: str) -> dict[str, Comp]:
             ref=c.get("ref"), value=c.findtext("value"), lib=lib, mod=mod,
             sch_path=sp.get("tstamps") + c.findtext("tstamps"),
             sheetname=names, sheetfile=props.get("Sheetfile", f"{board}.kicad_sch"),
-            dnp="dnp" in props, fields=fields)
+            dnp="dnp" in props, fields=fields, in_bom="exclude_from_bom" not in props)
     for n in root.iter("net"):
         name = n.get("name")
         # A pin the schematic leaves unconnected still has KiCad's own net, "unconnected-(...)",
@@ -317,10 +318,13 @@ def write_board(name: str, comps: dict[str, Comp], at: dict, width: float, heigh
         x, y, rot = at[ref]
         b.place(c.lib, c.mod, ref, c.value, x, y, rot, pad_nets=c.pads, sch_path=c.sch_path,
                 sheetname=c.sheetname, sheetfile=c.sheetfile, dnp=c.dnp)
-        # The schematic writer puts every symbol in the BOM (kicad_sch.py, copied unchanged), and the
-        # parity check wants the footprint to agree: the net ties' and the case stud's library
-        # footprints say otherwise. Task 17's BOM leaves them out by reference (XH-042).
-        b.footprints_text[-1] = b.footprints_text[-1].replace(" exclude_from_bom", "", 1)
+        # The footprint's BOM flag is the symbol's, which the parity check compares: since review 3's
+        # BL-1 the test pads, net ties and case stud are out of the BOM in the schematic (hub_common.
+        # NOT_BOUGHT), as their library footprints already are; every other part is in it.
+        if c.in_bom:
+            b.footprints_text[-1] = b.footprints_text[-1].replace(" exclude_from_bom", "", 1)
+        else:
+            assert " exclude_from_bom" in b.footprints_text[-1], f"{ref}: out of the BOM, but its footprint is not"
         if c.fields:  # the symbol's fields, hidden on the footprint, as "update PCB" would copy them
             b.footprints_text[-1] = _with_fields(b.footprints_text[-1], c.fields)
     # The booth header's two solder tabs share one pad number and no net, one over each ground
@@ -637,12 +641,22 @@ def FIDUCIALS(W, H):  # noqa: N802 (a table, computed from the board's size)
 # Task 15f (review 2's N-17): REGCAP2's and REGCAP1's capacitors as 0402s in the row beside REFIO's,
 # each pad within 2 mm of its pin, and one of AVDD's 1 uF (C305) against pin 48, the corner pin, whose
 # nearest was 5.5 mm and two vias away.
+# Task 15g (hardware review 3, M-1): DVDD's 1 uF (C310) out from its pin (23, on the east row, x
+# +5.675), its +3V3 pad 0.78 mm beyond the pin's tip on F.Cu, half a pin south of it, so ADC_DOUTA's
+# fan-out via (pin 24, just north) keeps its place; its AGND pad beyond. The rail comes to the
+# capacitor from the corridor, so the pin's decoupling is no longer 19 mm of track upstream of it.
+# M-2: AVDD's pin 1 (the south row's first) its own 1 uF (C306) straight below it the same way (3.05 mm
+# off before); AVDD's pins 37 and 38 keep theirs through In3.Cu (XH-076: REGCAP1's and REGCAP2's
+# capacitors hold the room beyond them).
 ADC_CAPS = {"C302": (-2.12, -8.4, 90), "C301": (-0.1, -8.4, 90), "C303": (2.42, -8.0, 90),
-            "C304": (1.42, -8.0, 90), "C305": (-4.2, -8.2, 90)}
+            "C304": (1.42, -8.0, 90), "C305": (-4.2, -8.2, 90), "C310": (8.475, 1.25, 0),
+            "C306": (-3.75, 8.2, 270)}
 ADC_TRACKS = [("ADC_REFCAP", [(-1.75, -5.675), (-1.75, -7.2)]), ("ADC_REFCAP", [(-2.25, -5.675), (-2.25, -7.2)]),
               ("ADC_REFIO", [(-0.75, -5.675), (-0.75, -7.2)]), ("ADC_REGCAP1", [(2.25, -5.675), (2.25, -7.45)]),
               ("ADC_REGCAP2", [(0.75, -5.675), (0.75, -6.6), (1.42, -7.27), (1.42, -7.52)]),
-              ("+5V_A", [(-3.75, -5.675), (-3.75, -6.6), (-4.2, -7.05), (-4.2, -7.425)])]
+              ("+5V_A", [(-3.75, -5.675), (-3.75, -6.6), (-4.2, -7.05), (-4.2, -7.425)]),
+              ("+3V3", [(5.675, 0.75), (6.6, 0.75), (7.1, 1.25), (7.7, 1.25)]),
+              ("+5V_A", [(-3.75, 5.675), (-3.75, 7.425)])]
 ADC_TRACK_W = 0.25  # the pins are 0.3 mm wide at 0.5 mm: 0.225 mm from a 0.25 mm track to the next pin
 # The photodiodes' TIA (review I-3), relative to U803 (rotation 0) at TIA_Y, midway between the two
 # BNCs: each channel's feedback parts (R811, C806, R812; R816, C809, R817) upright against its own side
@@ -798,6 +812,8 @@ def hub_plan(comps):
     p.fix("TP106", split + 2.5, lo - 2.5, 0)
     # The ADC's reference and regulator capacitors at their pins, on F.Cu (review I-2; ADS8588S
     # SBAS642A section 11.1, p.52: REFIO and REFCAP "directly connected", no vias): adc_caps().
+    assert comps["C310"].pads == {"1": "+3V3", "2": "AGND"} and comps["U301"].pads["23"] == "+3V3"
+    assert comps["C306"].pads == {"1": "+5V_A", "2": "AGND"} and comps["U301"].pads["1"] == "+5V_A"
     for ref, (dx, dy, rot) in ADC_CAPS.items():
         p.fix(ref, adc_x + dx, adc_y + dy, rot)
     # The photodiodes' TIA (U803) behind the two BNCs, its summing junctions' parts against its pins
@@ -1009,6 +1025,19 @@ def hub_plan(comps):
                  digital_side, radius=5.0)
     p.relax("U202", SATELLITE_GAP, +1)
     p.place_free({r: v for r, v in regions.items() if r.startswith("U") and r not in p.at})
+    # Task 15g (hardware review 3, M-12): the TPS7A20's (U109) input (pin 1) and output (pin 5)
+    # capacitors and the ambient load switch's (U1001) two output capacitors (pin 6) at their pins,
+    # before anything else takes that room (they stood 3.9 to 12.1 mm off: C145-C147's block was
+    # beside the part, not at it, and C1002 and C1004 found room only past the booth's parts).
+    for ic, caps in (("U109", (("C145", "1"), ("C146", "5"))), ("U1001", (("C1004", "6"), ("C1002", "6")))):
+        p.relax(ic, 0.1, -1)  # courtyard to courtyard
+        for cap, pin in caps:
+            net = comps[ic].pads[pin]
+            pad = next(k for k, v in comps[cap].pads.items() if v == net)
+            assert set(comps[cap].pads.values()) == {net, "GND"}, cap
+            regions.pop(cap, None)
+            p.place_near(cap, [[(pad, _pin_target(comps, p.at, ic, pin, out=0.6))]], digital_side, radius=2.5)
+        p.relax(ic, 0.1, +1)
     # Each ideal-diode controller's VCAP capacitor across its VCAP (1) and EN (3) pins, EN tied to ANODE
     # (Task 15f, review 2's N-22: C101 stood 7.5 mm off). LM74700-Q1 (SNOSD17G, December 2020) section
     # 12.1: "The charge pump capacitor across VCAP and ANODE pins must be kept away from the MOSFET";
@@ -1243,6 +1272,10 @@ def hub_plan(comps):
     join("MCU_RUN", [pad["C219", "1"], pad["R203", "2"]], board_rules.TRACK["hub"])
     join("CASE", [pad["NT302", "2"], pad["H301", "1"]], board_rules.CLASSES["hub"]["GROUND"][0])
     join("+5V0", [pad["C1001", "1"], pad["U1001", "1"]], wide)
+    # MIC2's phantom sense output's divider (R716 to R726) and filter capacitor (C719), side by side
+    # and stacked (Task 15g's trials left one or the other join open three times in four)
+    assert comps["C719"].pads["1"] == comps["R726"].pads["1"] == comps["R716"].pads["2"] == "MIC2_PH_I"
+    join("MIC2_PH_I", [pad["R726", "1"], pad["C719", "1"], pad["R716", "2"]], board_rules.TRACK["hub"])
     # the booth's pull-ups R905 and R907 on BOOTH_5V (trials 10 and 11 walled R905's in)
     join("BOOTH_5V", [pad["R905", "1"], pad["R907", "1"]], board_rules.CLASSES["hub"]["RAIL"][0])
     asupply = board_rules.CLASSES["hub"]["ASUPPLY"][0]

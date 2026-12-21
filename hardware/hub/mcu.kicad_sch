@@ -3785,6 +3785,10 @@
 			(at 53.34 91.44 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Raspberry Pi"
+			(at 53.34 91.44 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "6" (uuid "3f5c8383-bb04-5d50-acde-f8a92359ca01"))
 		(pin "39" (uuid "daef842e-e53e-543e-b69f-f01c2598f692"))
 		(pin "46" (uuid "c43059ba-1183-5721-8aa2-f549b41ff4a9"))
@@ -4445,6 +4449,10 @@
 			(at 134.62 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 134.62 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "afe46479-d9f3-5cb2-ab28-47bf15eb02a2"))
 		(pin "2" (uuid "e1355c64-f0c2-55a9-9d81-14287c51d5ac"))
 		(instances
@@ -4501,6 +4509,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "GRM155R71C104KA88D"
+			(at 190.5 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
 			(at 190.5 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -4563,6 +4575,10 @@
 			(at 246.38 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 246.38 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "6d6c3504-f916-5e53-9233-d533e641a603"))
 		(pin "2" (uuid "867d6d6a-ede3-52c3-a878-8f289ef6af34"))
 		(instances
@@ -4619,6 +4635,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "GRM155R71C104KA88D"
+			(at 302.26 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
 			(at 302.26 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -4681,6 +4701,10 @@
 			(at 358.14 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 358.14 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "c58188e0-4309-5487-95b2-f24d126155f8"))
 		(pin "2" (uuid "e32cd77a-9841-5159-8840-9f03554c86ac"))
 		(instances
@@ -4737,6 +4761,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "GRM155R71C104KA88D"
+			(at 414.02 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
 			(at 414.02 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -4799,6 +4827,10 @@
 			(at 469.9 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 469.9 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "caec8244-f0f5-516d-82eb-a25c74b7c08e"))
 		(pin "2" (uuid "e07a8db2-ed72-5877-8465-f25f6414b8af"))
 		(instances
@@ -4855,6 +4887,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "GRM155R71C104KA88D"
+			(at 525.78 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
 			(at 525.78 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -4917,6 +4953,10 @@
 			(at 581.66 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 581.66 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "05a40f53-43b8-5613-b3ce-efd07425d264"))
 		(pin "2" (uuid "4b323ef0-aeaf-5d39-a28a-91f38a3deeef"))
 		(instances
@@ -4973,6 +5013,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "GRM155R71C104KA88D"
+			(at 637.54 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
 			(at 637.54 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5035,6 +5079,10 @@
 			(at 693.42 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 693.42 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "99cc5537-c89d-5a49-82e4-2cb846d17aef"))
 		(pin "2" (uuid "0bec10ec-ab27-5fd9-9d32-cd56fb772429"))
 		(instances
@@ -5091,6 +5139,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "GRM155R71C104KA88D"
+			(at 27.94 160.02 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
 			(at 27.94 160.02 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5153,6 +5205,10 @@
 			(at 83.82 160.02 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 83.82 160.02 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "aaee43d1-7568-5d28-a306-7dff13100588"))
 		(pin "2" (uuid "b860ee19-42e2-5619-aa19-1002a47d63ce"))
 		(instances
@@ -5209,6 +5265,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "ZRB15XR61A475ME01D"
+			(at 139.7 160.02 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
 			(at 139.7 160.02 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5271,6 +5331,10 @@
 			(at 195.58 160.02 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 195.58 160.02 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "40911df6-aec5-5de4-b5a5-57d022746ca1"))
 		(pin "2" (uuid "8503de36-88c9-5fd0-8eaf-ef0e665a39cd"))
 		(instances
@@ -5326,7 +5390,15 @@
 			(at 251.46 160.02 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "AOTA-B201610S3R3-101-T (pin 1, the polarity dot, at +1V1: RP2350A minimal design R4)"
+		(property "MPN" "AOTA-B201610S3R3-101-T"
+			(at 251.46 160.02 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Note" "pin 1, the polarity dot, at +1V1: RP2350A minimal design R4"
+			(at 251.46 160.02 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Abracon"
 			(at 251.46 160.02 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5389,6 +5461,10 @@
 			(at 307.34 160.02 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "YAGEO"
+			(at 307.34 160.02 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "7334355e-8b65-5a72-be38-265a9e5e3046"))
 		(pin "2" (uuid "330ff4ea-052e-5acb-80ec-3684f6cba52b"))
 		(instances
@@ -5445,6 +5521,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "ZRB15XR61A475ME01D"
+			(at 363.22 160.02 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
 			(at 363.22 160.02 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5595,6 +5675,10 @@
 			(at 30.48 195.58 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Abracon"
+			(at 30.48 195.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "0d1ce1eb-db22-52cb-b504-133654c4f162"))
 		(pin "2" (uuid "fb3e2e1c-e6ed-5cee-b726-b637e1670283"))
 		(pin "3" (uuid "d8a99537-2763-55cf-a870-47b64e8b99cb"))
@@ -5676,6 +5760,10 @@
 			(at 91.44 198.12 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "YAGEO"
+			(at 91.44 198.12 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "7cdc7390-4134-5a69-ab2a-6e74fe135e40"))
 		(pin "2" (uuid "9a3a51f2-53ca-50b5-9984-c0b8ea707a8a"))
 		(instances
@@ -5732,6 +5820,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "GRM1555C1H150JA01D"
+			(at 147.32 198.12 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
 			(at 147.32 198.12 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5794,6 +5886,10 @@
 			(at 203.2 198.12 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 203.2 198.12 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "45fcdbd3-c038-5fed-9243-33d5c73667de"))
 		(pin "2" (uuid "774534c3-f991-583f-bb25-3582a04ab133"))
 		(instances
@@ -5850,6 +5946,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "RC0603FR-0710KL"
+			(at 259.08 198.12 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "YAGEO"
 			(at 259.08 198.12 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5912,6 +6012,10 @@
 			(at 314.96 198.12 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 314.96 198.12 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "58c769cb-3a63-5dba-9297-5e483e9cb6ef"))
 		(pin "2" (uuid "516833f1-e8c9-509f-b5d1-6b5d4adf9b29"))
 		(instances
@@ -5971,6 +6075,10 @@
 			(at 370.84 198.12 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "YAGEO"
+			(at 370.84 198.12 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "d83c1caa-876b-570d-82c8-726b3878634d"))
 		(pin "2" (uuid "7851743d-ae2c-54f5-9846-a9388a938ecb"))
 		(instances
@@ -6026,6 +6134,14 @@
 			(at 431.8 195.58 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "MPN" "KMR211NG LFS"
+			(at 431.8 195.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "C&K"
+			(at 431.8 195.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "9bf2ce17-9303-5980-ac03-68af35f47438"))
 		(pin "2" (uuid "66251327-27cd-5347-a171-21da0a40a71b"))
 		(instances
@@ -6078,6 +6194,14 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
+			(at 497.84 198.12 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "SM03B-SRSS-TB"
+			(at 497.84 198.12 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "JST"
 			(at 497.84 198.12 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6147,7 +6271,11 @@
 			(at 35.56 248.92 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Note" "receptacle part UNVERIFIED (XH-028)"
+		(property "MPN" "USB4105-GF-A"
+			(at 35.56 248.92 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "GCT"
 			(at 35.56 248.92 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6363,6 +6491,10 @@
 			(at 106.68 236.22 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "YAGEO"
+			(at 106.68 236.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "33ac3dc7-edbe-5325-80ca-1ecd4c0d5e5c"))
 		(pin "2" (uuid "7759927f-3c5c-53d7-a966-ead32cdbc0cb"))
 		(instances
@@ -6422,6 +6554,10 @@
 			(at 162.56 236.22 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "YAGEO"
+			(at 162.56 236.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "e0abc381-44f5-5655-b982-3ff5878afe39"))
 		(pin "2" (uuid "ae4f48c2-2ee4-5bce-8ceb-87c117e53891"))
 		(instances
@@ -6478,6 +6614,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "USBLC6-2SC6"
+			(at 223.52 238.76 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "STMicroelectronics"
 			(at 223.52 238.76 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6584,6 +6724,10 @@
 			(at 284.48 236.22 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "YAGEO"
+			(at 284.48 236.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "e24b5596-b231-5abc-835b-d8ea63e35e8b"))
 		(pin "2" (uuid "e88e73a0-dc8f-5d40-85e8-f35765ae5371"))
 		(instances
@@ -6640,6 +6784,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "RC0402FR-0727RL"
+			(at 340.36 236.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "YAGEO"
 			(at 340.36 236.22 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6702,6 +6850,10 @@
 			(at 396.24 236.22 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "YAGEO"
+			(at 396.24 236.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "8351133b-8fa7-50bb-91a0-ea6e8dea98da"))
 		(pin "2" (uuid "78375fc9-49a1-560d-8100-2db6813ad4af"))
 		(instances
@@ -6758,6 +6910,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "RC0603FR-0733KL"
+			(at 452.12 236.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "YAGEO"
 			(at 452.12 236.22 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6820,6 +6976,10 @@
 			(at 508.0 236.22 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "YAGEO"
+			(at 508.0 236.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "220539db-0c48-5e06-8560-9d694d15fed9"))
 		(pin "2" (uuid "c4e9c074-214a-51de-a209-a16c010dc92f"))
 		(instances
@@ -6876,6 +7036,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "RC0603FR-074K7L"
+			(at 563.88 236.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "YAGEO"
 			(at 563.88 236.22 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6938,6 +7102,10 @@
 			(at 619.76 236.22 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 619.76 236.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "61d02d94-b5db-5c49-883a-f79f53e0e272"))
 		(pin "2" (uuid "b2a87fb6-5d8a-5845-b650-ea8e5f65ceeb"))
 		(instances
@@ -6983,7 +7151,7 @@
 		(at 27.94 317.5 0)
 		(unit 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(dnp no)
 		(uuid "f0212d62-186c-5e99-9aad-0504dc4b1bd4")

@@ -31,9 +31,9 @@ C0603 = "Capacitor_SMD:C_0603_1608Metric"
 C0805 = "Capacitor_SMD:C_0805_2012Metric"
 C1206 = "Capacitor_SMD:C_1206_3216Metric"
 R1206 = "Resistor_SMD:R_1206_3216Metric"
-R2512 = "Resistor_SMD:R_2512_6332Metric"
 ELEC = "Capacitor_SMD:CP_Elec_6.3x7.7"
-ELEC_BIG = "Capacitor_SMD:CP_Elec_8x10"
+# CG: a bipolar electrolytic on its own radial land (review 3, BL-1: Panasonic SU, 10 x 16 mm, 5.0 mm)
+CG_FP = "Capacitor_THT:C_Radial_D10.0mm_H16.0mm_P5.00mm"
 DO41 = "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal"
 
 # The values tools/frontend_response.py and tools/a1_noise_budget.py compute from, and that
@@ -54,7 +54,8 @@ def _mic(s: Sheet, n: int, opamp_pins: tuple[str, str, str]) -> dict[str, str]:
     hot, cold = f"{m}_HOT", f"{m}_COLD"
     s.part("Connector_Audio", "XLR3_Ground", f"mic {n}", {"1": "AGND", "2": hot, "3": cold, "G": "CASE"},
            "Connector_Audio:Jack_XLR_Neutrik_NC3FAAH2_Horizontal", "J",
-           {"MPN": "NC3FAAH2 (UNVERIFIED, XH-031)", "Function": f"mic {n}, XLR pin 2 +"})
+           {"MPN": "NC3FAAH2", "Function": f"mic {n}, XLR pin 2 +",
+            "Note": "the panel fit read from Neutrik's ST-NC3FAAH2 drawing (parts.md)"})
     s.part("wl-xhub", "ESD2CAN24", "ESD2CAN24", {"1": hot, "2": cold, "3": "AGND"},
            "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24QDBZRQ1"})
     # RF network at the jack (Figure 5's C1, C2, C3): 470 pF across each leg to a node, 47 pF to the case.
@@ -64,8 +65,9 @@ def _mic(s: Sheet, n: int, opamp_pins: tuple[str, str, str]) -> dict[str, str]:
     # Phantom: P12 through matched feed resistors (0.1 %); the shunt and its sense amplifier.
     s.r(SHUNT, "+12V_PH", f"{m}_PH", props={"Tolerance": "1%"})
     s.c("10u 25V", f"{m}_PH", "AGND", C1206)
-    s.r(FEED, f"{m}_PH", hot, R2512, {"Tolerance": "0.1%", "Power": "1W", "Note": "P12 feed, UNVERIFIED (XH-004)"})
-    s.r(FEED, f"{m}_PH", cold, R2512, {"Tolerance": "0.1%", "Power": "1W", "Note": "P12 feed, UNVERIFIED (XH-004)"})
+    # 1206 thin film, 1/4 W (review 3, BL-1): a pin shorted to ground dissipates 12 V^2 / 680 = 0.21 W.
+    s.r(FEED, f"{m}_PH", hot, R1206, {"Tolerance": "0.1%", "Power": "0.25W", "Note": "P12 feed, value UNVERIFIED (XH-004)"})
+    s.r(FEED, f"{m}_PH", cold, R1206, {"Tolerance": "0.1%", "Power": "0.25W", "Note": "P12 feed, value UNVERIFIED (XH-004)"})
     # The sense amplifier stands at the jack on the analog side (Task 15e, review I-4), so it runs
     # from the ADC's +5V_A against AGND; its output reaches the MCU halved (below), the MCU's ADC
     # pins taking no more than 3.3 V.
@@ -83,18 +85,18 @@ def _mic(s: Sheet, n: int, opamp_pins: tuple[str, str, str]) -> dict[str, str]:
     s.r(LEG, f"{m}_COLD_C", f"{m}_INM")
     # D1-D4 (1N4004GP): each input to both supplies.
     for net in (f"{m}_INP", f"{m}_INM"):
-        s.two("D", "1N4004GP", "+12V_A", net, DO41, "D", {"MPN": "1N4004GP (UNVERIFIED, XH-031)"})
-        s.two("D", "1N4004GP", net, "-12V_A", DO41, "D", {"MPN": "1N4004GP (UNVERIFIED, XH-031)"})
+        s.two("D", "1N4004GP", "+12V_A", net, DO41, "D", {"MPN": "1N4004GP-E3/54"})
+        s.two("D", "1N4004GP", net, "-12V_A", DO41, "D", {"MPN": "1N4004GP-E3/54"})
     # D5, D6 (1N4148): anode RG1 -> -In, anode RG2 -> +In.
-    s.two("D", "1N4148W", f"{m}_INM", f"{m}_RG1", "Diode_SMD:D_SOD-123", "D", {"MPN": "1N4148W (UNVERIFIED, XH-031)"})
-    s.two("D", "1N4148W", f"{m}_INP", f"{m}_RG2", "Diode_SMD:D_SOD-123", "D", {"MPN": "1N4148W (UNVERIFIED, XH-031)"})
+    s.two("D", "1N4148W", f"{m}_INM", f"{m}_RG1", "Diode_SMD:D_SOD-123", "D", {"MPN": "1N4148W-7-F"})
+    s.two("D", "1N4148W", f"{m}_INP", f"{m}_RG2", "Diode_SMD:D_SOD-123", "D", {"MPN": "1N4148W-7-F"})
     # T-bias (R1, R2, R7).
     s.r(BIAS, f"{m}_INM", f"{m}_TB")
     s.r(BIAS, f"{m}_INP", f"{m}_TB")
     s.r(TBIAS, f"{m}_TB", "AGND")
     # Gain: RG in series with CG (p.5): AV = 0.5 + 5k/150 = 33.83 at audio, 0.5 at DC.
     s.r(RG, f"{m}_RG1", f"{m}_CG", props={"Tolerance": "0.1%"})
-    s.two("C", "470u 6.3V bipolar", f"{m}_CG", f"{m}_RG2", ELEC_BIG, "C", {"Note": "bipolar electrolytic (UNVERIFIED, XH-031)"})
+    s.two("C", "470u 10V bipolar", f"{m}_CG", f"{m}_RG2", CG_FP, "C", {"Note": "bipolar electrolytic"})
     s.part("wl-xhub", "THAT1512", "THAT1512", {"3": f"{m}_INP", "2": f"{m}_INM", "1": f"{m}_RG1", "8": f"{m}_RG2",
                                                 "7": "+12V_A", "4": "-12V_A", "5": "AGND", "6": f"{m}_PRE"},
            "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "U", {"MPN": "1512S08-U"})

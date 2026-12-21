@@ -40,7 +40,7 @@ def dic_end(s: Sheet, side: str, vdd_a: str, vdd_b: str, sda: str, scl: str, shi
     cable["SH"] = shield
     s.part("Connector", "RJ45_Shielded", "ambient cable", cable,
            "Connector_RJ:RJ45_Amphenol_RJHSE5380", "J",
-           {"MPN": "RJHSE-5380 (UNVERIFIED, XH-031)", "Function": "ambient light cable"})
+           {"MPN": "RJHSE5380", "Function": "ambient light cable", "Note": "its drawing unread (XH-039)"})
     s.part("Interface", "PCA9615DP", "PCA9615", {"1": vdd_a, "2": sda, "3": vdd_a, "4": scl, "5": "GND",
                                                   "6": d["DSCLM"], "7": d["DSCLP"], "8": d["DSDAP"],
                                                   "9": d["DSDAM"], "10": vdd_b},

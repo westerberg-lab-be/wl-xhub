@@ -72,7 +72,8 @@ def build(s: Sheet) -> None:
     s.c("4.7u", "+3V3", "GND", C0402_WIDE)  # VREG_VIN (CIN)
     s.c("4.7u", "+1V1", "GND", C0402_WIDE)  # VREG output (COUT)
     s.l("3.3u", "+1V1", "MCU_VREG_LX", "wl-xhub:L_Abracon_AOTA-B201610",
-        {"MPN": "AOTA-B201610S3R3-101-T (pin 1, the polarity dot, at +1V1: RP2350A minimal design R4)"})
+        {"MPN": "AOTA-B201610S3R3-101-T",
+         "Note": "pin 1, the polarity dot, at +1V1: RP2350A minimal design R4"})
     s.r("33", "+3V3", "MCU_VREG_AVDD", "Resistor_SMD:R_0402_1005Metric")
     s.c("4.7u", "MCU_VREG_AVDD", "GND", C0402)
     s.flag("MCU_VREG_AVDD")
@@ -92,10 +93,10 @@ def build(s: Sheet) -> None:
     # BOOTSEL: QSPI_SS to GND through 1 kOhm when pressed.
     s.r("1k", "MCU_QSPI_SS", "MCU_BOOT")
     s.part("Switch", "SW_Push", "BOOTSEL", {"1": "MCU_BOOT", "2": "GND"},
-           "Button_Switch_SMD:SW_Push_1P1T_NO_CK_KMR2", "SW")
+           "Button_Switch_SMD:SW_Push_1P1T_NO_CK_KMR2", "SW", {"MPN": "KMR211NG LFS"})
     # SWD, Raspberry Pi's 3-pin debug connector (JST SH): 1 SWCLK, 2 GND, 3 SWDIO (UNVERIFIED, XH-028).
     s.part("Connector_Generic", "Conn_01x03", "SWD", {"1": "SWCLK", "2": "GND", "3": "SWDIO"},
-           "Connector_JST:JST_SH_SM03B-SRSS-TB_1x03-1MP_P1.00mm_Horizontal", "J")
+           "Connector_JST:JST_SH_SM03B-SRSS-TB_1x03-1MP_P1.00mm_Horizontal", "J", {"MPN": "SM03B-SRSS-TB"})
     s.newline()
 
     # USB-C, service only, behind a cover (design section 10). A sink: 5.1 kOhm on each CC.
@@ -104,7 +105,7 @@ def build(s: Sheet) -> None:
             "B4": "USB_VBUS", "B9": "USB_VBUS", "A5": "USB_CC1", "B5": "USB_CC2", "A6": "USB_DP",
             "B6": "USB_DP", "A7": "USB_DM", "B7": "USB_DM", "A8": None, "B8": None, "SH": "CASE"},
            "Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal", "J",
-           {"Note": "receptacle part UNVERIFIED (XH-028)"})
+           {"MPN": "USB4105-GF-A"})
     s.r("5.1k", "USB_CC1", "GND")
     s.r("5.1k", "USB_CC2", "GND")
     s.part("Power_Protection", "USBLC6-2SC6", "USBLC6-2SC6",

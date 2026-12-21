@@ -64,6 +64,33 @@ case at one point, and the openings are small (§5). Being stock or custom chang
   panel connector its room on the front edge) slides into the extrusion's rails. The
   cross-section clears the tallest part (the XLR receptacles) with margin; the length is the board plus
   the panels.
+- **The family is not yet chosen: no stock tube extrusion surveyed takes the board (Task 15g, hardware
+  review 3's IM-1; the PI's decision, asked).** The board slides along the extrusion, so its front edge,
+  258 mm of connectors, must fit the extrusion's inside width between the rails. The widest found:
+
+  | Maker, series | Widest inside (board) width | Source, date read |
+  |---|---|---|
+  | Takachi EXP | 177 mm inside ("a"), 244 mm outside | Takachi extruded aluminium enclosures catalog (2021), takachi-enclosure.com, read 2026-12-21 |
+  | Takachi EX | 177 mm inside | the same catalog |
+  | Takachi AWN21 | 186.5 mm inside | the same catalog |
+  | Hammond 1455U / 1457U | 186.48 mm, the widest PCB | UNVERIFIED: a search engine's extract of hammfg.com; Hammond's site refused the fetch (HTTP 403, 2026-12-21) |
+  | Bopla Alu-Topline | 233 mm outside | UNVERIFIED: not read from Bopla's own catalog |
+
+  The front edge holds about 252 mm of connectors side by side (two XLRs at 26 mm, five BNCs at
+  15.7 mm, the booth's 28 mm room, the RJ45 at 19.6 mm, two Versatile Link ports at 12.2 mm, two ST
+  ports at 13.7 mm, 2 mm between; the board's courtyards, ARITH), so no narrower board carries them
+  all on one panel. The ways open: **(a)** a board about 180 mm wide in a 186 mm-class extrusion
+  (Takachi AWN21 or Hammond 1455U), the analog connectors (XLRs, BNCs, booth, about 172 mm) on the
+  front panel and the digital ones (RJ45, the four fiber ports, about 79 mm) on the rear, which re-lays
+  the board and changes §6's one-panel front; **(b)** a wide instrument case built from extruded side
+  profiles and flat covers instead of a tube, which keeps the board as it is but is not the "stock
+  extruded tube" of decision 2. Until the PI rules, the board stays 258 × 115 mm.
+- **Rail clearance, whichever family:** a rail slot takes the board's edge some 1 to 2 mm deep
+  (UNVERIFIED until the family's drawing is read), so nothing may stand nearer the side edges than the
+  slot's depth plus its lip. On the board routed in Task 15g the nearest parts' courtyards stand
+  J701 2.0 mm from the left edge (the review's 1.96 mm is its body), and at the right edge J101
+  1.55 mm, TP104 1.75 mm and U504 2.14 mm; the measured list is in the Task 15g report. The board's
+  side edges keep a part-free strip as deep as the chosen family's rail when the family is chosen.
 - **Quiet, by construction [call, each checked]:**
   1. Every panel meets the body all round. Anodizing insulates, so the contact faces are bare or
      chromate-treated, or a conductive gasket is fitted; screws at about 25 mm pitch along the panel's
@@ -96,6 +123,10 @@ case at one point, and the openings are small (§5). Being stock or custom chang
   | XLR J701-J702, Neutrik NC3FAAH2 | panel's rear face 12.7 mm forward of pin 1 (y = 0) | Ø22 mm with two Ø3.2 mm screw holes at 19.8 mm | per Neutrik's data sheet | Neutrik NC3FAAH2 data sheet (read 2026-12-20) |
   | Booth, Switchcraft EN3P9F26X | on the panel itself, in a room 28 mm wide and 13 mm deep behind it that no board part enters (`gen_pcb.BOOTH_ROOM`, `BOOTH_DEPTH`), its solder cups on a short harness to J901, the board's JST GH header, pin n to pin n | Ø15.5 mm with a flat at 14.8 mm | 4.8 mm (0.188 in) max | Switchcraft EN3 new product bulletin 602 (2023-03-23): 600 mating cycles minimum, bayonet lock; mate EN3C9M26X. Its nut's size was not read (UNVERIFIED). |
 
+  | RJ45 J1001, Amphenol RJHSE5380 | body 19.6 mm wide (176.5 to 196.1 mm on the board), its courtyard 0.5 mm proud of the edge, into the panel | body-sized rectangle, from Amphenol's drawing | UNVERIFIED | Amphenol's drawing refused every fetch (XH-039); the footprint's courtyard (Task 15g, hardware review 3's M-15) |
+  | Versatile Link U401-U402, Broadcom AFBR-2624Z, AFBR-1624Z | ports 12.2 mm wide each (198.1 to 210.3 and 212.3 to 224.5 mm), 5.7 mm proud of the edge | the port's outline, from Broadcom's drawing | UNVERIFIED | AV02-4369EN's package drawing, not yet read for a cut-out (M-15) |
+  | ST U503-U504, Broadcom HFBR ST | ports 13.7 mm wide each (226.5 to 240.2 and 242.2 to 255.9 mm), the threaded barrel through the panel | the barrel's thread clearance, from Broadcom's drawing | 2.8 mm (the ST nut's wall limit, §6's call) | the ST port's thread and nut not yet read (M-15) |
+
   The booth connector is a 9-position EN3 (Switchcraft makes no 8-position female panel part); pin 9 is
   unused. Hardware review 2's N-4 asked for a locking, high-cycle face connector: the board's JST GH
   header, which stood 1.25 mm behind the edge, could not serve through a 2.4 mm panel.
@@ -120,7 +151,10 @@ case at one point, and the openings are small (§5). Being stock or custom chang
 
 - **wl-xeyes, the eye box:** adopt the same extrusion family and a matching fixing pattern for the
   shared bracket, and keep its DC feed-through at the end the hub does not sit over (XH-074, an ask; its
-  enclosure was left to its builder, eye-box design §16).
+  enclosure was left to its builder, eye-box design §16). **Which family (Task 15g):** none is chosen
+  yet; the eye box adopts the one the PI picks for the hub (§5: a 186 mm-class tube, Takachi AWN21 or
+  Hammond 1455U, if the hub's connectors split over two panels; otherwise a side-profile case), and
+  waits for that choice before its own enclosure drawing.
 - **wl-sync:** nothing; its circuit-board panels are its own (approved 2026-12-20).
 
 ## 9. Left to the builder

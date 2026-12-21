@@ -228,6 +228,40 @@ def _six_layers(board: str) -> str:
 """ for net in FILL_NETS.get(board, ()))
 
 
+# Spacing between tracks of nets that must not run close (Task 15g, hardware review 3): rule name ->
+# (the nets on one side, the nets on the other, the least spacing in mm). Tracks and vias only: the parts' own
+# pads stand as their makers drew them (the TPS7A49's input and output pins are 0.15 mm apart).
+SPACING = {"hub": {
+    # M-4: the switchers' raw +-14 V beside the analog rails and the ADC's conversion start (not CASE:
+    # with it, Task 15g's first two trials left CASE's way from H301 to NT302 closed; XH-059 moves
+    # the case bond to the panel)
+    "raw rails apart": (("+14V", "-14V"), ("+5V_A", "+12V_A", "-12V_A", "+12V_PH", "CONVST"), 0.5),
+    # M-9: each photodiode TIA's output beside the other channel's nets and the lever's (its own
+    # channel's filter stands against it by design)
+    "PD1 TIA apart": (("PD1_TIA",), (*(n for n in CLASSES["hub"]["ANALOG"][2] if n.startswith("PD2_")),
+                                    "LEVER_POS", "LEVER_BUF_IN", "ADC_LEVER", "ADC_PD2"), 0.5),
+    "PD2 TIA apart": (("PD2_TIA",), (*(n for n in CLASSES["hub"]["ANALOG"][2] if n.startswith("PD1_")),
+                                    "LEVER_POS", "LEVER_BUF_IN", "ADC_LEVER", "ADC_PD1"), 0.5),
+    # M-8: each mic channel's nets beside the other channel's
+    "mic channels apart": (tuple(n for n in CLASSES["hub"]["ANALOG"][2] if n.startswith("MIC1_")),
+                           tuple(n for n in CLASSES["hub"]["ANALOG"][2] if n.startswith("MIC2_")), 0.5),
+}}
+
+
+def _spacing(board: str) -> str:
+    out = []
+    for name, (a, b, mm) in SPACING.get(board, {}).items():
+        mine = " || ".join(f"A.NetName == '{n}'" for n in a)
+        theirs = " || ".join(f"B.NetName == '{n}'" for n in b)
+        out.append(f"""# Task 15g (hardware review 3): {name}, {mm} mm.
+(rule "{name}"
+  (condition "A.Type == 'Track' && (B.Type == 'Track' || B.Type == 'Via') && ({mine}) && ({theirs})")
+  (constraint clearance (min {mm}mm)))
+
+""")
+    return "".join(out)
+
+
 def canary_rule(board: str) -> str:
     return f"{board}.kicad_dru in force"
 
@@ -326,7 +360,7 @@ def dru_text(board: str) -> str:
   (condition "A.Type == 'Track'")
   (constraint track_width (min {TRACK_MIN}mm)))
 
-{_own_holes(board)}{_class_widths(board)}{_analog_area(board)}{_six_layers(board)}{_spokes(board)}
+{_own_holes(board)}{_class_widths(board)}{_analog_area(board)}{_six_layers(board)}{_spacing(board)}{_spokes(board)}
 # Copper to the board edge.
 (rule "edge"
   (constraint edge_clearance (min {EDGE}mm)))

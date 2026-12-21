@@ -1609,11 +1609,19 @@
 			(at 27.94 55.88 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RJHSE-5380 (UNVERIFIED, XH-031)"
+		(property "MPN" "RJHSE5380"
 			(at 27.94 55.88 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Function" "ambient light cable"
+			(at 27.94 55.88 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Note" "its drawing unread (XH-039)"
+			(at 27.94 55.88 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Amphenol ICC"
 			(at 27.94 55.88 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -1744,6 +1752,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "PCA9615DPJ"
+			(at 106.68 55.88 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "NXP Semiconductors"
 			(at 106.68 55.88 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -1890,6 +1902,14 @@
 			(at 175.26 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "MPN" "GCM188R71H104KA57D"
+			(at 175.26 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 175.26 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "5369980a-de1a-5a19-a59f-42c4141c8ee0"))
 		(pin "2" (uuid "125be0e7-4ef2-5e79-b360-55f67b4b919a"))
 		(instances
@@ -1942,6 +1962,14 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
+			(at 231.14 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "GCM188R71H104KA57D"
+			(at 231.14 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
 			(at 231.14 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2000,7 +2028,15 @@
 			(at 287.02 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "MPN" "RC0603FR-07604RL"
+			(at 287.02 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Tolerance" "1%"
+			(at 287.02 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "YAGEO"
 			(at 287.02 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2059,7 +2095,15 @@
 			(at 342.9 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "MPN" "RC0603FR-07120RL"
+			(at 342.9 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Tolerance" "1%"
+			(at 342.9 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "YAGEO"
 			(at 342.9 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2118,7 +2162,15 @@
 			(at 398.78 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "MPN" "RC0603FR-07604RL"
+			(at 398.78 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Tolerance" "1%"
+			(at 398.78 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "YAGEO"
 			(at 398.78 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2177,7 +2229,15 @@
 			(at 454.66 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "MPN" "RC0603FR-07604RL"
+			(at 454.66 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Tolerance" "1%"
+			(at 454.66 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "YAGEO"
 			(at 454.66 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2236,7 +2296,15 @@
 			(at 510.54 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "MPN" "RC0603FR-07120RL"
+			(at 510.54 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Tolerance" "1%"
+			(at 510.54 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "YAGEO"
 			(at 510.54 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2295,7 +2363,15 @@
 			(at 566.42 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "MPN" "RC0603FR-07604RL"
+			(at 566.42 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(property "Tolerance" "1%"
+			(at 566.42 50.8 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "YAGEO"
 			(at 566.42 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2355,6 +2431,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "ESD2CAN24QDBZRQ1"
+			(at 629.92 45.72 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Texas Instruments"
 			(at 629.92 45.72 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2425,6 +2505,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "ESD2CAN24QDBZRQ1"
+			(at 35.56 88.9 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Texas Instruments"
 			(at 35.56 88.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2586,6 +2670,10 @@
 			(at 35.56 124.46 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "Manufacturer" "Texas Instruments"
+			(at 35.56 124.46 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "e680a98e-6d60-5214-a0db-fd21351fb2c4"))
 		(pin "2" (uuid "a60ce89c-abde-51a6-bfd2-f447db629d07"))
 		(pin "3" (uuid "694ad3f7-2f00-5347-8f94-e67b046f68fb"))
@@ -2668,6 +2756,14 @@
 			(at 99.06 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "MPN" "GCM188R71E105KA64D"
+			(at 99.06 127.0 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 99.06 127.0 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "840ec479-4958-5770-929c-881db4c6e308"))
 		(pin "2" (uuid "20584e9a-e47d-5fb6-8dc4-904e418aa14e"))
 		(instances
@@ -2720,6 +2816,14 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
+			(at 154.94 127.0 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "GCM188R71E105KA64D"
+			(at 154.94 127.0 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
 			(at 154.94 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2779,6 +2883,10 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "MPN" "OPT4001DTSR"
+			(at 220.98 124.46 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Texas Instruments"
 			(at 220.98 124.46 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2891,6 +2999,14 @@
 			(at 287.02 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "MPN" "GCM188R71H104KA57D"
+			(at 287.02 127.0 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 287.02 127.0 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "90e456cf-758d-5cfa-8a80-98cc46908326"))
 		(pin "2" (uuid "c7db0f12-043c-5057-83c8-70ffd6a5a176"))
 		(instances
@@ -2943,6 +3059,14 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
+			(at 342.9 127.0 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0603FR-0710KL"
+			(at 342.9 127.0 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "YAGEO"
 			(at 342.9 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -3001,6 +3125,14 @@
 			(at 398.78 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+		(property "MPN" "RC0603FR-0710KL"
+			(at 398.78 127.0 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 398.78 127.0 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 		(pin "1" (uuid "b0cc7528-efc4-5eeb-9fb9-7522ed0afbfa"))
 		(pin "2" (uuid "278f28e9-2954-586e-a391-8d895701e275"))
 		(instances
@@ -3053,6 +3185,14 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
+			(at 454.66 127.0 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0603FR-0710KL"
+			(at 454.66 127.0 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "YAGEO"
 			(at 454.66 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)

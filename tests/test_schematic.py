@@ -736,3 +736,51 @@ def test_each_booth_input_has_a_presence_pin(netlists):
         assert presence not in GROUNDS and presence != pins[sigs["button contact"]], which
         # A presence pin is a pulled-up input: open reads not measured.
         assert any(far == pins[sigs["lever supply"]] for _, _, far in _resistors(net, presence)), which
+
+
+# --------------------------------------------------------------------------------------------------
+# The bill of materials PCBWay's turnkey assembly buys from (hardware review 3, BL-1)
+# --------------------------------------------------------------------------------------------------
+
+# The boards PCBWay assembles (the order is 5 boards, 1 assembled, of each): their BOM as kicad-cli writes it.
+ORDERED = {"hub": HUB, "amb": AMB}
+# A part number as its maker writes it: letters, digits, - / . and at most one space before a last block
+# (C&K's "KMR211NG LFS"). A note in the field ("(UNVERIFIED, ...)", "; a harness ...") cannot pass.
+MPN_FORM = re.compile(r"[A-Z0-9][A-Za-z0-9\-/.]*(?: [A-Z0-9]+)?")
+# On the board but bought by no one: a bare test pad, a net tie, the case stud, a fiducial.
+NOT_BOUGHT = re.compile(r"^(TP|NT|H|FID)\d+$")
+
+
+def bom(project: str, tmp_path: Path) -> list[dict[str, str]]:
+    """kicad-cli's BOM of `project`, one row per symbol (DNP rows marked), with the fields PCBWay asks for."""
+    out = tmp_path / f"{project}-bom.csv"
+    _kicad("sch", "export", "bom", "--fields", "Reference,Value,Footprint,MPN,Manufacturer,Note,${DNP}",
+           "--labels", "Reference,Value,Footprint,MPN,Manufacturer,Note,DNP", "--group-by", "",
+           "-o", str(out), str(ORDERED[project]))
+    import csv
+    with out.open(newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+@pytest.mark.parametrize("project", sorted(ORDERED))
+def test_bom_is_turnkey_ready(project, tmp_path):
+    """(Review 3, BL-1) Every fitted line of the BOM carries one part number in its MPN field and its
+    maker in Manufacturer; no test pad, net tie, case stud or fiducial is in it; and the BOM holds every
+    fitted part of the netlist that is not one of those, so a part cannot leave the order unseen."""
+    rows = bom(project, tmp_path)
+    fitted = [r for r in rows if not r["DNP"].strip()]
+    assert fitted, f"{project}: an empty BOM"
+    bad = [f"{r['Reference']}: MPN {r['MPN']!r}" for r in fitted if not MPN_FORM.fullmatch(r["MPN"])]
+    bad += [f"{r['Reference']}: no Manufacturer" for r in fitted if not r["Manufacturer"].strip()]
+    bad += [f"{r['Reference']}: in the BOM, but bought by no one" for r in rows if NOT_BOUGHT.match(r["Reference"])]
+    makers: dict[str, set[str]] = {}
+    for r in fitted:
+        makers.setdefault(r["MPN"], set()).add(r["Manufacturer"])
+    bad += [f"{m}: {sorted(v)}" for m, v in makers.items() if len(v) > 1]
+    net = tmp_path / f"{project}.net"
+    _kicad("sch", "export", "netlist", "--format", "kicadsexpr", "-o", str(net), str(ORDERED[project]))
+    parts = Netlist(parse_sexpr(net.read_text())).parts
+    every = {ref for ref in parts if not NOT_BOUGHT.match(ref)}
+    missing = every - {r["Reference"] for r in rows}
+    bad += [f"{ref}: a part of the schematic missing from the BOM" for ref in sorted(missing)]
+    assert not bad, "\n".join(bad)

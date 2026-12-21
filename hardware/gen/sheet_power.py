@@ -38,7 +38,7 @@ RECTIFIER = ("DFLS140", {"MPN": "DFLS140-7"})
 # The TPS65131's inductors, TDK's B82462G4 (6.3 x 6.3 x 3.0 mm; Isat 1.8 A min, 2.2 A typ; 40 mOhm max;
 # B82462G4 data sheet, June 2026, p.4), on TDK's own land pattern (p.3; hardware review 2, B-1).
 L_SWITCHER = "wl-xhub:L_TDK_B82462G4"
-L_SWITCHER_MPN = "B82462G4472M000 (SLVS493E Table 8-2; land pattern: TDK B82462G4 data sheet, June 2026, p.3)"
+L_SWITCHER_MPN = "B82462G4472M000"  # SLVS493E Table 8-2; land pattern: TDK B82462G4 data sheet, June 2026, p.3
 # The analog LDOs' HVSSOP-8 with TI's thermal vias in and beside the exposed pad (SBVS121E p.30; review
 # 2, N-23): hub_lib.EP_VIAS.
 LDO_FP = "wl-xhub:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
@@ -70,7 +70,7 @@ def build(s: Sheet) -> None:
     # the case, reachable without moving it (design section 10), and each pack's return has its own pin.
     s.part("Connector_Generic", "Conn_01x04", "NP-F bays", {"1": "BAY_A", "2": "GND", "3": "GND", "4": "BAY_B"},
            "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical", "J",
-           {"Note": "wired to the two NP-F holders' contacts; holder part UNVERIFIED (XH-022)"})
+           {"MPN": "B4B-XH-A", "Note": "wired to the two NP-F holders' contacts; holder part UNVERIFIED (XH-022)"})
     _bay(s, "A")
     _bay(s, "B")
     s.newline()
@@ -108,7 +108,7 @@ def build(s: Sheet) -> None:
             "12": None, "20": None, "13": "P14_LN", "14": "P14_LN", "15": "-14V", "16": "P14_FBN",
             "17": "P14_VREF", "18": "P14_CN", "19": "GND", "21": "P14_CP", "22": "P14_FBP",
             "23": "+14V", "25": "GND"},
-           "Package_DFN_QFN:VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_ThermalVias", "U",
+           "wl-xhub:VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_PasteOffVias", "U",
            {"MPN": "TPS65131RGER"})
     s.r("100", "+5V0", "P14_VIN")  # R7
     s.c("100n", "P14_VIN", "GND")  # C3

@@ -58,9 +58,20 @@ sheet 2023-12-19: 0402, X7R, 10 V, 1.0 x 0.5 mm). `tests/test_layout.py`
 part number to its footprint. Not read, and UNVERIFIED until they are (XH-023): the other passives'
 own data sheets (the capacitors' bias derating, XH-058; the TPS65131's rectifiers are the 40 V DFLS140, read below, not
 SLVS493E Table 8-2's MBRM120), the stock footprints' land patterns against each package drawing, and
-the connectors and switch (XH-022, XH-028). Every fitted passive on the hub carries a part number
+the connectors' drawings (XH-022, XH-031). Every fitted passive on the hub carries a part number
 (Task 15e, the review's M-10; `hardware/gen/hub_common.py`, from DigiKey's records of 2026-12-20,
-each "Active"), two of them marked UNVERIFIED where none in stock matches (XH-004, XH-031). Read
+each "Active"). Since Task 15g (hardware review 3's BL-1) every fitted part of the hub and the
+ambient board has one part number in its MPN field, its maker in a Manufacturer field and any note
+in a Note field (`hub_common.MAKERS`, `MPN_FORM`), so PCBWay's turnkey assembly can buy each line;
+test pads, net ties and the case stud are left out of the BOM (`hub_common.NOT_BOUGHT`), and
+`tests/test_schematic.py::test_bom_is_turnkey_ready` holds kicad-cli's BOM to all of it. The parts
+chosen then, from DigiKey's listings of 2026-12-21: the P12 feed resistors and CG (below, "The
+phantom feed and its sense" and "THAT 1512"); J101 JST B4B-XH-A (Active), J201 JST SM03B-SRSS-TB
+(Active), J202 GCT USB4105-GF-A, J601 Wurth 61301221121 (Active), SW201 C&K KMR211NG LFS (Active),
+SW601 Nidec CHS-01TB (Active; on KiCad's Copal CHS-01B gull-wing land, the Nidec CHS catalog read
+2026-12-21); the diodes 1N4004GP-E3/54 (Vishay, "Not For New Designs" but stocked), 1N4148W-7-F and
+BAT54S-7-F (Diodes Incorporated); the BNC B6252HB-NPP3G-50 is not at DigiKey but listed by RS and
+Farnell (stock UNVERIFIED). Read
 since (Task 15e, 2026-12-20): the XLR's drawing, Neutrik ST-NC3FAAH2 index B (17.11.08), whose
 "PCB-Layout (component side)" puts pin 2 7.62 mm across and 0.635 mm behind pin 1, pin 3 3.81 across
 and 4.45 behind, G 4.44 the other way and 5.72 forward, the two 1.6 mm posts at 8.89 and 3.81 mm
@@ -78,9 +89,8 @@ PANEL THICKNESS=3.2mm", so the 2.4 mm panel fits, with 8.7 mm of 1/2-28 UNEF thr
 Ø12.83 mm with a flat at 11.7 mm. That holds for the -50 part only if its body is the same, which
 its own drawing would show: UNVERIFIED until it is read (XH-031). Task 13's unread
 parts (XH-031): the BNC (its own drawing) and RJ45 receptacles, the booth face connector's nut and
-its harness, the 1N4004GP, 1N4148W and BAT54S diodes, the 22 uF and 470 uF electrolytics,
-and the 2512 feed resistors' power rating. The P12 feed resistors' value is IEC 61938's, which was
-not read (XH-004).
+its harness, the 1N4004GP, 1N4148W and BAT54S diodes, and the 22 uF electrolytics. The P12 feed
+resistors' value is IEC 61938's, which was not read (XH-004).
 
 ## ADC: TI ADS8588S
 
@@ -453,7 +463,14 @@ rating GATE to ANODE 15 V". EN tied to ANODE: always on.
   2.2 uH +-20 %, DCR 61 mOhm typical and 73 max, Irms 4.0 A, Isat 4.8 A; p.2, body 3.2 x 2.5 mm and
   a "Recommended Layout" 3.7 mm overall and 2.8 mm tall with 0.7 to 1.7 mm between the pads. Task
   15f (review 2's N-21) drew `wl-xhub:L_Bourns_SRP3212A` to it, 1.2 mm between pads: the stock 1210
-  land it stood on left a quarter of each terminal off its pad.
+  land it stood on left a quarter of each terminal off its pad. **Saturation, accepted** (Task 15g,
+  hardware review 3's M-18): L101's 4.8 A Isat sits under the TPS62913's peak switch current limit
+  (up to 5.1 A, SLVSFP4B Table 6.5, as the review reads it), and L102/L103's 1.8 A Isat,min under the
+  TPS65131's 2.2 A current limit (SLVS493E, the review's figure). Both matter only in an overload or
+  a short, where the inductors saturate before the converters limit; the +5V0 load is about 1 A at
+  most (the review's ARITH, both TPS2553s at their 150 mA limit), far inside both. TI lists the
+  B82462G4 for the TPS65131 (SLVS493E Table 8-3, the review's citation). Kept, so the stages' land
+  and layout (Task 15f) stand; a fault test on the first unit (P-series) shows the overload.
 - **TPS65131** (SLVS493E): "Application input voltage range ... 2.7 5.5 V" (p.4); VPOS "The maximum
   recommended output voltage at the boost converter is 15 V", VNEG "The minimum recommended output
   voltage at the inverting converter is -15 V", Equations 1 and 2 with VREF 1.213 V (p.13); the
@@ -537,7 +554,15 @@ PD at the NI, 10 kHz: hub +0.10 + board -0.66 = -0.56 dB worst (-0.77 at -10 % A
   the PI's x34 (ARITH); the internal resistors' tolerance is "+-0.5 %" typical (p.4) and the gain row
   "+-0.5 dB" (p.3), so A2's measured gain is what `tools/a1_mic_noise.py --gain` divides by.
 - RG is AC-coupled through CG, 470 uF bipolar (p.5: the output's DC level otherwise "will vary with
-  gain"; DC gain 0.5): 2.3 Hz with 150 ohm (ARITH), -0.05 dB at 20 Hz in the path above.
+  gain"; DC gain 0.5): 2.3 Hz with 150 ohm (ARITH), -0.05 dB at 20 Hz in the path above. The part
+  (Task 15g, hardware review 3's BL-1): Panasonic ECE-A1AN471U, SU series bipolar aluminum
+  electrolytic, 470 uF +-20 %, 10 V, 10 x 16 mm radial on a 5.0 mm pitch (DigiKey's listing, Active,
+  455 in stock, read 2026-12-21); its land `Capacitor_THT:C_Radial_D10.0mm_H16.0mm_P5.00mm`. It sits
+  in the gain path, not the signal's: only the 1512's gain-setting current flows through it and its DC
+  bias is the RG pins' offset, millivolts, so the 10 V rating is ample (ARITH) and a bipolar part is
+  used because that offset's sign is unknown. At -20 % (376 uF) the corner is 2.8 Hz and 20 Hz loses
+  0.08 dB (ARITH). Its ripple-current rating is not a constraint at microamperes of audio current
+  (not read). The 8 x 10 mm part drawn before Task 15g had no orderable number.
 - Supplies "+-5 to +-20 V" (p.2): +-12V_A. "Supply Current ... 6.0 7.9 mA" (p.3).
 - "Minimum Resistive Load ... 2 kOhm", "Maximum Capacitive Load ... 300 pF" (p.3): the filter's first
   2.15 kOhm is its load, its 2.2 nF behind that resistor.
@@ -557,9 +582,15 @@ PD at the NI, 10 kHz: hub +0.10 + board -0.66 = -0.56 dB worst (-0.77 at -10 % A
 ### The phantom feed and its sense
 
 - **P12 feed: 680 ohm per leg from +12V_PH** (0.1 %, so matched legs keep the common mode out of the
-  differential signal; 2512 size): a mic pin shorted to ground takes 12 V / 680 = 17.6 mA, 0.21 W; a
-  pin driven to -15 V, 27 V across it, 1.07 W, briefly (ARITH; the resistors' own rating not read,
-  XH-031). 680 ohm is design section 5.1's figure for IEC 61938 P12, **UNVERIFIED**: the standard was
+  differential signal): a mic pin shorted to ground takes 12 V / 680 = 17.6 mA, 0.21 W; a pin driven
+  to -15 V, 27 V across it, 1.07 W, briefly (ARITH). The part (Task 15g, hardware review 3's BL-1):
+  Susumu RG3216P-6800-B-T5, thin film, 1206, 680 ohm +-0.1 %, +-25 ppm/K, 1/4 W, 200 V (Susumu RG
+  series catalog, read 2026-12-21; DigiKey's listing, Active, 4,618 in stock, read 2026-12-21). The
+  short to ground (0.21 W) is inside its 1/4 W; the -15 V fault (1.07 W) is four times it, and its
+  short-time overload rating was not read (UNVERIFIED): such a fault is a miswired cable, not a use.
+  The 1206 parts rated higher were not to be had (Vishay TNPW1206680RBEEA, 0.52 W: 23 weeks' lead;
+  Panasonic ERA-8AEB681V: 2 in stock; DigiKey, 2026-12-21); the 2512 drawn before Task 15g had no
+  orderable number. 680 ohm is design section 5.1's figure for IEC 61938 P12, **UNVERIFIED**: the standard was
   not readable here (its preview pages returned no text, 2026-12-19), so XH-004 stays open.
 - **phantom current sense: 10 ohm shunt** from +12V_PH to the feed's node, an INA181A1 across it
   (gain 20 V/V, "INA181A1 ... 20", p.3): 0.2 V per mA at its output, halved by 10 kOhm / 10 kOhm to
@@ -693,7 +724,24 @@ The lever returns to AGND, its position being an analog channel; the button to G
 180 degrees, on the front edge), the analog pins at its left, the spare between them; the ground split
 runs under the spare, so no line of either side crosses it at the front. The header's two solder tabs
 are on no net, one over each ground. The receptacle's pins 1 to 8 are wired to J901's 1 to 8 by the
-harness, whose drawing waits on the receptacle's nut and the case (XH-031). Each of pins 2, 3 and 5: an ESD2CAN24 to GND at the connector, 10 kOhm to BOOTH_5V, 10 kOhm in series to the MCU (GPIO18
+harness, whose drawing waits on the receptacle's nut and the case (XH-031).
+
+**The harness's parts** (Task 15g, hardware review 3's M-16; bought with the case, not by PCBWay,
+whose BOM is the board's): the Switchcraft EN3P9F26X receptacle (bulletin 602 above); JST's GH
+housing GHR-08V-S and eight crimp contacts SSHL-002T-P0.2 for 26 to 30 AWG, or eight pre-crimped
+GH leads (JST's GH table, not read here: UNVERIFIED, XH-079); 26 AWG stranded wire, eight
+conductors, about 60 mm from the panel to J901 (the booth room's 13 mm depth plus the header's
+offset, ARITH, to be drawn with the harness); heat-shrink over each solder cup. The room behind
+the panel is 13 mm deep against the receptacle's 11.8 mm body behind it (review 3's figure) plus
+the shrunk cups, so the harness leaves the cups sideways. The nut's size, and so the room's
+clearance round it, is UNVERIFIED (XH-079).
+
+**Why both grounds stay on the plug** (review 3's M-20, kept): the lever is read against AGND
+(pin 7), its position an analog channel, while the button returns to GND (pin 4); dropping either
+would send one device's return through the other ground and the star point's strap. The rule that
+keeps them apart is the cable's: no device or cable may join pins 4 and 7 (review 2's N-12), and the
+booth cable's drawing marks it. A keyed split (two connectors) costs a second panel hole and was not
+taken. Each of pins 2, 3 and 5: an ESD2CAN24 to GND at the connector, 10 kOhm to BOOTH_5V, 10 kOhm in series to the MCU (GPIO18
 BUTTON_N, GPIO19 LEVER_PRESENT_N, GPIO20 BUTTON_PRESENT_N), and a BAT54S at the MCU side to GND and to
 BOOTH_5V (UNVERIFIED, XH-031): a cable at +-15 V drives 1.5 mA at most, the pin held within 0.3 V of
 the clamps (typical Schottky drop, not read). The switch's FAULT is GPIO21, BOOTH_FAULT_N.

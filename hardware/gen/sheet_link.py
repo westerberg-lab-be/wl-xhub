@@ -1,6 +1,6 @@
 """Sheet "link": the board's ticks in on an AFBR-2624Z, the hub's frames out on an AFBR-1624Z (design
 section 4), each supply filtered and each Data In held low as Broadcom's recommended circuit shows
-(AV02-4369EN, Figure 2: 1 uH, 10 uF and 100 nF per supply; 4.7 kOhm from Data In to ground).
+(AV02-4369EN, Figure 2: 1 uH, 10 uF either side of it and 100 nF per supply; 4.7 kOhm from Data In to ground).
 
 The housing pins go to the case net, "recommended to chassis GND" (p.6, note 3); the receiver's pin 4
 to signal ground (note 4). Light on is logic 1 at the transmitter's input (note 1); the receiver's
@@ -51,6 +51,10 @@ def build(s: Sheet) -> None:
     test_point(s, "LINK_TX")  # Task 15e, review M-7: a bring-up test point, last so no reference moves
     damping(s, "+3V3", "LINK_VCCR")
     damping(s, "+3V3", "LINK_VCCT")
+    # Task 15g (hardware review 3, M-13): Figure 2's second 10 uF, on the inductor's supply side
+    # (parts.md: "1 uH, 10 uF, 10 uF and 100 nF on each supply"); last, so no reference moves
+    s.c("10u", "LINK_VCCR_IN", "GND", C0805)
+    s.c("10u", "LINK_VCCT_IN", "GND", C0805)
 
 
 def damping(s: Sheet, rail: str, local: str) -> None:

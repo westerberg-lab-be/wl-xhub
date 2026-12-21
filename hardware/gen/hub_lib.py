@@ -124,7 +124,7 @@ TPS7A3001 = _ldo("TPS7A3001", "Negative low-noise LDO, -3 to -36 V in, 200 mA, a
 # --- TI TPS65131, SLVS493E (March 2004, revised April 2022), RGE (VQFN-24), Table 5-1 p.3. Pin 25 is
 # the exposed thermal pad, joined to the PGND plane (layout guidelines, p.26).
 TPS65131 = Part(
-    "TPS65131", "U", "Package_DFN_QFN:VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_ThermalVias",
+    "TPS65131", "U", "wl-xhub:VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_PasteOffVias",
     "Boost and inverting converter pair, 2.7-5.5 V in, VPOS to 15 V, VNEG to -15 V, VQFN-24",
     "TI SLVS493E p.3",
     left=(_n("4", "VIN", PI), _n("5", "INN", PI), _n("6", "INN", PI), _n("8", "ENP", IN), _n("10", "ENN", IN),
@@ -532,6 +532,18 @@ RP2350_PASTE = [(-1.0, -1.0, -0.25, -0.25), (-1.0, 0.25, -0.25, 1.0), (0.25, -1.
                 (-1.65, -0.9, -1.25, -0.3), (-1.65, 0.3, -1.25, 0.9), (1.25, -0.9, 1.65, -0.3), (1.25, 0.3, 1.65, 0.9),
                 (-0.9, -1.65, -0.3, -1.25), (0.3, -1.65, 0.9, -1.25), (-0.9, 1.25, -0.3, 1.65), (0.3, 1.25, 0.9, 1.65),
                 (-1.65, -1.65, -1.4, -1.4), (1.4, -1.65, 1.65, -1.4), (-1.65, 1.4, -1.4, 1.65), (1.4, 1.4, 1.65, 1.65)]
+# - The TPS65131's VQFN-24 (pad 25; Task 15g, hardware review 3, M-11): KiCad's ThermalVias variant's
+#   nine vias, 0.5 mm pad and 0.2 mm drill at 0.975 mm (TI's RGE land pattern example, SLVS493E), but
+#   that footprint's nine 0.61 mm paste windows sit on its vias, so solder wicks down them and leaves
+#   voids. Here the windows are the pad's via-free lanes: two strips between the via columns and the
+#   pieces of two rows between the via rows, each edge on a via's ring, never over it; 3.28 mm² of
+#   the 6.0 mm² pad, 55 % (the stock nine, 3.35 mm², 56 %). An engineering call, not TI's stencil
+#   (UNVERIFIED: SLVS493E's stencil drawing not read).
+RGE_VIAS = [(x, y) for x in (-0.975, 0.0, 0.975) for y in (-0.975, 0.0, 0.975)]
+RGE_VIA = (0.5, 0.2)
+RGE_PASTE = [(-0.725, -1.1, -0.25, 1.1), (0.25, -1.1, 0.725, 1.1),
+             *((x0, y0, x1, y1) for y0, y1 in ((-0.725, -0.25), (0.25, 0.725))
+               for x0, x1 in ((-1.1, -0.725), (-0.25, 0.25), (0.725, 1.1)))]
 DGN_VIAS = [(-0.55, 0.0), (0.55, 0.0), (-0.55, -1.22), (0.55, -1.22), (-0.55, 1.22), (0.55, 1.22)]
 DGN_VIA = (0.5, 0.2)
 # TI's 2 x 3 mm copper area trimmed to 1.8 mm wide (Task 15f's first trial): 0.2 mm narrower, it leaves
@@ -546,6 +558,8 @@ EP_VIAS = {
                                                        "61", RP2350_VIAS, RP2350_VIA, RP2350_PASTE, None),
     "HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias": ("Package_SO", "HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm",
                                                         "9", DGN_VIAS, DGN_VIA, DGN_PASTE, DGN_COPPER),
+    "VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_PasteOffVias": ("Package_DFN_QFN", "VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm",
+                                                            "25", RGE_VIAS, RGE_VIA, RGE_PASTE, None),
 }
 STOCK_FP = Path("/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints")
 

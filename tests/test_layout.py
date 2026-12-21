@@ -101,7 +101,8 @@ def board(name: str) -> dict:
             size = kid(pad, "size")
             pads.append({"num": pad[1], "x": ax, "y": ay, "net": net[-1] if net else None,  # (net "NAME")
                          "w": float(size[1]), "h": float(size[2]), "shape": pad[3], "type": pad[2],
-                         "local": (lx, ly),
+                         "local": (lx, ly), "layers": tuple(kid(pad, "layers")[1:]),
+                         "drill": float(next((d for d in (kid(pad, "drill") or [])[1:] if d != "oval"), 0.0)),
                          "angle": float(pat[3]) if len(pat) > 3 else 0.0})  # a pad's angle is the board's
         courtyard, fab = [], []
         for tag in ("fp_line", "fp_rect", "fp_poly", "fp_circle", "fp_arc"):
@@ -1398,6 +1399,17 @@ INDUCTOR_BODY = {
 }
 
 
+# Connectors whose maker's land KiCad's footprint carries under another name (Task 15g, hardware review
+# 3's BL-1, a part number for each): MPN -> the footprint it stands on, and why that is its land.
+CONNECTOR_LAND = {
+    # Wurth WR-PHD 2.54 mm dual-row vertical through-hole pin header, 12 pins (listed Active at DigiKey,
+    # 2026-12-21): KiCad's generic 2 x 6 land at 2.54 mm. Wurth's own drawing UNVERIFIED (not read).
+    "61301221121": "Connector_PinHeader_2.54mm:PinHeader_2x06_P2.54mm_Vertical",
+    # GCT USB4105-GF-A: KiCad's footprint is drawn for the USB4105 family and lists this part in its tags.
+    "USB4105-GF-A": "Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal",
+}
+
+
 def _plain(s: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", s.upper())
 
@@ -1405,7 +1417,7 @@ def _plain(s: str) -> str:
 def test_lands_fit_the_parts_ordered():
     """(Review 2's B-1) Every inductor's MPN is one whose body INDUCTOR_BODY gives from its data sheet,
     and its courtyard holds that body; every connector with an MPN stands on a footprint named for that
-    part, and each inductor's and connector's courtyard holds its own drawn body (F.Fab)."""
+    part (or on the land CONNECTOR_LAND gives it), and each inductor's and connector's courtyard holds its own drawn body (F.Fab)."""
     b = board("hub")
     bad = []
     for ref, fp in sorted(b["fps"].items()):
@@ -1425,6 +1437,9 @@ def test_lands_fit_the_parts_ordered():
             court = sorted((cx1 - cx0, cy1 - cy0))
             if court[0] < min(body) or court[1] < max(body):
                 bad.append(f"{ref}: courtyard {court[1]:.2f} x {court[0]:.2f} mm for a {body[0]} x {body[1]} mm {mpn}")
+        elif mpn in CONNECTOR_LAND:
+            if fp["lib_id"] != CONNECTOR_LAND[mpn]:
+                bad.append(f"{ref}: MPN {mpn} on {fp['lib_id']}, its land is {CONNECTOR_LAND[mpn]}")
         elif mpn and _plain(mpn) not in _plain(fp["lib_id"]):
             bad.append(f"{ref}: MPN {mpn} on {fp['lib_id']}")
     assert not bad, "\n".join(bad)
@@ -1432,10 +1447,11 @@ def test_lands_fit_the_parts_ordered():
 
 # Each exposed pad's vias, by footprint: the RP2354A's 3 x 3 (review 2's N-1; hub_lib.RP2350_VIAS), the
 # TPS7A49/TPS7A30's six (hub_lib.DGN_VIAS), the TPS65131's 3 x 3 at 0.975 mm (TI's RGE land pattern
-# example 4219013/A, SLVS493E, April 2022: KiCad's ThermalVias footprint).
+# example 4219013/A, SLVS493E, April 2022: KiCad's ThermalVias footprint's, hub_lib.RGE_VIAS since
+# Task 15g, with its paste windows off them).
 EP_VIA_COUNT = {"QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm_RP2350Vias": 9,
                 "HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias": 6,
-                "VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_ThermalVias": 9}
+                "VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_PasteOffVias": 9}
 
 
 def test_exposed_pads_have_their_vias():
@@ -1459,6 +1475,30 @@ def test_exposed_pads_have_their_vias():
             if want is None or len(vias) != want or any(q["net"] != ep["net"] for q in vias):
                 bad.append(f"{ref} ({name}): {len(vias)} vias in its exposed pad, {want} stated")
     assert {"QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm_RP2350Vias", "HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"} <= seen, seen
+    assert not bad, "\n".join(bad)
+
+
+PASTE_HOLE_MM = 0.1  # a paste window's edge from a via's hole (the builder's call)
+
+
+def test_paste_windows_off_vias():
+    """(Review 3's M-11) No paste window of any part's land lies over or beside a via's hole in that
+    land: solder printed on an open via wicks down it and leaves voids under the pad (the TPS65131's
+    stock footprint had nine 0.61 mm windows on its nine vias). A window keeps PASTE_HOLE_MM off the
+    hole's edge; it may print on the via's ring (Raspberry Pi's RP2350A land does, by 0.02 mm)."""
+    b = board("hub")
+    bad, windows = [], 0
+    for ref, fp in sorted(b["fps"].items()):
+        vias = [q for q in fp["pads"] if q["type"] == "thru_hole" and q["w"] < 1.0]
+        for w in (q for q in fp["pads"] if q["type"] == "smd" and q["layers"] == ("F.Paste",)):
+            windows += 1
+            (wx, wy), hw, hh = w["local"], w["w"] / 2, w["h"] / 2
+            for v in vias:
+                vx, vy = v["local"]
+                dx, dy = max(abs(vx - wx) - hw, 0.0), max(abs(vy - wy) - hh, 0.0)
+                if math.hypot(dx, dy) < v["drill"] / 2 + PASTE_HOLE_MM - 1e-6:
+                    bad.append(f"{ref}: paste window at {w['local']} over its via at {v['local']}")
+    assert windows >= 30, windows
     assert not bad, "\n".join(bad)
 
 
@@ -1644,6 +1684,48 @@ def test_second_review_minors_at_their_pins():
             q = _pads_on(cap, _pad(u, n)["net"])[0]
             if _gap(_pad(u, n), q) > SMALL_CAP_MM:
                 bad.append(f"{u} pin {n}: {cap} {_gap(_pad(u, n), q):.2f} mm")
+    assert not bad, "\n".join(bad)
+
+
+THIRD_REVIEW_CAP_MM = 2.0  # review 3's M-1, M-2 and M-12: a supply pin's capacitor, copper to copper
+LINK_INPUT_CAP_MM = 6.0   # M-13: the fiber parts' supply-side 10 uF from its inductor's pad (the builder's call)
+
+
+def test_third_review_minors_at_their_pins():
+    """(Review 3's M-1, M-2, M-12, M-13) The ADC's DVDD pin (23) and its corner AVDD pin (1) each with
+    a 1 uF of its own supply within THIRD_REVIEW_CAP_MM, joined to the pin on F.Cu alone (DVDD's was
+    19.2 mm of track away); the TPS7A20's (U109) input (1) and output (5) and the ambient load switch's
+    (U1001) output (6, both capacitors) within THIRD_REVIEW_CAP_MM; and each fiber part's supply a
+    10 uF on each side of its 1 uH (AV02-4369EN Figure 2), the new one within LINK_INPUT_CAP_MM of
+    the inductor's supply-side pad."""
+    b = board("hub")
+    bad = []
+    for pin, net in (("23", "+3V3"), ("1", "+5V_A")):
+        p = _pad("U301", pin)
+        assert p["net"] == net
+        caps = [r for r, fp in b["fps"].items() if r.startswith("C") and fp["value"] == "1u"
+                and {q["net"] for q in fp["pads"]} == {net, "AGND"}]
+        near = min(caps, key=lambda r: _gap(p, _pads_on(r, net)[0]))
+        q = _pads_on(near, net)[0]
+        if _gap(p, q) > THIRD_REVIEW_CAP_MM or not _fcu_joined(net, p, q):
+            bad.append(f"U301 pin {pin} ({net}): {near} {_gap(p, q):.2f} mm, F.Cu {_fcu_joined(net, p, q)}")
+    by_net = _hub_net_pads()
+    for ic, pin, want in (("U109", "1", 1), ("U109", "5", 1), ("U1001", "6", 2)):
+        p = _pad(ic, pin)
+        caps = sorted(_gap(p, q) for r, q in by_net[p["net"]] if r.startswith("C")
+                      and {x["net"] for x in b["fps"][r]["pads"]} == {p["net"], "GND"})
+        if len(caps) < want or caps[want - 1] > THIRD_REVIEW_CAP_MM:
+            bad.append(f"{ic} pin {pin} ({p['net']}): capacitors at {[round(c, 2) for c in caps]} mm")
+    for local in ("LINK_VCCR", "LINK_VCCT"):
+        ind = next(r for r, q in by_net[local] if r.startswith("L"))
+        feed = next(q for q in b["fps"][ind]["pads"] if q["net"] == f"{local}_IN")
+        for net in (local, f"{local}_IN"):
+            caps = [q for r, q in by_net[net] if r.startswith("C") and b["fps"][r]["value"] == "10u"
+                    and {x["net"] for x in b["fps"][r]["pads"]} == {net, "GND"}]
+            if len(caps) != 1:
+                bad.append(f"{net}: {len(caps)} 10 uF to GND")
+            elif net.endswith("_IN") and _gap(feed, caps[0]) > LINK_INPUT_CAP_MM:
+                bad.append(f"{net}: its 10 uF {_gap(feed, caps[0]):.2f} mm from {ind}")
     assert not bad, "\n".join(bad)
 
 

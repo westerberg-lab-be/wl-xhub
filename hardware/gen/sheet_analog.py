@@ -44,7 +44,8 @@ PD_SK_R, PD_SK_C1, PD_SK_C2 = "3.83k", "3.3n", "1n"  # 22.9 kHz, Q 0.91: lifts 1
 
 def _bnc(s: Sheet, net: str, function: str) -> None:
     s.part("Connector", "Conn_Coaxial", function, {"1": net, "2": "AGND"}, BNC, "J",
-           {"MPN": "B6252HB-NPP3G-50 (UNVERIFIED, XH-031)", "Function": function})
+           {"MPN": "B6252HB-NPP3G-50", "Function": function,
+            "Note": "its own drawing unread; its 75 ohm sibling's read (XH-031)"})
     s.part("wl-xhub", "ESD2CAN24", "ESD2CAN24", {"1": net, "2": None, "3": "AGND"},
            "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24QDBZRQ1"})
 
