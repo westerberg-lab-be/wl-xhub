@@ -154,9 +154,9 @@ class Copper:
 
     # A spot is free for `net` if its copper keeps CLEAR from every other net's pad, track and via,
     # SAME_NET_PAD from its own net's pads (vias only), and its drill HOLE_GAP from every drill.
-    def _pads_ok(self, net, pts, reach, layer, via: bool) -> bool:
+    def _pads_ok(self, net, pts, reach, layer, via: bool, clear: float = CLEAR) -> bool:
         d = self.field.dist(pts).min(0) - reach  # per pad, the nearest approach of the copper
-        for i in np.nonzero(d < CLEAR - EPS)[0]:
+        for i in np.nonzero(d < clear - EPS)[0]:
             p = self.field.pads[i]
             on_layer = (not p.smd) or layer in (None, "F.Cu")
             if not on_layer:
@@ -167,17 +167,17 @@ class Copper:
                 return False
         return True
 
-    def _items_ok(self, net, pts, reach, layer, hole=0.0, hx=None, hy=None) -> bool:
+    def _items_ok(self, net, pts, reach, layer, hole=0.0, hx=None, hy=None, clear: float = CLEAR) -> bool:
         lo, hi = pts.min(0) - reach - 1.0, pts.max(0) + reach + 1.0  # only what lies near
         for vnet, x, y, dia, drill in self.vias:
             if vnet == net and not hole or not (lo[0] - dia <= x <= hi[0] + dia and lo[1] - dia <= y <= hi[1] + dia):
                 continue
             dd = np.hypot(pts[:, 0] - x, pts[:, 1] - y).min()
-            if vnet != net and dd - reach - dia / 2 < CLEAR - EPS:
+            if vnet != net and dd - reach - dia / 2 < clear - EPS:
                 return False
             if hole and math.hypot(hx - x, hy - y) - hole / 2 - drill / 2 < HOLE_GAP:
                 return False
-        for items, need in ((self.segs, CLEAR), (self.rays, board_rules.CLEARANCE)):
+        for items, need in ((self.segs, clear), (self.rays, board_rules.CLEARANCE)):
             near = [s for s in items if s[0] != net and (layer is None or s[1] == layer)
                     and min(s[3][0], s[4][0]) - s[2] <= hi[0] and max(s[3][0], s[4][0]) + s[2] >= lo[0]
                     and min(s[3][1], s[4][1]) - s[2] <= hi[1] and max(s[3][1], s[4][1]) + s[2] >= lo[1]]
@@ -195,14 +195,15 @@ class Copper:
                 return False
         return True
 
-    def via_ok(self, net, x, y, dia, drill) -> bool:
+    def via_ok(self, net, x, y, dia, drill, clear: float = CLEAR) -> bool:
         pts = np.array([[x, y]])
-        return (self._pads_ok(net, pts, dia / 2, None, True)
-                and self._items_ok(net, pts, dia / 2, None, drill, x, y))
+        return (self._pads_ok(net, pts, dia / 2, None, True, clear)
+                and self._items_ok(net, pts, dia / 2, None, drill, x, y, clear))
 
-    def seg_ok(self, net, layer, w, a, b) -> bool:
+    def seg_ok(self, net, layer, w, a, b, clear: float = CLEAR) -> bool:
         pts = samples(a, b)
-        return self._pads_ok(net, pts, w / 2, layer, False) and self._items_ok(net, pts, w / 2, layer)
+        return (self._pads_ok(net, pts, w / 2, layer, False, clear)
+                and self._items_ok(net, pts, w / 2, layer, clear=clear))
 
     def add_seg(self, net, layer, w, a, b):
         self.segs.append((net, layer, round(w, 4), (round(a[0], 4), round(a[1], 4)), (round(b[0], 4), round(b[1], 4))))
@@ -328,8 +329,15 @@ def qfn_pin(n: int) -> tuple[float, float, float, float]:
     return [(-3.45, t, -1, 0), (t, 3.45, 0, 1), (3.45, -t, 1, 0), (-t, -3.45, 0, -1)][side]
 
 
-def mcu_power(cu: Copper, mcu_nets: dict, at3) -> dict:
-    """The RP2354A's supply pins (see the module's text). Returns {pin: how it was joined}."""
+# +1V1's ring on In2.Cu under the RP2354A, its sides this far from the part's center (mcu_power())
+MCU_RING = 1.85
+
+
+def mcu_power(cu: Copper, mcu_nets: dict, at3, core: tuple[int, tuple[float, float]] | None = None) -> dict:
+    """The RP2354A's supply pins (see the module's text). Returns {pin: how it was joined}. `core`,
+    (VREG_FB's pin, the core regulator's +1V1 via): that pin takes no via of its own (core_regulator()
+    feeds it from COUT on F.Cu, as the RP2350 data sheet's section 6.3.8.1 asks), and the ring on
+    In2.Cu reaches out along its line to the via, the regulator's one way to the core's other pins."""
     cx, cy, rot = at3
 
     def B(lx, ly):
@@ -383,10 +391,15 @@ def mcu_power(cu: Copper, mcu_nets: dict, at3) -> dict:
                 return loc(r, l)
         return None
 
-    # +1V1: a via inside the ring at each pin, and a ring on In2.Cu under the part joining them.
-    ring = 1.3
+    # +1V1: a via inside the ring at each pin, and a ring on In2.Cu under the part joining them,
+    # outside the exposed pad's nine ground vias (Task 15f, review 2's N-1: their pads reach 1.5 mm
+    # from the center, hub_lib.RP2350_VIAS).
+    ring = MCU_RING
     ends = []
     for n in sorted(n for n, net in ((int(k), v) for k, v in mcu_nets.items() if k.isdigit()) if net == "+1V1"):
+        if core and n == core[0]:
+            done[n] = "core regulator"
+            continue
         v = inner([n], "+1V1", (2.15, 2.3, 2.45, 2.6))
         assert v, f"U201: no room inside the ring for +1V1 pin {n}"
         ends.append(v)
@@ -398,6 +411,14 @@ def mcu_power(cu: Copper, mcu_nets: dict, at3) -> dict:
         tx = max(-ring, min(ring, vx))
         ty = max(-ring, min(ring, vy))
         cu.add_seg("+1V1", "In2.Cu", w, B(vx, vy), B(tx, ty))
+    if core:
+        fx, fy = core[1]
+        assert rot == 270 and fx > cx + QFN_TIP and abs(fy - cy) < ring, "the core feed is drawn on U201's right"
+        a = (cx + ring, fy)
+        assert cu.seg_ok("+1V1", "In2.Cu", w, a, (fx, fy)) and cu.via_ok("+1V1", fx, fy, dia, drill), \
+            "U201: the ring finds no way out to the core regulator's via"
+        cu.add_seg("+1V1", "In2.Cu", w, a, (fx, fy))
+        cu.add_via("+1V1", fx, fy, dia, drill)
     # +3V3: inside the ring where a via fits (adjacent pins of the net share one), else left to the
     # plane vias outside it.
     pins = sorted(int(k) for k, v in mcu_nets.items() if k.isdigit() and v == "+3V3")
@@ -510,8 +531,8 @@ def mcu_escapes(cu: Copper, mcu_nets: dict, at3, leaves: set[str], joined: dict)
         want = []  # [kind, net, [pins]]
         for n in sorted(pins, key=lat):
             net = mcu_nets.get(str(n))
-            if net is None or net.startswith("unconnected-") or joined.get(n, "").startswith("via inside"):
-                continue
+            if net is None or net.startswith("unconnected-") or joined.get(n, "").startswith(("via inside", "core")):
+                continue  # joined inside the ring, or laid whole by core_regulator()
             if net in ("MCU_USB_DP", "MCU_USB_DM"):
                 continue  # drawn whole by usb_pair()
             if net in ("+3V3", "GND"):
@@ -662,36 +683,96 @@ def bus_escapes(cu: Copper, pads: list[Pad], centre) -> dict:
     return out
 
 
-def vreg_lx(cu: Copper, at3, pin: tuple[float, float], away: tuple[float, float], lx: tuple[float, float],
-            w: float, neck: float) -> list:
-    """The core regulator's switching node, laid whole: from pin 48's stub (mcu_escapes()) to the
-    inductor's pad, at the RAIL class's width. Task 15d's second trial left it open: the router laid
-    +1V1 first across the one way out between pin 47's ground via and pin 49, and the switching loop
-    wants the shortest path anyway. The track steps off pin 48's line at 45 degrees, away from pin 47
-    (`away`, pin 47's pad) and its via, at the part's neck (that step crosses the courtyard, so
-    board_rules' neck rule holds it), runs out, and turns at 45 degrees into the pad. Returns the
-    points laid."""
-    cx, cy, _ = at3
-    ox, oy = pin[0] - cx, pin[1] - cy  # outward: the pin's side's axis
-    o = (math.copysign(1, ox), 0.0) if abs(ox) > abs(oy) else (0.0, math.copysign(1, oy))
-    lv = (pin[0] - away[0], pin[1] - away[1])  # lateral: from pin 47 toward pin 48
-    n = math.hypot(*lv)
-    lv = (lv[0] / n, lv[1] / n)
-    rr = (pin[0] - cx) * o[0] + (pin[1] - cy) * o[1]  # the pin's centre, radially
-    s0 = (pin[0] + o[0] * (SHORT_STUB - rr), pin[1] + o[1] * (SHORT_STUB - rr))
-    R = lambda q: (q[0] - s0[0]) * o[0] + (q[1] - s0[1]) * o[1]   # noqa: E731
-    L = lambda q: (q[0] - s0[0]) * lv[0] + (q[1] - s0[1]) * lv[1]  # noqa: E731
-    F = lambda r, l: (s0[0] + o[0] * r + lv[0] * l, s0[1] + o[1] * r + lv[1] * l)  # noqa: E731
-    tr, tl = R(lx), L(lx)
-    for up in (0.3, 0.35, 0.4, 0.25, 0.45):
-        r2 = tr - abs(tl - up)  # where the last 45-degree run into the pad starts
-        pts = [s0, F(up, up)] + ([F(r2, up)] if r2 > up + 1e-6 else []) + [lx]
-        ws = [neck] + [w] * (len(pts) - 2)
-        if all(cu.seg_ok("MCU_VREG_LX", "F.Cu", x, a, b) for x, a, b in zip(ws, pts, pts[1:])):
-            for x, a, b in zip(ws, pts, pts[1:]):
-                cu.add_seg("MCU_VREG_LX", "F.Cu", x, a, b)
-            return pts
-    raise AssertionError(f"U201: VREG_LX from {pin} to the inductor at {lx} does not clear")
+# -- the RP2354A's core regulator (Task 15f, review 2's N-2) ---------------------------------------
+# Raspberry Pi's layout: the RP2350 data sheet (build 2026-11-19) section 6.3.8 asks for its Figure 26
+# (the Pico 2's) "as closely as possible", and their RP2350A minimal design R4 (2026-07-03) lays the
+# same QFN-60 the same way; here it is turned to U201's right face (U201 at rotation 270), each part
+# where that design has it relative to the pins, CIN 0.34 mm farther out (and COUT and the inductor
+# with it) to let VREG_FB pass over CIN to COUT at this board's clearance:
+# - CIN (4.7 uF) across VREG_VIN (49) and VREG_PGND (47), COUT beyond it the same way, each on
+#   Raspberry Pi's wide 0402 land (hub_lib.RPI_CAP_PAD), the switching node's track running out
+#   from VREG_LX (48) between each capacitor's two pads to the inductor beyond them, pad 1 (+1V1, its
+#   polarity dot) toward the pair, pad 2 (LX) away;
+# - COUT's +1V1 pad joined to the inductor's; VREG_FB (50) fed from COUT's pad on F.Cu, over CIN
+#   ("The VREG_FB pin should be fed from the output of COUT, avoiding routing directly underneath LX");
+# - CIN's and COUT's grounds joined and taken down by two adjacent vias ("from the high-current GND at
+#   one single point (using 2 adjacent vias...)"), and PGND straight to CIN's ground pad;
+# - VREG_AVDD (46) to its filter, CFILT then RFILT, below them, CFILT on its own ground via (the
+#   plane vias', gen_pcb.hub_plan): "don't share any GND vias with the CIN/COUT high current GND";
+# - +1V1 to the core's other pins by one via beside the inductor and In2.Cu's ring (mcu_power());
+# - on In1.Cu, no copper under the switching node (CORE_LX_KEEPOUT; "cut away any copper immediately
+#   underneath LX/VREG_LX node", Figure 27).
+# Offsets from U201's center (board axes); each part's rotation puts its pad 1 up (-y) or, for the
+# filter's two, its VREG_AVDD pad toward the other.
+CORE_REG = {"CIN": (4.95, 2.0, 270), "COUT": (5.89, 2.0, 270), "L": (7.54, 2.0, 270),
+            "CFLT": (5.55, 4.35, 180), "RFLT": (7.45, 4.35, 180)}
+CORE_GND_VIAS = ((5.05, 3.2), (5.65, 3.2))
+CORE_FEED = (8.9, 1.2)            # +1V1's via, on VREG_FB's line
+CORE_FB = (4.29, 0.25)            # VREG_FB steps up at 45 degrees from here, this far
+CORE_AVDD = (0.95, 5.43)           # VREG_AVDD's 45-degree step down, and where it runs along to CFLT
+# Raspberry Pi's land leaves the switching node 0.18 mm from each capacitor's pads: the regulator's
+# copper keeps the board's clearance with 0.025 mm to spare, not the usual MARGIN.
+REG_CLEAR = board_rules.CLEARANCE + 0.025
+# In1.Cu's cut-out under the switching node: its track from the pins out (0.25 mm either side), and the
+# inductor's LX pad (0.2 mm round it); board axes, from U201's center.
+CORE_LX_KEEPOUT = [(4.1, 1.75), (8.6, 1.75), (8.6, 3.25), (6.55, 3.25), (6.55, 2.25), (4.1, 2.25)]
+
+
+def core_regulator_parts(at3) -> dict:
+    cx, cy, rot = at3
+    assert rot == 270, "the core regulator is drawn for U201 at rotation 270"
+    return {k: (round(cx + dx, 3), round(cy + dy, 3), r) for k, (dx, dy, r) in CORE_REG.items()}
+
+
+def core_regulator(cu: Copper, at3, on: dict, w: float, neck: float, avdd_w: float) -> dict:
+    """Lay the core regulator's copper (above). `on[role][net]` is each part's pad on that net; `w`
+    the RAIL class's width and `neck` its width at U201, held on every track that starts at a pin
+    (board_rules' neck rule: the track crosses U201's courtyard). Returns each net's points."""
+    cx, cy, rot = at3
+    assert rot == 270
+    pin = {n: kp.place_point(cx, cy, rot, *qfn_pin(n)[:2]) for n in range(46, 51)}
+    assert all(abs(x - (cx + 3.45)) < 1e-6 for x, _ in pin.values()), pin
+    tip = cx + QFN_TIP
+    cin, cout, lx, cflt, rflt = (on[k] for k in ("CIN", "COUT", "L", "CFLT", "RFLT"))
+    fx, fy = cx + CORE_FB[0], pin[50][1]
+    ax, ay = tip + CORE_AVDD[0], pin[46][1] + CORE_AVDD[0]
+    feed = (cx + CORE_FEED[0], cy + CORE_FEED[1])
+    vias = [(cx + dx, cy + dy) for dx, dy in CORE_GND_VIAS]
+    gw = board_rules.CLASSES["hub"]["GROUND"][0]
+    lay = [
+        # the input loop: VREG_VIN to CIN, CIN to VREG_PGND
+        ("+3V3", [pin[49], (cin["+3V3"][0] - 0.15, pin[49][1])], neck),
+        ("GND", [pin[47], (cin["GND"][0] - 0.15, pin[47][1])], neck),
+        # the switching node, out between the capacitors' pads to the inductor's LX pad
+        ("MCU_VREG_LX", [pin[48], (lx["MCU_VREG_LX"][0], pin[48][1])], neck),
+        ("MCU_VREG_LX", [(lx["MCU_VREG_LX"][0], pin[48][1]), lx["MCU_VREG_LX"]], w),
+        # the output: COUT to the inductor, the inductor to the ring's via; VREG_FB from COUT
+        ("+1V1", [cout["+1V1"], (lx["+1V1"][0], cout["+1V1"][1])], w),
+        ("+1V1", [(lx["+1V1"][0], feed[1]), feed], w),
+        ("+1V1", [pin[50], (fx, fy)], neck),
+        ("+1V1", [(fx, fy), (fx + CORE_FB[1], fy - CORE_FB[1]), (cout["+1V1"][0], fy - CORE_FB[1]), cout["+1V1"]], w),
+        # the capacitors' grounds together, and down to their two vias
+        ("GND", [cin["GND"], cout["GND"]], gw),
+        *(("GND", [(vx, cin["GND"][1]), (vx, vy)], gw) for vx, vy in vias),
+        # VREG_AVDD out of the corner, down, along under the ground vias, and to CFILT and RFILT
+        ("MCU_VREG_AVDD", [pin[46], (tip, pin[46][1]), (ax, ay), (cx + CORE_AVDD[1], ay),
+                           (cflt["MCU_VREG_AVDD"][0] - 0.0, cflt["MCU_VREG_AVDD"][1])], avdd_w),
+        ("MCU_VREG_AVDD", [cflt["MCU_VREG_AVDD"], rflt["MCU_VREG_AVDD"]], avdd_w),
+    ]
+    assert math.isclose(cflt["MCU_VREG_AVDD"][1] - ay, cflt["MCU_VREG_AVDD"][0] - (cx + CORE_AVDD[1]), abs_tol=1e-6), \
+        "VREG_AVDD's last step into CFILT is not at 45 degrees"
+    for vx, vy in vias:
+        assert cu.via_ok("GND", vx, vy, *SMALL_VIA, clear=REG_CLEAR), f"U201: the regulator's ground via at {(vx, vy)}"
+        cu.add_via("GND", vx, vy, *SMALL_VIA)
+    out = {}
+    for net, pts, width in lay:
+        for a, b in zip(pts, pts[1:]):
+            if math.dist(a, b) < 1e-6:
+                continue
+            assert cu.seg_ok(net, "F.Cu", width, a, b, clear=REG_CLEAR), f"U201's regulator: {net} {a}->{b} does not clear"
+            cu.add_seg(net, "F.Cu", width, a, b)
+        out.setdefault(net, []).append(pts)
+    return out
 
 
 # -- the USB pair ----------------------------------------------------------------------------------
@@ -712,13 +793,21 @@ class UsbPlan:
     x_turn: float     # the pair's centre after the turn
     y_esd: float      # U202's centre
     y_j202: float     # J202's origin
+    # how far the pair steps up (toward pin 60) at 45 degrees just past the pins, leaving VREG_FB
+    # (pin 50, below the pair) a way out over the core regulator's CIN (Task 15f, review 2's N-2)
+    rise: float = 0.0
+
+
+# The pair's step up starts this far from the MCU's center (DP's; DM's a pitch's chamfer later, so
+# the diagonals keep the pitch): DP's line then clears pin 53's pad by CLEAR (Task 15f).
+USB_STEP_X = 3.97
 
 
 def usb_parts(mcu_at, plan: UsbPlan) -> dict:
     """The places of the parts on the pair: the resistors, U202 and J202."""
     cx, cy, rot = mcu_at
     assert rot == 270, "the USB pair is drawn for U201 at rotation 270"
-    yc = cy + 0.6  # between pins 52 (cy + 0.4) and 51 (cy + 0.8)
+    yc = cy + 0.6 - plan.rise  # between pins 52 (cy + 0.4) and 51 (cy + 0.8), then stepped up
     half = 0.7     # each resistor this far from the pair's centre line
     return {"R_DP": (plan.x_res, round(yc - half, 3), 0), "R_DM": (plan.x_res, round(yc + half, 3), 0),
             "U202": (plan.x_turn, plan.y_esd, 270), "J202": (round(plan.x_turn + 0.5, 3), plan.y_j202, 0)}
@@ -733,7 +822,7 @@ def usb_pair(cu: Copper, mcu_at, plan: UsbPlan, refs: dict) -> dict:
     yc = cy + 0.6
     pin = {n: kp.place_point(cx, cy, rot, *qfn_pin(n)[:2]) for n in (51, 52)}
     assert abs(pin[52][1] - (yc - 0.2)) < 1e-6 and abs(pin[51][1] - (yc + 0.2)) < 1e-6, pin
-    x1 = cx + 4.6
+    yc -= plan.rise  # the pair's center line after its step up
     xr = plan.x_res
     rp = 0.51  # the 0402's pad centres from its own
     xt, ye = plan.x_turn, plan.y_esd
@@ -743,7 +832,12 @@ def usb_pair(cu: Copper, mcu_at, plan: UsbPlan, refs: dict) -> dict:
     for name, s in (("DP", -1), ("DM", +1)):
         y0 = yc + s * p / 2
         yr = places[f"R_{name}"][1]
-        a = [pin[52 if name == "DP" else 51], (x1, y0), (x1 + abs(yr - y0), yr), (xr - rp, yr)]
+        # out of the pin, up `rise` at 45 degrees (DM's step a chamfer's width later, keeping the
+        # pitch), along, and apart to the resistor 0.3 mm before its pad
+        xj = cx + USB_STEP_X + (p * (math.sqrt(2) - 1) if name == "DM" else 0.0)
+        xs = xr - rp - 0.3 - abs(yr - y0)
+        q = pin[52 if name == "DP" else 51]
+        a = [q, (xj, q[1]), (xj + plan.rise, y0), (xs, y0), (xs + abs(yr - y0), yr), (xr - rp, yr)]
         # the turn down: the pair's left line (DP) is outside it, so its chamfer starts sooner;
         # the two diagonals stay p apart
         xv = xt - s * p / 2              # this line's x on the way down (DP right of the centre)
@@ -816,14 +910,14 @@ def boost_pins(cu: Copper, at3) -> None:
             cu.add_seg(net, "F.Cu", w, a, b)
 
 
-def power_joins(cu: Copper, joins: list[tuple[str, list[tuple[float, float]], float]]) -> None:
+def power_joins(cu: Copper, joins: list[tuple[str, list[tuple[float, float]], float]], clear: float = CLEAR) -> None:
     """Short tracks between pads the placement already decides (the boost/inverter's inductor, diode
     and divider; the LDOs' two input pins), each (net, points, width), so the router, which reads no
     F.Cu fill as a join and narrows a track entering a pin narrower than its class, has nothing left
     to lay there (Task 15b's trials' and Task 15c's first trials' narrow tracks)."""
     for net, pts, width in joins:
         for a, b in zip(pts, pts[1:]):
-            assert cu.seg_ok(net, "F.Cu", width, a, b), f"{net} {a}->{b} does not clear"
+            assert cu.seg_ok(net, "F.Cu", width, a, b, clear), f"{net} {a}->{b} does not clear"
             cu.add_seg(net, "F.Cu", width, a, b)
 
 

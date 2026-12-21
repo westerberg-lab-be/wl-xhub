@@ -28,11 +28,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import uuid as uuid_mod
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -159,6 +161,38 @@ def _drop_items(text: str, uuids: set[str]) -> tuple[str, int]:
     return "".join(out), n
 
 
+def _bridge_via(text: str, uuid: str) -> str | None:
+    """`text` with the via `uuid` replaced by short tracks inside its own copper, from its center to the
+    end of each of its net's tracks that ends on it, on that track's layer and at its width; None if
+    `uuid` is no via or no track ends on it. A via the router left joining tracks on one layer only
+    (DRC's dangling via) carries no current between layers; a track ends on it when a track of its
+    width from its center to that end lies wholly within its pad, so the tracks added keep every
+    clearance it kept (Task 15f: ADC_FRSTDATA's fan-out via, its
+    stub and the router's track 0.06 mm apart under it)."""
+    u = text.find(f'(uuid "{uuid}")')
+    start = text.rfind("\t(via", 0, u)
+    if u < 0 or start < 0:
+        return None
+    m = re.match(r'\t\(via\s+\(at ([-\d.]+) ([-\d.]+)\)\s+\(size ([\d.]+)\)[^\t]*(?:\t\t[^\n]*\n)*?\t\t\(net ("[^"]*"|\d+)\)',
+                 text[start:u])
+    if not m:
+        return None
+    x, y, r, net = float(m.group(1)), float(m.group(2)), float(m.group(3)) / 2, m.group(4)
+    seg = re.compile(r'\t\(segment\s+\(start ([-\d.]+) ([-\d.]+)\)\s+\(end ([-\d.]+) ([-\d.]+)\)\s+\(width ([\d.]+)\)'
+                     r'(?:\s+\(locked yes\))?\s+\(layer "([^"]+)"\)\s+\(net ' + re.escape(net) + r'\)')
+    ends = {(float(a), float(b), float(w), layer) for s in seg.finditer(text)
+            for (a, b), w, layer in (((s.group(1), s.group(2)), s.group(5), s.group(6)),
+                                     ((s.group(3), s.group(4)), s.group(5), s.group(6)))
+            if math.hypot(math.hypot(float(a) - x, float(b) - y), float(w) / 2) <= r + 1e-6}
+    ends = {e for e in ends if math.hypot(e[0] - x, e[1] - y) > 1e-4}
+    if not ends:
+        return None
+    add = "".join(f'\t(segment\n\t\t(start {x:g} {y:g})\n\t\t(end {a:g} {b:g})\n\t\t(width {w:g})\n\t\t(locked yes)\n'
+                  f'\t\t(layer "{layer}")\n\t\t(net {net})\n\t\t(uuid "{uuid_mod.uuid4()}")\n\t)\n'
+                  for a, b, w, layer in sorted(ends))
+    return text[:start] + add + text[start:]
+
+
 def prune_dangling(board_file: Path, work: Path) -> int:
     """Delete the router's dangling vias and track stubs (Task 15e, review M-4: they act as antennas,
     and a stub on the crystal's line loads it), as DRC finds them, until none is left; then refill.
@@ -189,7 +223,15 @@ def prune_dangling(board_file: Path, work: Path) -> int:
                     continue
                 board_file.write_text(text)
                 if len(_drc(board_file, rpt)["unconnected_items"]) > held:
-                    board_file.write_text(keep)
+                    # a via the connection runs through on one layer only: its tracks bridged under it
+                    bridged = _bridge_via(keep, uuid)
+                    text = _drop_items(bridged, {uuid})[0] if bridged else None
+                    if text:
+                        board_file.write_text(text)
+                    if not text or len(_drc(board_file, rpt)["unconnected_items"]) > held:
+                        board_file.write_text(keep)
+                    else:
+                        n += k
                 else:
                     n += k
             if not n:

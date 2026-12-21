@@ -10,6 +10,7 @@
     "--same-net-pad-clearance",
     "0.1"
   ],
-  "placed_sha256": "b7519f2eeb872d1fe2714578c63310d21a77bd3b22b2410f2a6f25dfe548c796",
+  "routed_first": [],
+  "placed_sha256": "95ed889d6afa1acccda6ffe737c3398447ba06b079d28c22a92adc00984939ae",
   "zones_filled_by": "kicad-cli pcb drc --refill-zones --save-board"
 }

@@ -1193,10 +1193,6 @@
 			(at 119.38 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Note" "inductor part UNVERIFIED (XH-023)"
-			(at 119.38 50.8 0)
-			(effects (font (size 1.27 1.27)) (hide yes))
-		)
 		(pin "1" (uuid "31b93051-e1b9-5d90-90e7-5d3f05c9aaca"))
 		(pin "2" (uuid "7d5daa10-6c3d-59fb-a510-77619f323175"))
 		(instances
@@ -1207,7 +1203,7 @@
 			)
 		)
 	)
-	(global_label "+3V3"
+	(global_label "LINK_VCCR_IN"
 		(shape bidirectional)
 		(at 119.38 46.989999999999995 0)
 		(effects (font (size 1.27 1.27)) (justify left))
@@ -1574,10 +1570,6 @@
 			(at 490.22 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Note" "inductor part UNVERIFIED (XH-023)"
-			(at 490.22 50.8 0)
-			(effects (font (size 1.27 1.27)) (hide yes))
-		)
 		(pin "1" (uuid "7228e955-7f42-5bcb-87aa-e6aabe951d0f"))
 		(pin "2" (uuid "f6c99cfe-a464-5a8f-99bb-c14f5fe36ebd"))
 		(instances
@@ -1588,7 +1580,7 @@
 			)
 		)
 	)
-	(global_label "+3V3"
+	(global_label "LINK_VCCT_IN"
 		(shape bidirectional)
 		(at 490.22 46.989999999999995 0)
 		(effects (font (size 1.27 1.27)) (justify left))
@@ -1860,6 +1852,124 @@
 		(uuid "780ca3e2-1e78-571f-ad70-d0323063f2ef")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 83.82 93.98 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 139.7 96.52 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "69e25e7e-a521-50ed-92e1-be2f3d105e95")
+		(property "Reference" "R402"
+			(at 141.732 96.52 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "1"
+			(at 141.732 99.06 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 139.7 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 139.7 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0603FR-071RL"
+			(at 139.7 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "bd98aa69-a4fc-5feb-9e9e-d78ceda03bae"))
+		(pin "2" (uuid "24da2849-bfc3-5cf8-a950-e48ef8aa0f51"))
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be/375c00e0-4eec-53e7-8ff7-a9cb69a1f79a"
+					(reference "R402") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+3V3"
+		(shape bidirectional)
+		(at 139.7 92.71 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "6e7911cc-8872-5f8a-8a30-2a9ac0e4786d")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 139.7 92.71 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "LINK_VCCR_IN"
+		(shape bidirectional)
+		(at 139.7 100.33 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "fd9f4c85-5cf1-504e-8097-d285a97b31e4")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 139.7 100.33 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 195.58 96.52 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "2d86df64-ccfe-57af-89ca-deee050f3ca5")
+		(property "Reference" "R403"
+			(at 197.61200000000002 96.52 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "1"
+			(at 197.61200000000002 99.06 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 195.58 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 195.58 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "RC0603FR-071RL"
+			(at 195.58 96.52 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "62145365-47b1-5617-8380-e0cd49a08a6e"))
+		(pin "2" (uuid "f8a3f3c1-36f8-5f48-a3a0-dd76149afac1"))
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be/375c00e0-4eec-53e7-8ff7-a9cb69a1f79a"
+					(reference "R403") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+3V3"
+		(shape bidirectional)
+		(at 195.58 92.71 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "ac79d159-4729-5ebd-9b69-e2d324fbf55d")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 195.58 92.71 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "LINK_VCCT_IN"
+		(shape bidirectional)
+		(at 195.58 100.33 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "54f8c9d6-14dd-5679-8ca9-826e309decc6")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 195.58 100.33 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)

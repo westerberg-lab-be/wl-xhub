@@ -26,6 +26,7 @@ apart, the data sheet's example 1.72 mm.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -403,9 +404,185 @@ def dts_footprint_text() -> str:
     ])
 
 
+def _rect(x0, y0, x1, y1, layer: str, width: float) -> str:
+    return (f"\t(fp_rect\n\t\t(start {_fmt(x0)} {_fmt(y0)})\n\t\t(end {_fmt(x1)} {_fmt(y1)})\n"
+            f'\t\t(stroke\n\t\t\t(width {_fmt(width)})\n\t\t\t(type solid)\n\t\t)\n\t\t(fill no)\n\t\t(layer "{layer}")\n\t)')
+
+
+def _head(name: str, descr: str, tags: str, attr: str, ref_y: float, val_y: float) -> list[str]:
+    font = "\t\t(effects\n\t\t\t(font\n\t\t\t\t(size 1 1)\n\t\t\t\t(thickness 0.15)\n\t\t\t)\n\t\t)\n\t)"
+    return [f'(footprint "{name}"', "\t(version 20241229)", '\t(generator "wl-xhub-gen")', '\t(layer "F.Cu")',
+            f'\t(descr "{descr}")', f'\t(tags "{tags}")',
+            f'\t(property "Reference" "REF**"\n\t\t(at 0 {_fmt(ref_y)} 0)\n\t\t(layer "F.SilkS")\n' + font,
+            f'\t(property "Value" "{name}"\n\t\t(at 0 {_fmt(val_y)} 0)\n\t\t(layer "F.Fab")\n' + font,
+            f"\t(attr {attr})"]
+
+
+# TDK (EPCOS) B82462G4, the TPS65131's two 4.7 uH inductors (L102, L103; hardware review 2, B-1):
+# "Dimensional drawing and layout recommendation", B82462G4 data sheet dated June 2026, p.3 (read
+# 2026-12-20): body 6.3 x 6.3 mm max, 3.0 mm max high; two pads 1.5 x 2.4 mm, their outer edges 7 mm
+# apart, so their centers 5.5 mm apart. Courtyard: the pads' outer edges in x and the body in y,
+# each 0.25 mm out.
+B82462G4_BODY = (6.3, 6.3)
+B82462G4_PAD = (1.5, 2.4)
+B82462G4_SPAN = 7.0
+
+
+def b82462g4_footprint_text() -> str:
+    px = B82462G4_SPAN / 2 - B82462G4_PAD[0] / 2
+    bx, by = B82462G4_BODY[0] / 2, B82462G4_BODY[1] / 2
+    cx, cy = max(B82462G4_SPAN / 2, bx) + 0.25, max(B82462G4_PAD[1] / 2, by) + 0.25
+    pads = [f'\t(pad "{n}" smd rect\n\t\t(at {_fmt(x)} 0)\n\t\t(size {_fmt(B82462G4_PAD[0])} {_fmt(B82462G4_PAD[1])})\n'
+            '\t\t(layers "F.Cu" "F.Mask" "F.Paste")\n\t)' for n, x in (("1", -px), ("2", px))]
+    return "\n".join([
+        *_head("L_TDK_B82462G4", "TDK B82462G4 SMT power inductor, 6.3 x 6.3 x 3.0 mm, layout recommendation of "
+               "the B82462G4 data sheet (June 2026) p.3", "inductor TDK EPCOS B82462G4", "smd", -cy - 1.0, cy + 1.0),
+        _rect(-bx, -by, bx, by, "F.Fab", 0.1), _rect(-cx, -cy, cx, cy, "F.CrtYd", 0.05),
+        *pads, "\t(embedded_fonts no)", ")", ""])
+
+
+# The buck's inductor, L101, the Bourns SRP3212A-2R2M (hardware review 2, B-1 and XH-023): body 3.2 x
+# 2.5 mm (+-0.3), its "Recommended Layout" 3.7 mm overall and 2.8 mm tall with 0.7 to 1.7 mm between
+# the pads (Bourns SRP3212A data sheet, REV. 10/26, p.2). Drawn at the middle of that range, 1.2 mm,
+# so each pad is 1.25 x 2.8 mm and covers the part's 1.1 mm terminal whole; the stock 1210 pattern it
+# stood on (1.25 x 2.65 mm at +-1.4 mm) left a quarter of each terminal off its pad.
+SRP3212A_SPAN, SRP3212A_GAP, SRP3212A_H = 3.7, 1.2, 2.8
+SRP3212A_BODY_MAX = (3.5, 2.8)
+
+
+def srp3212a_footprint_text() -> str:
+    w = (SRP3212A_SPAN - SRP3212A_GAP) / 2
+    bx, by = SRP3212A_BODY_MAX[0] / 2, SRP3212A_BODY_MAX[1] / 2
+    cx, cy = max(SRP3212A_SPAN / 2, bx) + 0.25, max(SRP3212A_H / 2, by) + 0.25
+    return "\n".join([
+        *_head("L_Bourns_SRP3212A", "Bourns SRP3212A shielded power inductor, 3.2 x 2.5 mm, the Recommended "
+               "Layout of the SRP3212A data sheet (REV. 10/26) p.2", "inductor Bourns SRP3212A", "smd",
+               -cy - 1.0, cy + 1.0),
+        _rect(-1.6, -1.25, 1.6, 1.25, "F.Fab", 0.1), _rect(-cx, -cy, cx, cy, "F.CrtYd", 0.05),
+        *_smd_pads(SRP3212A_GAP / 2 + w / 2, (w, SRP3212A_H)), "\t(embedded_fonts no)", ")", ""])
+
+
+# The RP2354A's core regulator parts as Raspberry Pi lay them (hardware review 2, N-2 and N-21): the
+# "RP2350A QFN-60 Minimal Design Example" rev R4 (2026-07-03, MIT license; read 2026-12-20), whose
+# regulator the RP2350 data sheet (build 2026-11-19) section 6.3.8 asks to follow "as closely as
+# possible" (its Figure 26, the Pico 2's).
+# - generic_capc1005x50_wide, its CIN and COUT: an 0402 whose pads, 0.47 x 0.55 mm at +-0.515 mm,
+#   leave 0.56 mm between them, room for the switching node's track to run out between each
+#   capacitor's two pads. Courtyard (the design's own is smaller than its pads): the pads' outer
+#   edges 0.2 mm out along it, 0.175 mm across, so two of them stand side by side at 0.94 mm as they
+#   do there.
+# - abracon_aota-b201610s3r3-101-t, the AOTA-B201610S3R3-101-T (2.0 x 1.6 mm): pads 0.7 x 1.7 mm at
+#   +-0.7 mm, courtyard +-1.1 x +-0.9 mm, body +-1.0 x +-0.8 mm, and the polarity dot at pad 1, which
+#   the design gives VOUT (+1V1), its pad 2 VREG_LX.
+RPI_CAP_PAD = (0.47, 0.55)
+RPI_CAP_AT = 0.515
+RPI_L_PAD = (0.7, 1.7)
+RPI_L_AT = 0.7
+
+
+def _smd_pads(at: float, size: tuple[float, float], shape: str = "rect") -> list[str]:
+    return [f'\t(pad "{n}" smd {shape}\n\t\t(at {_fmt(x)} 0)\n\t\t(size {_fmt(size[0])} {_fmt(size[1])})\n'
+            '\t\t(layers "F.Cu" "F.Mask" "F.Paste")\n\t)' for n, x in (("1", -at), ("2", at))]
+
+
+def _dot(x: float, y: float, r: float, layer: str) -> str:
+    return (f"\t(fp_circle\n\t\t(center {_fmt(x)} {_fmt(y)})\n\t\t(end {_fmt(x + r)} {_fmt(y)})\n"
+            f'\t\t(stroke\n\t\t\t(width 0.05)\n\t\t\t(type solid)\n\t\t)\n\t\t(fill yes)\n\t\t(layer "{layer}")\n\t)')
+
+
+def rpi_cap_footprint_text() -> str:
+    cx = RPI_CAP_AT + RPI_CAP_PAD[0] / 2 + 0.2
+    cy = RPI_CAP_PAD[1] / 2 + 0.175
+    return "\n".join([
+        *_head("C_0402_1005Metric_RPiWide", "0402 capacitor, the wide-gap land of Raspberry Pi's RP2350A minimal "
+               "design R4 (generic_capc1005x50_wide)", "capacitor 0402 RP2350", "smd", -cy - 0.8, cy + 0.8),
+        _rect(-0.5, -0.25, 0.5, 0.25, "F.Fab", 0.1), _rect(-cx, -cy, cx, cy, "F.CrtYd", 0.05),
+        *_smd_pads(RPI_CAP_AT, RPI_CAP_PAD), "\t(embedded_fonts no)", ")", ""])
+
+
+def rpi_inductor_footprint_text() -> str:
+    return "\n".join([
+        *_head("L_Abracon_AOTA-B201610", "Abracon AOTA-B201610S3R3-101-T, 2.0 x 1.6 mm, polarity dot at pad 1; "
+               "land of Raspberry Pi's RP2350A minimal design R4", "inductor Abracon AOTA RP2350", "smd", -1.9, 1.9),
+        _rect(-1.0, -0.8, 1.0, 0.8, "F.Fab", 0.1), _rect(-1.1, -0.9, 1.1, 0.9, "F.CrtYd", 0.05),
+        _dot(-0.7, 0.55, 0.1, "F.Fab"), _dot(-1.45, 0.0, 0.1, "F.SilkS"),
+        *_smd_pads(RPI_L_AT, RPI_L_PAD), "\t(embedded_fonts no)", ")", ""])
+
+
+# The exposed pads' via arrays (hardware review 2, N-1 and N-23), each written over KiCad's own footprint:
+# the stock file is read, its exposed pad's paste windows are replaced by windows clear of the vias,
+# and the vias are added as through pads of the exposed pad's number (copper only: no mask opening on
+# the bottom, so each is tented there; on the top they stand inside the pad's own mask opening).
+#
+# - The RP2354A's QFN-60 (pad 61): Raspberry Pi's "RP2350A QFN-60 Minimal Design Example" rev R4
+#   (2026-07-03, the KiCad board of "Hardware design with RP2350", read 2026-12-20), footprint
+#   rpi_rp2350a_vias: nine vias, 0.6 mm pad and 0.25 mm drill, on a 1.2 mm grid at the pad's center,
+#   and sixteen paste windows between them, copied here. The RP2350 data sheet (build 2026-11-19)
+#   calls the pad the chip's only ground ("Ground connection via central exposed pad", section 14.8)
+#   and section 6.3.8.1 asks for a "short-as-possible, low impedance GND path back to the QFN GND pad".
+# - The TPS7A4901 and TPS7A3001's HVSSOP-8 (pad 9): TI's land pattern example for the DGN package,
+#   SBVS121E pp.30 and 33 (DGN0008D 4225481/A and DGN0008G 4225480/C, identical): six 0.2 mm vias,
+#   two in the exposed pad at x = +-0.55 and four at y = +-1.22 under a 2 x 3 mm copper area the mask
+#   covers ("METAL COVERED BY SOLDER MASK"), joined to the exposed pad. SBVS121E section 11.1: "Connect
+#   the PowerPAD to any internal PCB ground planes using multiple vias directly under the device."
+#   Three paste windows clear of the two vias in the pad cover 56 % of it (the stock four, 65 %).
+RP2350_VIAS = [(x, y) for x in (-1.2, 0.0, 1.2) for y in (-1.2, 0.0, 1.2)]
+RP2350_VIA = (0.6, 0.25)
+RP2350_PASTE = [(-1.0, -1.0, -0.25, -0.25), (-1.0, 0.25, -0.25, 1.0), (0.25, -1.0, 1.0, -0.25), (0.25, 0.25, 1.0, 1.0),
+                (-1.65, -0.9, -1.25, -0.3), (-1.65, 0.3, -1.25, 0.9), (1.25, -0.9, 1.65, -0.3), (1.25, 0.3, 1.65, 0.9),
+                (-0.9, -1.65, -0.3, -1.25), (0.3, -1.65, 0.9, -1.25), (-0.9, 1.25, -0.3, 1.65), (0.3, 1.25, 0.9, 1.65),
+                (-1.65, -1.65, -1.4, -1.4), (1.4, -1.65, 1.65, -1.4), (-1.65, 1.4, -1.4, 1.65), (1.4, 1.4, 1.65, 1.65)]
+DGN_VIAS = [(-0.55, 0.0), (0.55, 0.0), (-0.55, -1.22), (0.55, -1.22), (-0.55, 1.22), (0.55, 1.22)]
+DGN_VIA = (0.5, 0.2)
+# TI's 2 x 3 mm copper area trimmed to 1.8 mm wide (Task 15f's first trial): 0.2 mm narrower, it leaves
+# the noise-reduction pin (6), boxed in on the outside by the input capacitor at pins 5 and 8, a
+# 0.15 mm way in under the part between the pins and the copper (gen_pcb.LDO_NR_IN); the vias stay.
+DGN_COPPER = (1.8, 3.0)
+DGN_PASTE = [(-0.7, -0.85, 0.7, -0.3), (-0.7, 0.3, 0.7, 0.85), (-0.2, -0.15, 0.2, 0.15)]
+# footprint written -> (stock library, stock footprint, exposed pad, vias, (via pad, drill), paste
+# windows, an extra copper-only pad of the exposed pad's number (w, h) or None)
+EP_VIAS = {
+    "QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm_RP2350Vias": ("Package_DFN_QFN", "QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm",
+                                                       "61", RP2350_VIAS, RP2350_VIA, RP2350_PASTE, None),
+    "HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias": ("Package_SO", "HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm",
+                                                        "9", DGN_VIAS, DGN_VIA, DGN_PASTE, DGN_COPPER),
+}
+STOCK_FP = Path("/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints")
+
+
+def ep_vias_footprint_text(name: str) -> str:
+    lib, stock, ep, vias, (vd, vdrill), paste, copper = EP_VIAS[name]
+    text = (STOCK_FP / f"{lib}.pretty" / f"{stock}.kicad_mod").read_text()
+    head, n = re.subn(r'^\(footprint "[^"]*"', f'(footprint "{name}"', text, count=1)
+    assert n == 1, stock
+    # the stock exposed pad's paste windows (unnumbered paste-only pads) go; the windows here replace them
+    body, n = re.subn(r'\t\(pad "" smd roundrect\n(?:\t\t.*\n)*?\t\)\n', "", head)
+    assert n >= 4, f"{stock}: {n} paste windows"
+    assert '(layers "F.Paste")' not in body, stock
+    body = re.sub(r'\t\(generator "[^"]*"\)\n\t\(generator_version "[^"]*"\)', '\t(generator "wl-xhub-gen")', body)
+    body = re.sub(r'\t\(descr "([^"]*)"\)', lambda m: f'\t(descr "{m.group(1)}; vias in the exposed pad (wl-xhub '
+                  f'hub_lib.EP_VIAS)")', body, count=1)
+    new = [f'\t(pad "" smd rect\n\t\t(at {_fmt((x0 + x1) / 2)} {_fmt((y0 + y1) / 2)})\n'
+           f'\t\t(size {_fmt(x1 - x0)} {_fmt(y1 - y0)})\n\t\t(layers "F.Paste")\n\t)' for x0, y0, x1, y1 in paste]
+    if copper:
+        new.append(f'\t(pad "{ep}" smd rect\n\t\t(at 0 0)\n\t\t(size {_fmt(copper[0])} {_fmt(copper[1])})\n'
+                   '\t\t(property pad_prop_heatsink)\n\t\t(layers "F.Cu")\n\t\t(zone_connect 2)\n\t)')
+    new += [f'\t(pad "{ep}" thru_hole circle\n\t\t(at {_fmt(x)} {_fmt(y)})\n\t\t(size {_fmt(vd)} {_fmt(vd)})\n'
+            f'\t\t(drill {_fmt(vdrill)})\n\t\t(property pad_prop_heatsink)\n\t\t(layers "*.Cu")\n'
+            '\t\t(remove_unused_layers no)\n\t\t(zone_connect 2)\n\t)' for x, y in vias]
+    i = body.index("\t(embedded_fonts")
+    return body[:i] + "\n".join(new) + "\n" + body[i:]
+
+
 # Each footprint written here: file name -> text.
 def footprints() -> dict[str, str]:
-    return {"HFBR_ST.kicad_mod": hfbr_footprint_text(), "DTS0008A.kicad_mod": dts_footprint_text()}
+    out = {"HFBR_ST.kicad_mod": hfbr_footprint_text(), "DTS0008A.kicad_mod": dts_footprint_text(),
+           "L_TDK_B82462G4.kicad_mod": b82462g4_footprint_text(),
+           "C_0402_1005Metric_RPiWide.kicad_mod": rpi_cap_footprint_text(),
+           "L_Abracon_AOTA-B201610.kicad_mod": rpi_inductor_footprint_text(),
+           "L_Bourns_SRP3212A.kicad_mod": srp3212a_footprint_text()}
+    out.update({f"{name}.kicad_mod": ep_vias_footprint_text(name) for name in EP_VIAS})
+    return out
 
 
 def write(libdir: Path = LIBDIR) -> list[Path]:

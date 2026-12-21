@@ -182,7 +182,9 @@ _CAPS = {
     ("220n", "Capacitor_SMD:C_0603_1608Metric"): "GRM188R71H224KAC4D",
     ("1u", "Capacitor_SMD:C_0603_1608Metric"): "GCM188R71E105KA64D",
     ("1u", "Capacitor_SMD:C_0805_2012Metric"): "GCM21BR71H105KA03L",
+    ("1u", "Capacitor_SMD:C_0402_1005Metric"): "KAM05CR71A105KH",  # KYOCERA AVX data sheet (2023-12-19): 0402, X7R, 10 V, 1.0 x 0.5 mm
     ("4.7u", "Capacitor_SMD:C_0402_1005Metric"): "ZRB15XR61A475ME01D",
+    ("4.7u", "wl-xhub:C_0402_1005Metric_RPiWide"): "ZRB15XR61A475ME01D",
     ("4.7u", "Capacitor_SMD:C_0805_2012Metric"): "GRM21BR71C475KE51L",
     ("10u", "Capacitor_SMD:C_0805_2012Metric"): "GRM21BZ71C106KE15L",
     ("4.7u 25V", "Capacitor_SMD:C_1206_3216Metric"): "GCM31CR71E475KA55K",
@@ -203,7 +205,11 @@ _CAPS = {
     ("470u 6.3V bipolar", "Capacitor_SMD:CP_Elec_8x10"):
         "UNVERIFIED: no bipolar 470 uF 6.3 V 8x10 mm part found at DigiKey on 2026-12-20 (XH-031)",
 }
-_INDUCTORS = {("2.2u", "Inductor_SMD:L_1210_3225Metric"): "SRP3212A-2R2M (its land pattern UNVERIFIED, XH-023)",
+# Each inductor on its maker's land pattern (hardware review 2, B-1; XH-023): L101 on Bourns' (hub_lib),
+# the link filters' LQM21PN on the stock 0805 (1.25 mm between 0.875 x 1.2 mm pads, 3.0 mm overall),
+# which is Murata's "recommended land dimensions" (1.2 mm between, 3.0 to 4.0 mm overall, 1.0 mm wide;
+# LQM21PN_C0 reference specification JELF243B_0014R-01, section 12.1).
+_INDUCTORS = {("2.2u", "wl-xhub:L_Bourns_SRP3212A"): "SRP3212A-2R2M",
               ("1u", "Inductor_SMD:L_0805_2012Metric"): "LQM21PN1R0MC0D"}
 
 

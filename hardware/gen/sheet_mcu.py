@@ -19,6 +19,7 @@ TITLE = "mcu"
 FILE = "mcu.kicad_sch"
 
 C0402 = "Capacitor_SMD:C_0402_1005Metric"
+C0402_WIDE = "wl-xhub:C_0402_1005Metric_RPiWide"
 C0603 = "Capacitor_SMD:C_0603_1608Metric"
 
 # GPIO -> net. Everything else on the MCU is in FIXED below or left unconnected (GPIO23-25, spare).
@@ -60,16 +61,18 @@ def mcu_nets() -> dict[str, str | None]:
 
 def build(s: Sheet) -> None:
     s.part("MCU_RaspberryPi", "RP2354A", "RP2354A", mcu_nets(),
-           "Package_DFN_QFN:QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm", "U", {"MPN": "RP2354A"})
+           "wl-xhub:QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm_RP2350Vias", "U", {"MPN": "RP2354A"})
     # Supplies: a 100 nF at each IOVDD, QSPI_IOVDD, USB_OTP_VDD and ADC_AVDD; the regulator's 4.7 uF x3.
     for _ in range(10):
         s.c("100n", "+3V3", "GND", C0402)
     for _ in range(3):
         s.c("100n", "+1V1", "GND", C0402)
-    s.c("4.7u", "+3V3", "GND", C0402)  # VREG_VIN
-    s.c("4.7u", "+1V1", "GND", C0402)  # VREG output
-    s.l("3.3u", "MCU_VREG_LX", "+1V1", "Inductor_SMD:L_Changjiang_FTC201610S",
-        {"MPN": "AOTA-B201610S3R3-101-T (polarity dot as the guide shows); footprint UNVERIFIED (XH-023)"})
+    # CIN, COUT and the inductor on Raspberry Pi's own lands (hub_lib.RPI_CAP_PAD, review 2's N-2 and
+    # N-21), the inductor's pin 1 (its polarity dot) at +1V1 as their minimal design R4 has it.
+    s.c("4.7u", "+3V3", "GND", C0402_WIDE)  # VREG_VIN (CIN)
+    s.c("4.7u", "+1V1", "GND", C0402_WIDE)  # VREG output (COUT)
+    s.l("3.3u", "+1V1", "MCU_VREG_LX", "wl-xhub:L_Abracon_AOTA-B201610",
+        {"MPN": "AOTA-B201610S3R3-101-T (pin 1, the polarity dot, at +1V1: RP2350A minimal design R4)"})
     s.r("33", "+3V3", "MCU_VREG_AVDD", "Resistor_SMD:R_0402_1005Metric")
     s.c("4.7u", "MCU_VREG_AVDD", "GND", C0402)
     s.flag("MCU_VREG_AVDD")

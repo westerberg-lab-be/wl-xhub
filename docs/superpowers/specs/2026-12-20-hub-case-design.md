@@ -60,7 +60,8 @@ case at one point, and the openings are small (§5). Being stock or custom chang
 - **One extruded-aluminum family** for the hub and the eye box [call: the family is chosen from a
   maker's catalog in the plan, Hammond- or Takachi-style, by these rules]: the same cross-section,
   different lengths, so both sit on one bracket with matching fixings.
-- **The hub's board** (245 × 115 mm, six layers since Task 15c) slides into the extrusion's rails. The
+- **The hub's board** (258 × 115 mm, six layers since Task 15c; 245 mm wide until Task 15f gave the booth's
+  panel connector its room on the front edge) slides into the extrusion's rails. The
   cross-section clears the tallest part (the XLR receptacles) with margin; the length is the board plus
   the panels.
 - **Quiet, by construction [call, each checked]:**
@@ -87,6 +88,17 @@ case at one point, and the openings are small (§5). Being stock or custom chang
   two locking sensor connectors and the four fiber ports. So no shell touches the panel's copper, and
   each shell's ground reaches the board only through the connector's own pins, as the schematic draws
   it. **This settles XH-040.**
+- **Cut-outs** (Task 15f; each from its maker's drawing, the panel 2.4 mm against each one's limit):
+
+  | Connector | Board position | Panel cut-out | Panel limit | Source |
+  |---|---|---|---|---|
+  | BNC J801-J805, Amphenol B6252HB | body's front face at the board's edge (y = 0) | Ø12.83 mm with a flat at 11.7 mm; 1/2-28 UNEF, 8.7 mm of thread | 3.2 mm max | Amphenol drawing B6252HB-NPP3G-75T, issue A, 10-11-01 (the 75 Ω part on the same HB body; the 50 Ω part's own drawing was not obtained, so its fit is UNVERIFIED, XH-031). Amphenol's catalog page (Farnell 2006) gives the same body but a 11.95 mm flat and a 5 mm limit; the panel takes the drawing's 11.7 mm and 3.2 mm. |
+  | XLR J701-J702, Neutrik NC3FAAH2 | panel's rear face 12.7 mm forward of pin 1 (y = 0) | Ø22 mm with two Ø3.2 mm screw holes at 19.8 mm | per Neutrik's data sheet | Neutrik NC3FAAH2 data sheet (read 2026-12-20) |
+  | Booth, Switchcraft EN3P9F26X | on the panel itself, in a room 28 mm wide and 13 mm deep behind it that no board part enters (`gen_pcb.BOOTH_ROOM`, `BOOTH_DEPTH`), its solder cups on a short harness to J901, the board's JST GH header, pin n to pin n | Ø15.5 mm with a flat at 14.8 mm | 4.8 mm (0.188 in) max | Switchcraft EN3 new product bulletin 602 (2023-03-23): 600 mating cycles minimum, bayonet lock; mate EN3C9M26X. Its nut's size was not read (UNVERIFIED). |
+
+  The booth connector is a 9-position EN3 (Switchcraft makes no 8-position female panel part); pin 9 is
+  unused. Hardware review 2's N-4 asked for a locking, high-cycle face connector: the board's JST GH
+  header, which stood 1.25 mm behind the edge, could not serve through a 2.4 mm panel.
 - **Outside face:** silkscreen labels, one per connector, in the names the console uses; no light
   sources.
 - **Checks [call]:** the panel is generated from the board's connector positions, so the holes cannot

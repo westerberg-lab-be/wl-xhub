@@ -2672,10 +2672,6 @@
 			(at 175.26 152.4 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Note" "inductor part UNVERIFIED (XH-023)"
-			(at 175.26 152.4 0)
-			(effects (font (size 1.27 1.27)) (hide yes))
-		)
 		(pin "1" (uuid "0e07c572-70ab-5f56-ba28-79e70129f473"))
 		(pin "2" (uuid "4f449765-02bb-5149-b8ce-59aae1171f2e"))
 		(instances
@@ -2985,10 +2981,6 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
-			(at 490.22 152.4 0)
-			(effects (font (size 1.27 1.27)) (hide yes))
-		)
-		(property "Note" "inductor part UNVERIFIED (XH-023)"
 			(at 490.22 152.4 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)

@@ -4498,7 +4498,7 @@
 			(at 441.452 129.54 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
 			(at 439.42 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -4506,7 +4506,7 @@
 			(at 439.42 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "GCM188R71H104KA57D"
+		(property "MPN" "GRM155R71C104KA88D"
 			(at 439.42 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -4557,7 +4557,7 @@
 			(at 497.332 129.54 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Inductor_SMD:L_1210_3225Metric"
+		(property "Footprint" "wl-xhub:L_Bourns_SRP3212A"
 			(at 495.3 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -4565,7 +4565,7 @@
 			(at 495.3 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "SRP3212A-2R2M (its land pattern UNVERIFIED, XH-023)"
+		(property "MPN" "SRP3212A-2R2M"
 			(at 495.3 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5647,7 +5647,7 @@
 			(at 385.572 215.9 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Inductor_SMD:L_Changjiang_FTC201610S"
+		(property "Footprint" "wl-xhub:L_TDK_B82462G4"
 			(at 383.54 213.36 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5655,7 +5655,7 @@
 			(at 383.54 213.36 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "B82462G4472M000 (SLVS493E Table 8-2); footprint UNVERIFIED (XH-023)"
+		(property "MPN" "B82462G4472M000 (SLVS493E Table 8-2; land pattern: TDK B82462G4 data sheet, June 2026, p.3)"
 			(at 383.54 213.36 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6296,7 +6296,7 @@
 			(at 309.37199999999996 276.86 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Inductor_SMD:L_Changjiang_FTC201610S"
+		(property "Footprint" "wl-xhub:L_TDK_B82462G4"
 			(at 307.34 274.32 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6304,7 +6304,7 @@
 			(at 307.34 274.32 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "B82462G4472M000 (SLVS493E Table 8-2); footprint UNVERIFIED (XH-023)"
+		(property "MPN" "B82462G4472M000 (SLVS493E Table 8-2; land pattern: TDK B82462G4 data sheet, June 2026, p.3)"
 			(at 307.34 274.32 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6974,7 +6974,7 @@
 			(at 40.132000000000005 342.90000000000003 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Package_SO:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm"
+		(property "Footprint" "wl-xhub:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
 			(at 38.1 340.36 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7452,7 +7452,7 @@
 			(at 451.61199999999997 342.90000000000003 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Package_SO:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm"
+		(property "Footprint" "wl-xhub:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
 			(at 449.58 340.36 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7930,7 +7930,7 @@
 			(at 151.89200000000002 373.38 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Package_SO:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm"
+		(property "Footprint" "wl-xhub:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
 			(at 149.86 370.84 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -8408,7 +8408,7 @@
 			(at 563.3720000000001 373.38 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Package_SO:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm"
+		(property "Footprint" "wl-xhub:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
 			(at 561.34 370.84 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)

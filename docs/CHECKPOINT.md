@@ -4,7 +4,7 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-20)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 16, 5b, 15b, 15c, 15d and 15e of 24 are done, all three boards routed and DRC-clean (the hub on six layers, its power on fills), Task 16's firmware
+to 16, 5b, 15b, 15c, 15d, 15e and 15f of 24 are done, all three boards routed and DRC-clean (the hub on six layers, its power on fills), Task 16's firmware
 built for the RP2354A but never run (no board exists). Nothing is ordered.** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
@@ -280,6 +280,22 @@ written yet, and its rev B board is still being laid out.
   star-point nets, alone and locked before the rest, prunes narrow taps and dangling copper. Twelve
   trials, the last clean; **the committed hub: DRC no error, no open connection, parity, every
   layout check passing.** EMC 87 findings (15d: 92); new XH-063 (C101 7.5 mm from U101's VCAP).
+- **(Task 15f) the second hardware review's fixes, the hub re-routed.** The Blocker and every
+  Important fixed through the generators: L102/L103 on TDK's B82462G4 land (and L101, L201 on their
+  makers'), the TPS65131's stage laid out again round them; nine vias in the RP2354A's exposed pad
+  and six in each TPS7A49/TPS7A30's (their footprints', XH-054 closed); the core regulator as
+  Raspberry Pi's reference (`fanout.core_regulator`); each analog LDO's 10 uF input and output at
+  pins 8 and 1, F.Cu, no via; the booth on a Switchcraft EN3P9F26X panel receptacle (600 cycles,
+  bayonet) on a harness to J901 (now a vertical GH) behind a 28 x 13 mm room, the board 258 mm wide
+  and the case spec's cut-outs; the BNC's shoulder confirmed at the edge on the 75 ohm sibling's
+  drawing only (-50 UNVERIFIED, XH-031); the inverter's loop closed on F.Cu; C303/C304 0402s at
+  their pins, C305 at AVDD pin 48; the comparator nodes 27 and 19 mm (87, 70). Minors: C109, C101/C103
+  (XH-063 closed), 1 ohm damping at each AFBR supply inductor; the rest filed (XH-064 to XH-069, and
+  in XH-059, XH-061, XH-031). `route_pcb.prune_dangling` now bridges a via the router ran past on one
+  layer. Six trials (13, 3, 3, 1, 0, 0 open); **the committed hub: DRC no error, no open connection,
+  parity, no dangling copper, every layout check passing;** the stand-in re-routed (its schematic
+  changed). EMC 89 findings (15e: 87; the new ones listed in `docs/hardware/parts.md`). Report:
+  `.superpowers/sdd/2026-12-19-wl-xhub/task-15f-report.md` (ignored).
 - **(Task 16) the hub's firmware, `firmware/hub` (`xhub-fw`).** Built for `thumbv8m.main-none-eabihf`,
   **never run.** `build.rs` takes every pin from `hardware/hub/pinmap.toml` (a missing net, the booth's
   four included, or a pin a PIO program cannot read fails the build). The library (`no_std`, host-tested
@@ -317,8 +333,9 @@ written yet, and its rev B board is still being laid out.
   default member).
 
 ## What is next
-1. Task 17 on `build-1`. Before the hub's fab output: XH-050, XH-054 and XH-063 if the PI wants
-   them first (each a re-placement and a router run). The hardware tasks wait for boards the PI orders, and Task 18 runs Task 16's firmware for
+1. Review 3 of the hub (on the board itself), then Task 17 on `build-1`. Before the hub's fab
+   output: XH-050 and XH-064 to XH-068 if the PI wants them first (each a re-placement or a rule,
+   and a router run). The hardware tasks wait for boards the PI orders, and Task 18 runs Task 16's firmware for
    the first time (XH-043 to XH-046 are its checks).
 2. At the first push, read CI's ngspice version and whether TI's site serves its model fetches
    (XH-033, XH-034).

@@ -3773,7 +3773,7 @@
 			(at 55.372 93.98 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Package_DFN_QFN:QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm"
+		(property "Footprint" "wl-xhub:QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm_RP2350Vias"
 			(at 53.34 91.44 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5200,7 +5200,7 @@
 			(at 141.732 162.56 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
+		(property "Footprint" "wl-xhub:C_0402_1005Metric_RPiWide"
 			(at 139.7 160.02 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5259,7 +5259,7 @@
 			(at 197.61200000000002 162.56 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
+		(property "Footprint" "wl-xhub:C_0402_1005Metric_RPiWide"
 			(at 195.58 160.02 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5318,7 +5318,7 @@
 			(at 253.49200000000002 162.56 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Inductor_SMD:L_Changjiang_FTC201610S"
+		(property "Footprint" "wl-xhub:L_Abracon_AOTA-B201610"
 			(at 251.46 160.02 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5326,7 +5326,7 @@
 			(at 251.46 160.02 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "AOTA-B201610S3R3-101-T (polarity dot as the guide shows); footprint UNVERIFIED (XH-023)"
+		(property "MPN" "AOTA-B201610S3R3-101-T (pin 1, the polarity dot, at +1V1: RP2350A minimal design R4)"
 			(at 251.46 160.02 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5340,7 +5340,7 @@
 			)
 		)
 	)
-	(global_label "MCU_VREG_LX"
+	(global_label "+1V1"
 		(shape bidirectional)
 		(at 251.46 156.21 0)
 		(effects (font (size 1.27 1.27)) (justify left))
@@ -5350,7 +5350,7 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "+1V1"
+	(global_label "MCU_VREG_LX"
 		(shape bidirectional)
 		(at 251.46 163.83 0)
 		(effects (font (size 1.27 1.27)) (justify left))

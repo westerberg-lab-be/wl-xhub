@@ -43,8 +43,20 @@ footprint's pads, so a symbol, a footprint and this page cannot disagree silentl
 | Ambient light sensor | Texas Instruments | OPT4001DTSR | SBOS993A, December 2021, revised December 2022 | amb |
 | Pico 2 (adapter) | Raspberry Pi | Pico 2 | Raspberry Pi Pico 2 Datasheet, build d4e0f1799616, 03/07/2026 | adapter |
 
-Not read, and UNVERIFIED until they are (XH-023): the passives' own data sheets (inductors; the
-capacitors' bias derating, XH-058; the TPS65131's rectifiers are the 40 V DFLS140, read below, not
+Read in Task 15f (2026-12-20; hardware review 2's B-1, N-21): the inductors' own data sheets and land
+patterns. TDK's B82462G4 (L102, L103; data sheet of June 2026, p.3, "Dimensional drawing and layout
+recommendation": body 6.3 x 6.3 mm max, pads 1.5 x 2.4 mm with outer edges 7 mm apart), on its own
+footprint `wl-xhub:L_TDK_B82462G4`; Bourns' SRP3212A (L101, below); Abracon's AOTA-B201610S3R3-101-T
+(L201; rev A, 2024-09-13, p.4: 2.0 x 1.6 mm; its recommended land 1.0 x 1.6 mm pads 1.0 mm apart),
+on Raspberry Pi's own land for it (0.7 x 1.7 mm at +-0.7 mm, their RP2350A minimal design R4), which
+covers each terminal, as the RP2350 data sheet's section 6.3.8 asks that layout be followed; Murata's
+LQM21PN1R0MC0D (L401, L402; JELF243B_0014R-01, p.2 and section 12.1: 2.0 x 1.25 mm, lands 1.0 wide,
+1.2 mm apart, 3.0 to 4.0 mm overall), which KiCad's 0805 inductor footprint matches (1.25 mm apart,
+3.0 overall, 1.2 tall); and KYOCERA AVX's KAM05CR71A105KH (C303, C304, the ADC's REGCAP 1 uF; data
+sheet 2023-12-19: 0402, X7R, 10 V, 1.0 x 0.5 mm). `tests/test_layout.py`
+(`test_lands_fit_the_parts_ordered`) holds each inductor's courtyard to its body, and each connector's
+part number to its footprint. Not read, and UNVERIFIED until they are (XH-023): the other passives'
+own data sheets (the capacitors' bias derating, XH-058; the TPS65131's rectifiers are the 40 V DFLS140, read below, not
 SLVS493E Table 8-2's MBRM120), the stock footprints' land patterns against each package drawing, and
 the connectors and switch (XH-022, XH-028). Every fitted passive on the hub carries a part number
 (Task 15e, the review's M-10; `hardware/gen/hub_common.py`, from DigiKey's records of 2026-12-20,
@@ -57,9 +69,16 @@ forward, drills 1.6 (4x) and 1.2 (2x), and the panel's rear face 12.7 mm forward
 BNC's hole pattern, from Amphenol RF's BNC catalog (the footprint's own source, Farnell 612848, 2006,
 "Commercial Right Angle P.C. Board Mount Jack", B6252H5 to H8): two 2.01 mm holes 10.16 mm apart,
 two 0.89 mm 2.54 apart, 5.08 mm behind, which the footprint matches; the B6252HB's own drawing was
-refused (amphenolrf.com, HTTP 403, 2026-12-20), so the part itself stays UNVERIFIED. Task 13's unread
-parts (XH-031): the BNC (its own drawing) and RJ45 receptacles, the booth connector and its board
-header, the 1N4004GP, 1N4148W and BAT54S diodes, the 22 uF and 470 uF electrolytics,
+refused (amphenolrf.com, HTTP 403, 2026-12-20), so the part itself stays UNVERIFIED. Task 15f
+(review 2's N-5) read the drawing of its 75 ohm sibling on the same HB body, Amphenol
+B6252HB-NPP3G-75T issue A (10-11-01, the copy element14 serves): the posts 7.6 mm (REF) behind the
+body's front face, which the footprint puts 7.62 mm behind the board's edge, so the body's face, the
+shoulder the panel's inner face rests against, stands at the edge (y = 0) within 0.02 mm; "MAX.
+PANEL THICKNESS=3.2mm", so the 2.4 mm panel fits, with 8.7 mm of 1/2-28 UNEF thread; the panel hole
+Ø12.83 mm with a flat at 11.7 mm. That holds for the -50 part only if its body is the same, which
+its own drawing would show: UNVERIFIED until it is read (XH-031). Task 13's unread
+parts (XH-031): the BNC (its own drawing) and RJ45 receptacles, the booth face connector's nut and
+its harness, the 1N4004GP, 1N4148W and BAT54S diodes, the 22 uF and 470 uF electrolytics,
 and the 2512 feed resistors' power rating. The P12 feed resistors' value is IEC 61938's, which was
 not read (XH-004).
 
@@ -426,11 +445,15 @@ rating GATE to ANODE 15 V". EN tied to ANODE: always on.
   the MCU that would clock EN/SYNC is powered by this converter (XH-024). Output capacitance
   (Task 15e, the hardware review's I-6): "minimum effective output capacitance 40 uF" (section 6.3;
   8.2.2.2.3, p.25, three 22 uF in its example), so three 22 uF 25 V X7R 1210 (C110, C111, C148), the
-  first against VOS and PGND (section 10.1). Their capacitance at 5 V bias is UNVERIFIED (XH-058): the
+  first against VOS and PGND (section 10.1); a 100 nF 0402 (C109) straight across VIN (6) and PGND
+  (4), the input loop's smallest (Task 15f, review 2's N-15; section 10.1, "placed as close as possible
+  to the VIN and PGND pins"). Their capacitance at 5 V bias is UNVERIFIED (XH-058): the
   maker's derating curve was not read. Three hold 40 uF if each keeps 61 % at 5 V (ARITH). L101 is
-  Bourns SRP3212A-2R2M (review M-10: 2 A saturation or more): DigiKey's listing, read 2026-12-20,
-  gives "Current - Saturation (Isat) 4.8A", "DCR 73mOhm Max", 1210; Bourns' own sheet and its land
-  pattern against the stock 1210 footprint were not read (XH-023).
+  Bourns SRP3212A-2R2M (review M-10: 2 A saturation or more). Bourns' data sheet (REV. 10/26, p.1):
+  2.2 uH +-20 %, DCR 61 mOhm typical and 73 max, Irms 4.0 A, Isat 4.8 A; p.2, body 3.2 x 2.5 mm and
+  a "Recommended Layout" 3.7 mm overall and 2.8 mm tall with 0.7 to 1.7 mm between the pads. Task
+  15f (review 2's N-21) drew `wl-xhub:L_Bourns_SRP3212A` to it, 1.2 mm between pads: the stock 1210
+  land it stood on left a quarter of each terminal off its pad.
 - **TPS65131** (SLVS493E): "Application input voltage range ... 2.7 5.5 V" (p.4); VPOS "The maximum
   recommended output voltage at the boost converter is 15 V", VNEG "The minimum recommended output
   voltage at the inverting converter is -15 V", Equations 1 and 2 with VREF 1.213 V (p.13); the
@@ -438,7 +461,11 @@ rating GATE to ANODE 15 V". EN tied to ANODE: always on.
   mode enable ... (0 V: disabled, VIN: enabled)" (Table 5-1, p.3), so neither converter skips pulses
   at an audio rate. Input capacitance at least 4.7 uF at INP and at INN (8.2.2.3.1, p.14), the parts
   "as close as possible" (section 9.1): C115 at the INN pins (C114 at L102) and the -14 V
-  capacitors C125/C126 at D102's anode (Task 15e, review I-7). The rectifiers are DFLS140-7 (Diodes Inc. DS30446 Rev. 9-2,
+  capacitors C125/C126 at D102's anode (Task 15e, review I-7). Task 15f (review 2's B-1 and N-6):
+  L102 and L103 on TDK's own land (above), the stage laid out again round them (`gen_pcb.BOOST`), and
+  C125/C126 under the part beside C115, their ground pads joined to C115's on F.Cu (2.8 mm), so the
+  inverter's switching loop (C115, the switch from INN to LN, D102, C125/C126) closes on the top
+  layer on the digital side, not through the planes. The rectifiers are DFLS140-7 (Diodes Inc. DS30446 Rev. 9-2,
   August 2022: "VRRM 40 V", "IO 1.1 A", PowerDI123), not Table 8-2's 20 V MBRM120: each sees about
   19 V (VIN + 14 V) reverse (review M-9).
 - **TPS7A4901** (SBVS121E): "VREF Internal reference ... 1.176 1.188 1.212 V" (p.6); "Adjustable
@@ -633,10 +660,20 @@ over design section 5.3's 20 us, with no part on the hub to trim; test L4 measur
 
 ### The booth connector (design section 5.6)
 
-On the face, an 8-pin locking circular connector: an M12 A-coded 8-pin panel receptacle with wire
-leads is the candidate, its drawing not read (UNVERIFIED, XH-031); on the board, a JST GH 8-pin header
-(SM08B-GHS-TB, KiCad's footprint, UNVERIFIED, XH-031) that its leads plug into. Each plug shorts its
-presence pin to its return inside its shell.
+On the face (Task 15f, review 2's N-4, an engineering call): a Switchcraft EN3P9F26X, a 9-position
+female EN3 panel receptacle with solder cups, bayonet-locking, "Minimum 600 insertion / withdrawal
+cycles" (Switchcraft EN3 new product bulletin 602, 2023-03-23); its panel cut-out Ø15.5 mm with a flat
+at 14.8 mm and a panel up to 0.188 in (4.8 mm), so the case's 2.4 mm circuit-board panel takes it
+(case spec §6). The mating cord plug is an EN3C9M (male, 26 AWG). Switchcraft makes no 8-position
+female panel part, so pin 9 is unused. On the board, a vertical JST GH 8-pin header, J901
+(BM08B-GHS-TBT, JST's GH drawing not read, UNVERIFIED, XH-031), behind a room on the front edge kept
+free for the receptacle (`gen_pcb.BOOTH_ROOM` 28 mm wide, `BOOTH_DEPTH` 13 mm deep; the nut's size is
+not in the bulletin, UNVERIFIED); a short harness joins the receptacle's cups to J901, pin n to pin
+n. Each plug shorts its presence pin to its return inside its shell. The receptacle's shell is
+thermoplastic (the bulletin: "Panel connector shells & locking disk: Thermoplastic UL94V-0"), so no
+shell is grounded at the panel. Pins 4 (GND) and 7 (AGND) must never be joined in the cable or the
+device it serves: that would bond the two grounds a second time, outside the star point (review 2's
+N-12).
 
 #### Booth connector pinout
 
@@ -655,8 +692,8 @@ The lever returns to AGND, its position being an analog channel; the button to G
 15e, review I-5): the digital pins at the header's right end (pin 1 is rightmost as it stands, turned
 180 degrees, on the front edge), the analog pins at its left, the spare between them; the ground split
 runs under the spare, so no line of either side crosses it at the front. The header's two solder tabs
-are on no net, one over each ground. The face connector's own pin numbers are wired to these by the
-harness, whose drawing waits on the connector (XH-031). Each of pins 2, 3 and 5: an ESD2CAN24 to GND at the connector, 10 kOhm to BOOTH_5V, 10 kOhm in series to the MCU (GPIO18
+are on no net, one over each ground. The receptacle's pins 1 to 8 are wired to J901's 1 to 8 by the
+harness, whose drawing waits on the receptacle's nut and the case (XH-031). Each of pins 2, 3 and 5: an ESD2CAN24 to GND at the connector, 10 kOhm to BOOTH_5V, 10 kOhm in series to the MCU (GPIO18
 BUTTON_N, GPIO19 LEVER_PRESENT_N, GPIO20 BUTTON_PRESENT_N), and a BAT54S at the MCU side to GND and to
 BOOTH_5V (UNVERIFIED, XH-031): a cable at +-15 V drives 1.5 mA at most, the pin held within 0.3 V of
 the clamps (typical Schottky drop, not read). The switch's FAULT is GPIO21, BOOTH_FAULT_N.
@@ -858,6 +895,12 @@ and the USB shield are on CASE; the board's mounting pad bonds the case there. T
 for one strap to the booth's grounding scheme, is on the case, not the board, and is left open until
 test B2 decides.
 
+Two ways a cable can bond the grounds a second time, outside the star point (hardware review 2's N-12
+and N-13, Task 15f): a booth device or cable that joins the booth connector's pins 4 (GND) and 7
+(AGND); and a mic cable whose pin 1 (AGND) is tied to its plug's shell, which meets the XLR's G
+contact on CASE. Neither is drawn here; the lab's booth cables and mic cables must keep each pair
+apart (the mic cable's shell open from pin 1).
+
 ## Simulation (Task 14)
 
 **SIMULATION, not measurement**: what the parts' models predict for the circuit KiCad's netlist
@@ -940,9 +983,10 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
   `tests/test_layout.py` reads as analog. Vias 0.6/0.3
   mm, none in a pad or its paste opening; parts' own holes from 0.2 mm (the TPS65131's thermal vias;
   PCBWay drills 0.15 mm); copper 0.5 mm from the edge (PCBWay asks 0.3 mm).
-- **The hub** (245 x 115 mm, six layers; the PI's ruling of 2026-12-19, "Go straight to 6 layers";
-  Task 15c). The 13 panel connectors on the front edge, mating faces at its line, left to right: XLR
-  J701-J702, BNC J801-J805, the booth header J901 (1.25 mm in, for its mounting pads' edge clearance),
+- **The hub** (258 x 115 mm since Task 15f, 245 mm before; six layers; the PI's ruling of 2026-12-19,
+  "Go straight to 6 layers"; Task 15c). The 13 panel connectors on the front edge, mating faces at its
+  line, left to right: XLR J701-J702, BNC J801-J805, the booth's EN3 receptacle (on the panel, not the
+  board: a room 28 mm wide and 13 mm deep kept free for it, its harness header J901 just behind),
   the ambient cable's RJ45 J1001, the Versatile Link pair U401-U402, the ST transmitters U503-U504; the
   outline and these positions are Task 15's. The fiber transmitters are housed parts; their light
   leaves only into the fiber.
@@ -981,8 +1025,11 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
   - **Generated copper** (`hardware/gen/fanout.py`, laid locked before the router runs): a via beside
     every surface pad whose net has its plane there (each decoupling capacitor's and each ESD part's
     ground pad has its own, XH-050, XH-051); the RP2354A's +1V1 pins through vias inside its pin ring
-    and a ring on In2.Cu under it, its +3V3 pins through vias, its exposed pad joined to pin 47 (no
-    via may stand in a pad: XH-054); the USB pair drawn whole on F.Cu, 0.18 mm lines 0.22 mm apart,
+    and a ring on In2.Cu under it, its +3V3 pins through vias, its exposed pad on nine vias of its
+    own footprint (Task 15f, review 2's N-1: Raspberry Pi's RP2350A minimal design R4, a 3 x 3 array
+    of 0.6/0.25 mm vias at 1.2 mm, `hub_lib.RP2350_VIAS`), and each TPS7A49/TPS7A30's on TI's six
+    (SBVS121E's DGN land pattern example; XH-054 closed: the vias are the footprints' own pads, and
+    no routed via stands in a pad); the USB pair drawn whole on F.Cu, 0.18 mm lines 0.22 mm apart,
     through its resistors and its ESD part to the receptacle, both lines the same length within
     0.1 mm; the TPS65131's and the LDOs' power pins joined to their parts at full width. Task 15d
     added the RP2354A's whole fan-out (a stub from every pin with a net, a via for each signal that
@@ -999,7 +1046,17 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     input; MIC2_PH through its sense amplifier's input to C717 and R713; and the TPS65131's -14V pin
     15 into its fill. Each switcher fill lies under a rule area of its outline that no other net's
     track or via may enter (`board_rules.FILL_NETS`). A +12V_A pad takes no via where +5V_A's fill
-    lies over In3.Cu (C802's stood in a ring of +12V_A of its own); the router joins it.
+    lies over In3.Cu (C802's stood in a ring of +12V_A of its own); the router joins it. Task 15f
+    (review 2) added the RP2354A's core regulator laid as Raspberry Pi's reference
+    (`fanout.core_regulator`: CIN across VREG_VIN and PGND, the switching node out between the
+    capacitors' pads to the inductor on F.Cu alone, VREG_FB fed from COUT's pad over CIN, both
+    grounds to two adjacent vias, VREG_AVDD's filter on its own ground via, a cut-out in In1.Cu under
+    the node); each analog regulator's input and output 10 uF joined to pins 8 and 1 on F.Cu, its NR
+    pin in under the part to its capacitor; the buck's 100 nF across VIN and PGND and its NR/SS pin
+    to C112; each ideal-diode controller's anode pins joined under its body; the inverter's input
+    and output capacitors' grounds joined on F.Cu; U104's FBN pin's way out; and the joins Task 15f's
+    trials left open: C213 to +1V1's ring (a via and In2.Cu), BOOTH_5V from U901 to C902 and from
+    D904 to D905, P12VN_FB from R120 to R121, and AMB_DSCLP from D1002 to U1002.
   - **The USB pair's impedance** (`tools/usb_impedance.py`, ARITH from the closed-form edge-coupled
     microstrip formulas, solder mask not counted):
 
@@ -1031,7 +1088,15 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     its XTAL pad, C217 and C218 against its pads; C215 at VREG_FB; fiducials FID1 to FID3 at (3.5,
     111.5), (241.5, 62) and (3.5, 24); the test points beside their nets' parts, the ADC's lines'
     six north of the corridor's mouth; C1002 placed before the other decouplers, at the ambient
-    load switch's output.
+    load switch's output. Task 15f (review 2): L102 and L103 on TDK's land and the TPS65131's stage
+    laid out again round them (`gen_pcb.BOOST`); the core regulator's five parts at the RP2354A's
+    pins (`fanout.CORE_REG`); each analog regulator's 10 uF input and output capacitors at pins 8
+    and 1 and its NR capacitor above it (`LDO_CAPS`, `LDO_NR_CAP`); C303 and C304 (REGCAP1, REGCAP2)
+    as 0402s beside REFIO's, C305 against AVDD pin 48 (`ADC_CAPS`); C109 across U103's VIN and PGND,
+    C112 over its NR/SS pin; C101 and C103 under their controllers' VCAP and EN pins; R502 and R507
+    at the corridor's north mouth on the analog side and the comparator U502 north of its digital
+    mouth, TP305 moved to the south mouth; the booth's room on the front edge (28 x 13 mm) with J901
+    behind it, which widened the board to 258 mm.
   - **Routing** (`hardware/gen/route_pcb.py`, KiCadRoutingTools at `3235ba66`, F.Cu, In2.Cu and
     B.Cu, one run at a time, 2026-12-20). **The hub is routed** (six layers, power on fills). Task
     15c's ten trials left 1 to 11 open at the RP2354A's pins; Task 15d's nine, from the generated
@@ -1051,7 +1116,14 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     every via and stub the router did not use, refilling each pass and keeping any whose removal
     would open a connection (XH-057 closed). The committed board: no DRC error, no open connection,
     schematic parity, no dangling copper, and every check in `tests/test_layout.py` passes. DRC's
-    warnings are the silkscreen and library notes the other boards have.
+    warnings are the silkscreen and library notes the other boards have. Task 15f re-routed it after
+    the second review's fixes, in six trials: 13, 3, 3, 1, 0 and 0 open. The generator now lays the
+    joins the first four left open (C213, BOOTH_5V, P12VN_FB, AMB_DSCLP). The fifth had none open but
+    kept a locked fan-out via of ADC_FRSTDATA that the router's track ran past on F.Cu alone, which
+    `prune_dangling` could not delete without opening the line; it now lays short tracks of the
+    line's width inside such a via's pad, from its center to each track end under it, and deletes the
+    via (`route_pcb._bridge_via`). The sixth is the committed board: no DRC error, no open
+    connection, schematic parity, no dangling copper, every check in `tests/test_layout.py` passing.
   - **The EMC check** (kicad-happy 2.1.0, on the routed board; Task 15e's run, 87 findings against
     Task 15d's 92): no ADC digital line off its plane; no BNC, XLR or booth-header ESD finding
     (ES-001 gone: the booth's ESD parts now stand at J901's pins, XH-055 closed); the USB pair on
@@ -1063,7 +1135,14 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     to 5.2 mm from a via (DC-003: C103 is U102's charge-pump capacitor and C806/C809 the TIAs'
     feedback capacitors, none with a ground pad; C105/C106 are the bulk 470 uF, XH-050); and the
     TIAs' AGND guards on F.Cu at 57 and 59 % fill (GP-004: each guard holds its channel's own
-    tracks by design, review I-3).
+    tracks by design, review I-3). Task 15f's run (89 findings): DC-001 gone (C101 now under U101's
+    VCAP pin) and C103 off DC-003; the TIAs' nets off BE-001 (R502/R507 moved). New: MCU_VREG_LX at
+    80 % plane coverage (GP-001), which is the In1.Cu cut-out under the switching node that Raspberry
+    Pi's layout asks for (RP2350 data sheet, Figure 27); D901, the booth's ESD part, with one ground
+    via within 3 mm (ES-002); P14_VIN, ADC_JOYX and MIC2_COLD near the board's edge (BE-001), and
+    EXP_SCLK near J201 (CK-003), from the wider board's new placement; RP-001's list of nets without
+    a ground via within 1 mm of a layer change moved with the routing (22 nets, as before). The
+    rest is as Task 15e found it.
 - **The ambient sensor's board** (34 x 34 mm, two layers): the RJ45 at one corner, the OPT4001 on
   the opposite edge, a GND pour on B.Cu. Routed, DRC clean.
 - **The stand-in's adapter** (64 x 80 mm, two layers): the four fiber ports on the front edge, the

@@ -29,6 +29,7 @@ from sheet_power import test_point
 TITLE = "adc"
 FILE = "adc.kicad_sch"
 
+C0402 = "Capacitor_SMD:C_0402_1005Metric"
 C0603 = "Capacitor_SMD:C_0603_1608Metric"
 C0805 = "Capacitor_SMD:C_0805_2012Metric"
 
@@ -61,8 +62,9 @@ def build(s: Sheet) -> None:
     # REGCAP1, REGCAP2 1 uF each (SBAS642A pin functions, pp.5-6).
     s.c("10u", "ADC_REFIO", "AGND", C0805)
     s.c("10u", "ADC_REFCAP", "AGND", C0805)
-    s.c("1u", "ADC_REGCAP1", "AGND", C0603)
-    s.c("1u", "ADC_REGCAP2", "AGND", C0603)
+    # 0402s, so both stand in the row at their pins with REFIO's and REFCAP's (Task 15f, review 2's N-17)
+    s.c("1u", "ADC_REGCAP1", "AGND", C0402)
+    s.c("1u", "ADC_REGCAP2", "AGND", C0402)
     for _ in range(4):  # 1 uF at each AVDD pin (section 10, p.51), and 10 uF for the rail
         s.c("1u", "+5V_A", "AGND", C0603)
     s.c("10u", "+5V_A", "AGND", C0805)

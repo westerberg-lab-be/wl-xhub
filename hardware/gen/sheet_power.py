@@ -35,6 +35,13 @@ COUT = "22u 25V"
 # 40 V VRRM and 1.1 A IF(AV) (p.2), PowerDI123, the large pad the cathode (p.4, "Suggested Pad
 # Layout": X1 2.40 cathode, X 1.05 anode), KiCad's D_PowerDI-123 alike.
 RECTIFIER = ("DFLS140", {"MPN": "DFLS140-7"})
+# The TPS65131's inductors, TDK's B82462G4 (6.3 x 6.3 x 3.0 mm; Isat 1.8 A min, 2.2 A typ; 40 mOhm max;
+# B82462G4 data sheet, June 2026, p.4), on TDK's own land pattern (p.3; hardware review 2, B-1).
+L_SWITCHER = "wl-xhub:L_TDK_B82462G4"
+L_SWITCHER_MPN = "B82462G4472M000 (SLVS493E Table 8-2; land pattern: TDK B82462G4 data sheet, June 2026, p.3)"
+# The analog LDOs' HVSSOP-8 with TI's thermal vias in and beside the exposed pad (SBVS121E p.30; review
+# 2, N-23): hub_lib.EP_VIAS.
+LDO_FP = "wl-xhub:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
 BULK = "Capacitor_THT:CP_Radial_D10.0mm_P5.00mm"
 
 
@@ -80,8 +87,8 @@ def build(s: Sheet) -> None:
            "Package_DFN_QFN:Texas_RPU0010A_VQFN-HR-10_2x2mm_P0.5mm", "U", {"MPN": "TPS62913RPUR"})
     s.c("10u 25V", "VBUS", "GND", C1206)
     s.c("10u 25V", "VBUS", "GND", C1206)
-    s.c("100n", "VBUS", "GND")
-    s.l("2.2u", "P5V0_SW", "+5V0", "Inductor_SMD:L_1210_3225Metric")
+    s.c("100n", "VBUS", "GND", "Capacitor_SMD:C_0402_1005Metric")  # across VIN and PGND (gen_pcb, N-15)
+    s.l("2.2u", "P5V0_SW", "+5V0", "wl-xhub:L_Bourns_SRP3212A")  # Bourns' own layout (hub_lib)
     s.c(COUT, "+5V0", "GND", C1210)
     s.c(COUT, "+5V0", "GND", C1210)
     s.r("52.3k", "+5V0", "P5V0_FB")  # VOUT = 0.8 V x (1 + 52.3k/10k) = 4.98 V (ARITH)
@@ -108,8 +115,7 @@ def build(s: Sheet) -> None:
     s.flag("P14_VIN")
     s.c("4.7u", "+5V0", "GND", C0805)  # C1
     s.c("4.7u", "+5V0", "GND", C0805)  # C2
-    s.l("4.7u", "+5V0", "P14_LP", "Inductor_SMD:L_Changjiang_FTC201610S",
-        {"MPN": "B82462G4472M000 (SLVS493E Table 8-2); footprint UNVERIFIED (XH-023)"})
+    s.l("4.7u", "+5V0", "P14_LP", L_SWITCHER, {"MPN": L_SWITCHER_MPN})
     s.two("D_Schottky", RECTIFIER[0], "+14V", "P14_LP", "Diode_SMD:D_PowerDI-123", "D", RECTIFIER[1])  # K, A
     s.r("909k", "+14V", "P14_FBP")  # VPOS = 1.213 V x (1 + 909k/86.6k) = 13.95 V (ARITH)
     s.r("86.6k", "P14_FBP", "GND")
@@ -120,8 +126,7 @@ def build(s: Sheet) -> None:
     s.c("7.5p", "P14_FBN", "-14V")  # C10
     s.c("10n", "P14_CP", "GND")  # C6
     s.c("4.7n", "P14_CN", "GND")  # C7
-    s.l("4.7u", "P14_LN", "GND", "Inductor_SMD:L_Changjiang_FTC201610S",
-        {"MPN": "B82462G4472M000 (SLVS493E Table 8-2); footprint UNVERIFIED (XH-023)"})
+    s.l("4.7u", "P14_LN", "GND", L_SWITCHER, {"MPN": L_SWITCHER_MPN})
     s.two("D_Schottky", RECTIFIER[0], "P14_LN", "-14V", "Diode_SMD:D_PowerDI-123", "D", RECTIFIER[1])  # K, A
     for rail in ("+14V", "-14V"):
         for _ in range(4):  # C4, C5: 4 x 4.7 uF each (Table 8-2)
@@ -137,7 +142,7 @@ def build(s: Sheet) -> None:
         s.part("wl-xhub", "TPS7A4901", "TPS7A4901",
                {"8": "+14V", "5": "+14V", "6": f"P{tag}_NR", "3": None, "7": None, "1": rail,
                 "2": f"P{tag}_FB", "4": "AGND", "9": "AGND"},
-               "Package_SO:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm", "U", {"MPN": mpn})
+               LDO_FP, "U", {"MPN": mpn})
         s.c("10u 25V", "+14V", "AGND", C1206)
         s.c("10u 25V", rail, "AGND", C1206)
         s.c("10n", f"P{tag}_NR", "AGND")
@@ -148,7 +153,7 @@ def build(s: Sheet) -> None:
     s.part("wl-xhub", "TPS7A3001", "TPS7A3001",
            {"8": "-14V", "5": "-14V", "6": "P12VN_NR", "3": None, "7": None, "1": "-12V_A",
             "2": "P12VN_FB", "4": "AGND", "9": "AGND"},
-           "Package_SO:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm", "U", {"MPN": "TPS7A3001DGNR"})
+           LDO_FP, "U", {"MPN": "TPS7A3001DGNR"})
     s.c("10u 25V", "-14V", "AGND", C1206)
     s.c("10u 25V", "-12V_A", "AGND", C1206)
     s.c("10n", "P12VN_NR", "AGND")

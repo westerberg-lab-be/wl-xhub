@@ -2756,7 +2756,7 @@
 			(at 243.33200000000002 53.339999999999996 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
 			(at 241.3 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2764,7 +2764,7 @@
 			(at 241.3 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "GCM188R71E105KA64D"
+		(property "MPN" "KAM05CR71A105KH"
 			(at 241.3 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2815,7 +2815,7 @@
 			(at 299.212 53.339999999999996 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
 			(at 297.18 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2823,7 +2823,7 @@
 			(at 297.18 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "GCM188R71E105KA64D"
+		(property "MPN" "KAM05CR71A105KH"
 			(at 297.18 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)

@@ -100,23 +100,29 @@ def board(name: str) -> dict:
             net = kid(pad, "net")
             size = kid(pad, "size")
             pads.append({"num": pad[1], "x": ax, "y": ay, "net": net[-1] if net else None,  # (net "NAME")
-                         "w": float(size[1]), "h": float(size[2]), "shape": pad[3],
+                         "w": float(size[1]), "h": float(size[2]), "shape": pad[3], "type": pad[2],
+                         "local": (lx, ly),
                          "angle": float(pat[3]) if len(pat) > 3 else 0.0})  # a pad's angle is the board's
-        courtyard = []
+        courtyard, fab = [], []
         for tag in ("fp_line", "fp_rect", "fp_poly", "fp_circle", "fp_arc"):
             for g in kids(fp, tag):
                 layer = kid(g, "layer")
-                if layer and layer[1] in ("F.CrtYd", "B.CrtYd"):
+                into = {"F.CrtYd": courtyard, "B.CrtYd": courtyard, "F.Fab": fab}.get(layer[1]) if layer else None
+                if into is not None and tag != "fp_circle":  # a fab drawing's circle is its pin-1 dot
                     for sub in g:
                         if isinstance(sub, list) and sub and sub[0] in ("start", "end", "center", "mid"):
-                            courtyard.append((float(sub[1]), float(sub[2])))
+                            into.append((float(sub[1]), float(sub[2])))
                         if isinstance(sub, list) and sub and sub[0] == "pts":
-                            courtyard += [(float(p[1]), float(p[2])) for p in kids(sub, "xy")]
+                            into += [(float(p[1]), float(p[2])) for p in kids(sub, "xy")]
+                elif into is courtyard:
+                    for sub in g:
+                        if isinstance(sub, list) and sub and sub[0] in ("start", "end", "center", "mid"):
+                            into.append((float(sub[1]), float(sub[2])))
         sheetfile = kid(fp, "sheetfile")
         attr = kid(fp, "attr") or []
         fps[props["Reference"]] = {
             "lib_id": fp[1], "value": props.get("Value"), "x": x, "y": y, "rot": rot % 360,
-            "layer": kid(fp, "layer")[1], "pads": pads, "courtyard_local": courtyard,
+            "layer": kid(fp, "layer")[1], "pads": pads, "courtyard_local": courtyard, "fab_local": fab,
             "net_tie": kid(fp, "net_tie_pad_groups"), "sheetfile": sheetfile[1] if sheetfile else None,
             "board_only": "board_only" in attr,
         }
@@ -280,11 +286,11 @@ def test_routed_from_the_current_placement(name):
 # ref -> (rotation, the footprint-local coordinate of its mating face along the axis that turns to
 # the board's -y, how far inside the front edge (y = 0) that face sits). Every rotation used turns that
 # axis so the face lands at y_part - face. The faces are read from each footprint's own drawing
-# (hardware/gen/gen_pcb.py, HUB_FRONT); the booth header is the one inside, by 1.25 mm, to keep its
-# mounting pads 0.5 mm from the edge.
+# (hardware/gen/gen_pcb.py, HUB_FRONT). The booth's face connector is a panel-mount EN3 on a harness to
+# J901 (review 2's N-4; test_booth_face_connector_has_its_room), so J901 is not on the edge.
 PANEL = {
     "hub": {"J701": (90, 12.7, 0), "J702": (90, 12.7, 0), "J801": (0, -12.7, 0), "J802": (0, -12.7, 0),
-            "J803": (0, -12.7, 0), "J804": (0, -12.7, 0), "J805": (0, -12.7, 0), "J901": (180, 2.45, 1.25),
+            "J803": (0, -12.7, 0), "J804": (0, -12.7, 0), "J805": (0, -12.7, 0),
             "J1001": (0, -8.0, 0), "U401": (90, 9.4, 0), "U402": (90, 9.4, 0), "U503": (90, 8.89, 0),
             "U504": (90, 8.89, 0)},
     "amb": {"J101": (0, -8.0, 0)},
@@ -296,11 +302,11 @@ PANEL = {
 def test_every_panel_connector_on_the_front_edge(name):
     b = board(name)
     fps = b["fps"]
-    # The design's list (section 10) on the hub: 2 XLR, 5 BNC, the booth, the ambient cable, 2 Versatile
-    # Link and 2 ST; each is in PANEL, none twice.
+    # The design's list (section 10) on the hub: 2 XLR, 5 BNC, the ambient cable, 2 Versatile Link and
+    # 2 ST; each is in PANEL, none twice (the booth's is on the panel itself, its room tested below).
     if name == "hub":
         kinds = [fps[r]["lib_id"].split(":")[1].split("_")[0] for r in PANEL["hub"]]
-        assert sorted(kinds) == sorted(["Jack", "Jack", "BNC", "BNC", "BNC", "BNC", "BNC", "JST", "RJ45",
+        assert sorted(kinds) == sorted(["Jack", "Jack", "BNC", "BNC", "BNC", "BNC", "BNC", "RJ45",
                                         "Broadcom", "Broadcom", "HFBR", "HFBR"]), kinds
     for ref, (rot, face, inset) in PANEL[name].items():
         fp = fps[ref]
@@ -1001,7 +1007,7 @@ LX_MM = 4.5  # the RP2354A's VREG_LX pin to its inductor's pad (centres): the sw
 
 def test_vreg_lx_laid_whole():
     """(Task 15d) The core regulator's switching node runs from the RP2354A's VREG_LX pin to its
-    inductor's pad as locked F.Cu laid before the router ran (fanout.vreg_lx), the inductor within
+    inductor's pad as locked F.Cu laid before the router ran (fanout.core_regulator), the inductor within
     LX_MM of the pin."""
     b = board("hub")
     ends, _ = _locked("hub")
@@ -1149,7 +1155,7 @@ def _net_copper(net):
 # ADS8588S (SBAS642A section 11.1, p.52; Figure 11-1): REFIO's and REFCAP's 10 uF "directly connected"
 # on the top layer with no via, the REGCAPs' 1 uF close, 1 uF at each AVDD pin and at DVDD.
 ADC_REF_MM = 1.0     # a reference pin's pad to its capacitor's pad, copper to copper
-ADC_REGCAP_MM = 5.0  # REGCAP2's capacitor stands one row out (gen_pcb.ADC_CAPS)
+ADC_REGCAP_MM = 1.0  # REGCAP2's capacitor, an 0402 in the row beside REFIO's since Task 15f (review 2's N-17: 5.1 mm)
 ADC_SUPPLY_MM = 5.0  # an AVDD or DVDD pin's pad to a 1 uF's pad
 
 
@@ -1366,3 +1372,296 @@ def test_no_dangling_copper(name, tmp_path):
                 if v["type"] in ("via_dangling", "track_dangling")]
     assert not dangling, "\n".join(dangling)
 
+
+
+# --------------------------------------------------------------------------------------------------
+# The second hardware review's findings (Task 15f; .superpowers/sdd/2026-12-19-wl-xhub/hub-review-2.md)
+# --------------------------------------------------------------------------------------------------
+
+def _local_box(pts):
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _mpn(ref) -> str:
+    import gen_pcb
+    return gen_pcb.read_netlist("hub")[ref].fields.get("MPN", "")
+
+
+# Each inductor's body, length by width in mm, from its maker's data sheet: the part its MPN names, which
+# PCBWay's turnkey assembly buys (review 2's B-1: a 6.3 mm part on a 2.0 mm land).
+INDUCTOR_BODY = {
+    "B82462G4": (6.3, 6.3),      # TDK B82462G4 data sheet (June 2026) p.3, "Size 6.3 x 6.3 x 3.0"
+    "AOTA-B201610": (2.0, 1.6),  # Abracon AOTA-B201610S3R3-101-T, revision A (2024-09-13), p.4
+    "SRP3212A": (3.2, 2.5),      # Bourns SRP3212A data sheet, REV. 10/26, p.2
+    "LQM21PN": (2.0, 1.25),      # Murata LQM21PN_C0 reference specification JELF243B_0014R-01, p.2
+}
+
+
+def _plain(s: str) -> str:
+    return re.sub(r"[^A-Z0-9]", "", s.upper())
+
+
+def test_lands_fit_the_parts_ordered():
+    """(Review 2's B-1) Every inductor's MPN is one whose body INDUCTOR_BODY gives from its data sheet,
+    and its courtyard holds that body; every connector with an MPN stands on a footprint named for that
+    part, and each inductor's and connector's courtyard holds its own drawn body (F.Fab)."""
+    b = board("hub")
+    bad = []
+    for ref, fp in sorted(b["fps"].items()):
+        if not re.match(r"^[LJ]\d", ref):
+            continue
+        cx0, cy0, cx1, cy1 = _local_box(fp["courtyard_local"])
+        if fp["fab_local"]:
+            fx0, fy0, fx1, fy1 = _local_box(fp["fab_local"])
+            if fx0 < cx0 - 1e-6 or fy0 < cy0 - 1e-6 or fx1 > cx1 + 1e-6 or fy1 > cy1 + 1e-6:
+                bad.append(f"{ref}: its drawn body overhangs its courtyard")
+        mpn = _mpn(ref).split(" ")[0]
+        if ref.startswith("L"):
+            body = next((v for k, v in INDUCTOR_BODY.items() if mpn.startswith(k)), None)
+            if body is None:
+                bad.append(f"{ref}: MPN {mpn!r} has no body from its data sheet (INDUCTOR_BODY)")
+                continue
+            court = sorted((cx1 - cx0, cy1 - cy0))
+            if court[0] < min(body) or court[1] < max(body):
+                bad.append(f"{ref}: courtyard {court[1]:.2f} x {court[0]:.2f} mm for a {body[0]} x {body[1]} mm {mpn}")
+        elif mpn and _plain(mpn) not in _plain(fp["lib_id"]):
+            bad.append(f"{ref}: MPN {mpn} on {fp['lib_id']}")
+    assert not bad, "\n".join(bad)
+
+
+# Each exposed pad's vias, by footprint: the RP2354A's 3 x 3 (review 2's N-1; hub_lib.RP2350_VIAS), the
+# TPS7A49/TPS7A30's six (hub_lib.DGN_VIAS), the TPS65131's 3 x 3 at 0.975 mm (TI's RGE land pattern
+# example 4219013/A, SLVS493E, April 2022: KiCad's ThermalVias footprint).
+EP_VIA_COUNT = {"QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm_RP2350Vias": 9,
+                "HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias": 6,
+                "VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_ThermalVias": 9}
+
+
+def test_exposed_pads_have_their_vias():
+    """(Review 2's N-1, N-23) Every IC's exposed pad (a pad at least 1 mm square at the part's center)
+    has the number of through vias EP_VIA_COUNT states for its footprint, each on its net and inside
+    the pad or the copper area of the same number round it (TI's DGN land: two in the pad, four in
+    the area beyond it)."""
+    b = board("hub")
+    bad, seen = [], set()
+    for ref, fp in sorted(b["fps"].items()):
+        eps = [p for p in fp["pads"] if p["type"] == "smd" and len(fp["pads"]) > 4 and min(p["w"], p["h"]) >= 1.0
+               and math.hypot(*p["local"]) < 0.6]
+        for ep in eps:
+            name = fp["lib_id"].split(":")[1]
+            seen.add(name)
+            want = EP_VIA_COUNT.get(name)
+            copper = [c for c in fp["pads"] if c["type"] == "smd" and c["num"] == ep["num"]]
+            vias = [q for q in fp["pads"] if q["type"] == "thru_hole" and q["num"] == ep["num"]
+                    and any(abs(q["local"][0] - c["local"][0]) <= c["w"] / 2 and abs(q["local"][1] - c["local"][1]) <= c["h"] / 2
+                            for c in copper)]
+            if want is None or len(vias) != want or any(q["net"] != ep["net"] for q in vias):
+                bad.append(f"{ref} ({name}): {len(vias)} vias in its exposed pad, {want} stated")
+    assert {"QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm_RP2350Vias", "HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"} <= seen, seen
+    assert not bad, "\n".join(bad)
+
+
+def _within(pad, pt, slack=1e-3) -> bool:
+    turned = round(pad["angle"]) % 180 == 90
+    hw, hh = ((pad["h"], pad["w"]) if turned else (pad["w"], pad["h"]))
+    return abs(pt[0] - pad["x"]) <= hw / 2 + slack and abs(pt[1] - pad["y"]) <= hh / 2 + slack
+
+
+def _on_seg(pt, a, b_, r) -> bool:
+    ax, ay, bx, by = *a, *b_
+    L2 = (bx - ax) ** 2 + (by - ay) ** 2
+    t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((pt[0] - ax) * (bx - ax) + (pt[1] - ay) * (by - ay)) / L2))
+    return math.dist(pt, (ax + t * (bx - ax), ay + t * (by - ay))) <= r
+
+
+def _touches(pad, seg) -> bool:
+    """Whether a track (p0, p1, width) reaches into a pad's copper: its nearest point to the pad's center
+    within the pad, widened by half the track's width."""
+    (ax, ay), (bx, by), w = seg
+    L2 = (bx - ax) ** 2 + (by - ay) ** 2
+    t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((pad["x"] - ax) * (bx - ax) + (pad["y"] - ay) * (by - ay)) / L2))
+    return _within(pad, (ax + t * (bx - ax), ay + t * (by - ay)), w / 2)
+
+
+def _fcu_joined(net, a, z) -> bool:
+    """Whether pads `a` and `z` are joined by F.Cu tracks of `net` alone: no via, no other pad, between."""
+    segs = [(p0, p1, w) for n, layer, w, p0, p1 in board("hub")["tracks"] if n == net and layer == "F.Cu"]
+    todo = [i for i, s in enumerate(segs) if _touches(a, s)]
+    seen = set(todo)
+    while todo:
+        i = todo.pop()
+        p0, p1, w = segs[i]
+        if _touches(z, segs[i]):
+            return True
+        for j, (q0, q1, v) in enumerate(segs):
+            if j not in seen and any(_on_seg(e, *other, max(w, v) / 2 + 1e-3)
+                                     for e, other in ((p0, (q0, q1)), (p1, (q0, q1)), (q0, (p0, p1)), (q1, (p0, p1)))):
+                seen.add(j)
+                todo.append(j)
+    return False
+
+
+def _core_parts():
+    """The RP2354A's core regulator, by role: CIN and COUT (4.7 uF on +3V3 and on +1V1), the inductor."""
+    fps = board("hub")["fps"]
+    nets = {r: {p["net"] for p in fp["pads"]} for r, fp in fps.items() if fp["sheetfile"] == "mcu.kicad_sch"}
+    cin = next(r for r, n in nets.items() if r.startswith("C") and fps[r]["value"] == "4.7u" and n == {"+3V3", "GND"})
+    cout = next(r for r, n in nets.items() if r.startswith("C") and fps[r]["value"] == "4.7u" and n == {"+1V1", "GND"})
+    ind = next(r for r, n in nets.items() if r.startswith("L") and "MCU_VREG_LX" in n)
+    return cin, cout, ind
+
+
+CORE_PIN_MM = 1.0  # CIN's pads to VREG_VIN (49) and PGND (47), copper to copper; COUT's to the inductor's
+
+
+def test_core_regulator_as_its_reference_layout():
+    """(Review 2's N-2; RP2350 data sheet section 6.3.8, Figure 26) CIN against VREG_VIN and its PGND,
+    the switching node on F.Cu alone, COUT against the inductor's output, VREG_FB taken from COUT's pad,
+    each of those joins F.Cu with no via, and no In1.Cu copper under the switching node."""
+    import gen_pcb
+    b = board("hub")
+    cin, cout, ind = _core_parts()
+    pin = {n: _pad("U201", n) for n in ("47", "48", "49", "50")}
+    assert (pin["47"]["net"], pin["48"]["net"], pin["49"]["net"], pin["50"]["net"]) == ("GND", "MCU_VREG_LX", "+3V3", "+1V1")
+    lx = _pads_on(ind, "MCU_VREG_LX")[0]
+    bad = []
+    for a, z, what in ((pin["49"], _pads_on(cin, "+3V3")[0], "CIN to VREG_VIN"),
+                       (pin["47"], _pads_on(cin, "GND")[0], "CIN to PGND"),
+                       (_pads_on(ind, "+1V1")[0], _pads_on(cout, "+1V1")[0], "COUT to the inductor")):
+        if _gap(a, z) > CORE_PIN_MM:
+            bad.append(f"{what}: {_gap(a, z):.2f} mm")
+    for net, a, z, what in (("+3V3", pin["49"], _pads_on(cin, "+3V3")[0], "VREG_VIN"),
+                            ("GND", pin["47"], _pads_on(cin, "GND")[0], "PGND"),
+                            ("GND", _pads_on(cin, "GND")[0], _pads_on(cout, "GND")[0], "CIN's and COUT's grounds"),
+                            ("MCU_VREG_LX", pin["48"], lx, "VREG_LX"),
+                            ("+1V1", _pads_on(ind, "+1V1")[0], _pads_on(cout, "+1V1")[0], "the inductor's output"),
+                            ("+1V1", pin["50"], _pads_on(cout, "+1V1")[0], "VREG_FB")):
+        if not _fcu_joined(net, a, z):
+            bad.append(f"{what} not joined on F.Cu alone")
+    if _net_copper("MCU_VREG_LX")[1]:
+        bad.append("a via on the switching node")
+    # the switching node beyond the pin: the inductor's LX pad and every end of its track outside pin 48
+    node = [(lx["x"], lx["y"])] + [e for t_ in _net_copper("MCU_VREG_LX")[0] if t_[1] == "F.Cu"
+                                   for e in (t_[3], t_[4]) if not _within(pin["48"], e)]
+    cut = [z for z in b["zones"] if z["rule_area"] and "In1.Cu" in z["layers"]
+           and all(gen_pcb._inside(np.array(z["pts"]), x, y, 0.0) for x, y in node)]
+    if not cut:
+        bad.append("no In1.Cu cut-out under the switching node")
+    under = [net for net, poly in _fill_under(b["zones"], "In1.Cu") if gen_pcb._inside(poly, lx["x"], lx["y"], 0.0)]
+    if under:
+        bad.append(f"In1.Cu fill under {ind}'s switching pad: {under}")
+    assert not bad, "\n".join(bad)
+
+
+LDO_CAP_MM = 1.0  # a TPS7A49/TPS7A30's IN (8) and OUT (1) pins to their capacitors' pads, copper to copper
+
+
+def test_ldo_capacitors_at_their_pins():
+    """(Review 2's N-3; SBVS121E section 9.1.3: "as close to the pin as possible, on the same side as the
+    device; do not use vias") Each analog regulator's 10 uF input and output capacitors stand within
+    LDO_CAP_MM of pins 8 and 1, joined on F.Cu alone, the output capacitor's ground to pin 4 the same."""
+    import gen_pcb
+    comps = gen_pcb.read_netlist("hub")
+    bad = []
+    for u in ("U105", "U106", "U107", "U108"):
+        cin, cout = gen_pcb.ldo_caps(comps, u)
+        vin, vout = _pad(u, "8")["net"], _pad(u, "1")["net"]
+        for pin, cap, net in ((_pad(u, "8"), cin, vin), (_pad(u, "1"), cout, vout), (_pad(u, "4"), cout, "AGND")):
+            (cp,) = _pads_on(cap, net)
+            if _gap(pin, cp) > LDO_CAP_MM:
+                bad.append(f"{u} pin {pin['num']}: {cap} {_gap(pin, cp):.2f} mm")
+            if not _fcu_joined(net, pin, cp):
+                bad.append(f"{u} pin {pin['num']} to {cap} not on F.Cu alone")
+    assert not bad, "\n".join(bad)
+
+
+# The TPS65131's input capacitor's ground pad to the nearest -14 V capacitor's, and to each one's, center
+# to center (review 2's N-6: 16 mm, through the planes)
+INVERTER_GROUND_MM = (3.5, 4.5)
+
+
+def test_inverter_loop_closes_on_top():
+    """(Review 2's N-6, I-7's residue) The inverter's hot loop closes on F.Cu: the 4.7 uF at its INN pins
+    and the -14 V output capacitors at D102 have their ground pads within INVERTER_GROUND_MM (the
+    nearest, then each), joined by F.Cu, not through the planes 16 mm apart."""
+    b = board("hub")
+    inn = [_pad("U104", n) for n in ("5", "6")]
+    cin = min((r for r, fp in b["fps"].items() if r.startswith("C") and fp["value"].startswith("4.7u")
+               and {p["net"] for p in fp["pads"]} == {"+5V0", "GND"}),
+              key=lambda r: min(_gap(_pads_on(r, "+5V0")[0], q) for q in inn))
+    an = _pads_on("D102", "-14V")[0]
+    outs = [r for r, fp in b["fps"].items() if r.startswith("C") and {p["net"] for p in fp["pads"]} == {"-14V", "GND"}
+            and math.dist((_pads_on(r, "-14V")[0]["x"], _pads_on(r, "-14V")[0]["y"]), (an["x"], an["y"])) <= NEG_CAP_MM]
+    assert len(outs) >= 2, outs
+    g = _pads_on(cin, "GND")[0]
+    far = {r: math.dist((g["x"], g["y"]), (_pads_on(r, "GND")[0]["x"], _pads_on(r, "GND")[0]["y"])) for r in outs}
+    bad = []
+    if min(far.values()) > INVERTER_GROUND_MM[0]:
+        bad.append(f"the nearest -14 V capacitor's ground {min(far.values()):.1f} mm from {cin}'s")
+    for r in outs:
+        q = _pads_on(r, "GND")[0]
+        if far[r] > INVERTER_GROUND_MM[1]:
+            bad.append(f"{r}'s ground {far[r]:.1f} mm from {cin}'s")
+        if not _fcu_joined("GND", g, q):
+            bad.append(f"{r}'s ground not joined to {cin}'s on F.Cu")
+    assert not bad, "\n".join(bad)
+
+
+CMP_NODE_MM = 30.0  # a photodiode comparator's divider node's whole track (review 2's N-7: 87 and 70 mm)
+ADC_CORNER_MM = 2.0  # the ADC's corner AVDD pin (48) to its own 1 uF, copper to copper (review 2's N-17)
+SMALL_CAP_MM = 2.0   # the buck's 100 nF across VIN and PGND (N-15); an LM74700's VCAP capacitor (N-22)
+
+
+def test_second_review_minors_at_their_pins():
+    """(Review 2's N-7, N-15, N-17, N-22) The comparator dividers' nodes short, their long runs the TIA's
+    low-impedance outputs; the ADC's REGCAP2 capacitor against its pin and a 1 uF at its corner AVDD
+    pin; a 100 nF straight across the buck's VIN and PGND; each ideal-diode controller's VCAP
+    capacitor across its VCAP (1) and EN (3, tied to its anode) pins."""
+    b = board("hub")
+    bad = []
+    for net in ("PD1_CMP", "PD2_CMP"):
+        tracks, vias = _net_copper(net)
+        length = sum(math.dist(t[3], t[4]) for t in tracks)
+        if length > CMP_NODE_MM:
+            bad.append(f"{net}: {length:.1f} mm of track, {len(vias)} vias")
+    pin48 = _pad("U301", "48")
+    caps = [r for r, fp in b["fps"].items() if r.startswith("C") and fp["value"] == "1u"
+            and {p["net"] for p in fp["pads"]} == {"+5V_A", "AGND"}]
+    near = min(caps, key=lambda r: _gap(pin48, _pads_on(r, "+5V_A")[0]))
+    if _gap(pin48, _pads_on(near, "+5V_A")[0]) > ADC_CORNER_MM or not _fcu_joined("+5V_A", pin48, _pads_on(near, "+5V_A")[0]):
+        bad.append(f"U301 pin 48: {near} {_gap(pin48, _pads_on(near, '+5V_A')[0]):.2f} mm")
+    small = [r for r, fp in b["fps"].items() if r.startswith("C") and fp["value"] == "100n"
+             and {p["net"] for p in fp["pads"]} == {"VBUS", "GND"}
+             and _gap(_pads_on(r, "VBUS")[0], _pad("U103", "6")) <= SMALL_CAP_MM
+             and _gap(_pads_on(r, "GND")[0], _pad("U103", "4")) <= SMALL_CAP_MM]
+    if not small:
+        bad.append("no 100 nF across U103's VIN (6) and PGND (4)")
+    for u in ("U101", "U102"):
+        cap = next(r for r, fp in b["fps"].items() if r.startswith("C")
+                   and {p["net"] for p in fp["pads"]} == {_pad(u, "1")["net"], _pad(u, "3")["net"]})
+        for n in ("1", "3"):
+            q = _pads_on(cap, _pad(u, n)["net"])[0]
+            if _gap(_pad(u, n), q) > SMALL_CAP_MM:
+                bad.append(f"{u} pin {n}: {cap} {_gap(_pad(u, n), q):.2f} mm")
+    assert not bad, "\n".join(bad)
+
+
+def test_booth_face_connector_has_its_room():
+    """(Review 2's N-4) The booth's face connector, a panel-mount EN3 (gen_pcb.BOOTH_FACE), has a room
+    BOOTH_ROOM wide and BOOTH_DEPTH deep behind the front edge that no part reaches, between the panel
+    connectors either side, and its harness header J901 stands just behind that room."""
+    import gen_pcb
+    b = board("hub")
+    y0 = b["outline"][1]
+    front = sorted(bx for bx in (courtyard_box(fp) for fp in b["fps"].values() if fp["courtyard_local"])
+                   if bx[1] < y0 + gen_pcb.BOOTH_DEPTH)
+    gaps, right = [], front[0][2]
+    for bx in front[1:]:
+        if bx[0] - right >= gen_pcb.BOOTH_ROOM - 1e-6:
+            gaps.append((right, bx[0]))
+        right = max(right, bx[2])
+    j = courtyard_box(b["fps"]["J901"])
+    rooms = [(x0, x1) for x0, x1 in gaps if x0 <= j[0] and j[2] <= x1]
+    assert rooms, f"no {gen_pcb.BOOTH_ROOM} mm room at the front with J901 behind it: {gaps}"
+    assert y0 + gen_pcb.BOOTH_DEPTH <= j[1] <= y0 + gen_pcb.BOOTH_DEPTH + 2.0, j
