@@ -4,7 +4,7 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-23)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 16, 5b, 15b, 15c, 15d, 15e, 15f, 15g, 15h and 15i of 24 are done, all three boards routed and DRC-clean (the hub on six layers, its power on fills), Task 16's firmware
+to 16, 5b, 15b, 15c, 15d, 15e, 15f, 15g, 15h, 15i and 15j of 24 are done, and Task 17's fab files; all three boards routed and DRC-clean (the hub on six layers, its power on fills), Task 16's firmware
 built for the RP2354A but never run (no board exists). Nothing is ordered. The hub's case is chosen (Task 15h, on the PI's "Keep board, wider case" of 2026-12-21): Takachi AUPE66-36-16, a side-profile case, the 258 mm board on standoffs (case spec §5).** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
@@ -185,18 +185,18 @@ written yet, and its rev B board is still being laid out.
   now 19 tests (the 11 new ones each hand-broken), `tests/test_hardware_docs.py` 5. Parts unread:
   XH-031.
 - **(Task 14) the analog chains and the pack swap in ngspice (SIMULATION).** `hardware/spice/`:
-  `gen_benches.py` writes seven benches from KiCad's netlist (`netlist.py`; `--check`), each a region of
+  `gen_benches.py` writes eight benches from KiCad's netlist (`netlist.py`; `--check`), each a region of
   the schematic from the nets it names out to the rails, every part on a model or the generator stops;
   `run.py` runs one in a temporary folder and refuses any ngspice error; `models.py` fetches the makers'
   models at test time, held to SHA-256 (OPA2197, THAT 1512, TLV3502, TPS7A4901, TPS7A3001: none may be
   redistributed, none committed); `standins.lib` holds our labeled stand-ins (the ADS8588S's input and
   16 kHz filter, the converters averaged, LM74700, IRLML0030, diodes, ESD2CAN24, INA181's inputs).
-  `tests/test_spice.py` (10 tests, each hand-broken): mic with the FIR −0.058/+0.012 dB 20 Hz-20 kHz,
+  `tests/test_spice.py` (11 tests, each hand-broken): mic with the FIR −0.058/+0.012 dB 20 Hz-20 kHz,
   71.4 dB down at 130 kHz (R = 2 would give 50.6 at 80 kHz, short of 60); phantom 10.367 V at 4.8 mA,
   12.047 open (P12 limits UNVERIFIED, XH-004); Shook gain 0.9999998, open input 17 µV; joystick and
-  lever 19.98 µs against 20 (no margin, XH-021); PD one rise and one fall on a 1 ms ramp with 176.9 µV of
+  lever 19.98 µs against 20 (no margin, XH-021); PD one rise and one fall on a 1 ms ramp with 202.9 µV of
   noise against the TIA's own 142.9; the pack pulled at 5.96 W of most-case load, the other at 7.2 V and
-  6.6 V, each cable's fuse and resistor in place: bus 6.609/5.943 V, buck EN 1.061/0.954 V against 0.93, no rail moves 1 %. The mic chain is two
+  6.6 V, each cable's fuse and resistor in place: bus 6.609/5.943 V, buck EN 1.122/1.009 V against 0.93 (Task 15j's divider), no rail moves 1 %. The mic chain is two
   benches cut at the THAT's output, as ngspice-47 will not solve THAT's and TI's models together
   (XH-036). Figures: `docs/hardware/parts.md`, "Simulation". New: ngspice (`wl.yaml`, `ci.yml`,
   `docs/dependencies.md`; XH-033, XH-034); XH-009 closed; XH-035 the swap's builder figures.
@@ -337,6 +337,19 @@ written yet, and its rev B board is still being laid out.
   BNC's order notes (parts.md); m-2 filed (XH-087). XH-080 closed: the order's assembly drawing,
   `hardware/hub/fab/hub-assembly.pdf`, by `hardware/gen/assembly_drawing.py`. Routed once: DRC no error,
   no open connection, parity. Report: `.superpowers/sdd/2026-12-19-wl-xhub/task-15i-report.md` (ignored).
+- **(Task 15j) the fifth hardware review's fixes, one re-route, and the files for PCBWay.** I-1: a coupling
+  check, `hardware/gen/coupling.py` (`tests/test_coupling.py`): the noisy nets, the sensitive nets, 0.5 mm of
+  spacing and each group's allowed length stand in `board_rules.py` alone, which writes the same spacing into
+  the board's DRC rules, so the router holds it too; it found 16 pairs on the board review 5 read, none now.
+  100 pF at each comparator input (C507, C508; 0.7 µs, CALC). m-1: the feeds' clamps stay DFLS140 (the DFLS130L's leakage
+  would read as phantom current). m-2, m-3: D103 (+12V_PH to +14V), D104 (-14V to -12V_A), D105 (a 12 V TVS on
+  -12V_A), with `mic_fault.cir`. m-4: the undervoltage lockout off at 5.30 V and on at 7.14 V at the bus (ARITH;
+  R107, R108, R122 to the buck's PG; parts.md, "The rails"): a pack under about 7.1 V runs a hub but does not
+  start one. I-3: a notch over each XLR hole for its PUSH tab (case spec §6), and the board goes into the
+  case tilted. I-2: `hardware/gen/gen_fab.py` writes `hardware/{hub,amb,standin}/fab/` through the pinned
+  `export_fab.py`, the BOM from the schematic's part numbers and `hardware/gen/parts_bought.csv`; two part numbers
+  were wrong (parts.md, "What PCBWay buys"). Report:
+  `.superpowers/sdd/2026-12-19-wl-xhub/task-15j-report.md` (ignored).
 - **(Task 16) the hub's firmware, `firmware/hub` (`xhub-fw`).** Built for `thumbv8m.main-none-eabihf`,
   **never run.** `build.rs` takes every pin from `hardware/hub/pinmap.toml` (a missing net, the booth's
   four included, or a pin a PIO program cannot read fails the build). The library (`no_std`, host-tested
@@ -370,13 +383,13 @@ written yet, and its rev B board is still being laid out.
   `slow_threshold_819_set_by_command` shows why); `SimBoard` models it and the session tests it (preflight F3b).
 - The checks, from the repository's root, in one chain before every commit (with rustup's `cargo` on
   `PATH`; `tests/test_crc.py` runs it too):
-  `set -o pipefail; cargo test 2>&1 | grep "test result" && cargo build --release -p xhub-fw -p xhub-standin --target thumbv8m.main-none-eabihf 2>&1 | tail -2 && XHUB_REQUIRE_TOOLS=1 pytest -q 2>&1 | tail -5 && python3 tools/make_golden.py --check && wl-check . && python3 hardware/gen/gen_hub.py --check && python3 hardware/spice/gen_benches.py --check`
+  `set -o pipefail; cargo test 2>&1 | grep "test result" && cargo build --release -p xhub-fw -p xhub-standin --target thumbv8m.main-none-eabihf 2>&1 | tail -2 && XHUB_REQUIRE_TOOLS=1 pytest -q 2>&1 | tail -5 && python3 tools/make_golden.py --check && wl-check . && python3 hardware/gen/gen_hub.py --check && python3 hardware/spice/gen_benches.py --check && python3 hardware/gen/gen_fab.py --check && python3 hardware/gen/coupling.py`
   CI runs the same target build. `cargo test` includes the hub firmware's host tests (`xhub-fw` is a
   default member).
 
 ## What is next
-1. Task 17 on `build-1`: the fab package, with the assembly drawing (already written) and parts.md's
-   BNC notes for PCBWay; review 4 let XH-075 to XH-078, XH-081 to XH-083 and XH-085 stay open for the
+1. The rest of Task 17 on `build-1`: `docs/bring-up.md` and the whole-build review (the fab files are done; after any
+   change of a board or a part, `python3 hardware/gen/gen_fab.py` and `assembly_drawing.py`); review 4 let XH-075 to XH-078, XH-081 to XH-083 and XH-085 stay open for the
    first order. The case's panel and cover are cut only after XH-084's figures are confirmed on the
    received case, and no pack goes into unit 1 without the fused cable (case spec §7); bring it up first
    on a current-limited supply. XH-050 and XH-064 to XH-068 if the PI wants them first. The hardware tasks wait for boards the PI
@@ -386,6 +399,8 @@ written yet, and its rev B board is still being laid out.
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI
+**A pack under about 7.1 V (7.43 V at worst) will not start a stopped hub**, though it still carries a running one
+(Task 15j): the price of never restarting on an empty pack. Tell him with the merge ask.
 **Freerouting is GPL-3.0** (its repository's `LICENSE`, read 2026-12-20): asked with Task 15b's report whether it may route a committed board; until then it runs as a trial only (`docs/dependencies.md`). LTspice (closed) is used at his direction, by hand only.
 ngspice's license was approved by the PI on 2026-12-19 ("Approve"; `docs/decisions.md`). **XH-020 is decided** (the PI,
 2026-12-19): the mics stay on ±5 V and the FIR equalizes the ADC's filter per hub from A2 (Task 14 built
