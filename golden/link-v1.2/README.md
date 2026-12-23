@@ -11,10 +11,10 @@ state in every frame; the layout flag in byte 2; LEVER_THRESH, opcode 3; slow-wo
 and 24-28; and the hub's debounce of the two inputs. This file stands alone: nothing here needs
 v1.1's README. v1.1's set (`golden/link-v1.1/`) is final and unchanged; the hub speaks v1.2 only.
 
-**Stability: provisional** (`wl.yaml`, `hub-link-golden-v1.2`). The format was agreed with wl-sync
-on 2026-12-19 (§8); the set becomes stable once wl-sync has read these cases and the rules below
-and agrees them (`docs/asks/wl-sync.md`). Until then a case may still change, in this folder, and
-every change is named in the commit that makes it.
+**Stability: stable** (`wl.yaml`, `hub-link-golden-v1.2`). The format was agreed with wl-sync on
+2026-12-19 (§8), and on 2026-12-23 wl-sync confirmed it against these cases at commit `ebb8856`:
+its own decoder, written from the design's §8 and this file, matched 394 of 394. That confirms the
+format only: no firmware for wl-sync's board exists yet.
 
 ## How the file is made
 
@@ -139,6 +139,8 @@ candidates, and its count of good frames with a reserved digital bit set. **The 
    §8.7. It needs the tick clock, which a byte stream does not carry, so no golden case holds it.
 5. **`unknown_inputs`** counts good frames whose digital word has a reserved bit set, one each,
    however many bits are set. A frame that fails its CRC counts nothing, whatever its word holds.
+   The `unknown_inputs` cases pin this receiver's per-frame count; the sync board's own count is
+   per tick (§8.8).
 6. A candidate still incomplete when the stream ends gives nothing.
 
 The cases: v1.1's seven, in v1.2 frames (idle bytes, two frames, a frame cut short and a good one;

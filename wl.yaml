@@ -236,7 +236,7 @@ publishes:
   - name: hub-link-golden-v1.2
     kind: test-fixture
     at: golden/link-v1.2/
-    stability: provisional
+    stability: stable
     what: >-
       Byte-exact cases of the link, format v1.2, for both firmwares to
       reproduce: everything v1.1's set holds, in v1.2 frames of 9 channels
@@ -250,9 +250,9 @@ publishes:
       inputs frame by frame (lockout, not-measured hold, the lever's
       comparator and a LEVER_THRESH mid-stream). Written by
       tools/make_golden.py from tools/linkref.py, never by hand; README.md
-      there gives the format and every rule the cases pin. Provisional
-      until wl-sync has read the cases and agrees them
-      (docs/asks/wl-sync.md).
+      there gives the format and every rule the cases pin. wl-sync
+      confirmed the format against the cases on 2026-12-23 at ebb8856 (its
+      own decoder, 394 of 394; no board firmware yet; docs/asks/wl-sync.md).
 
 tools:
   - name: piosim

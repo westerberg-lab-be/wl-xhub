@@ -343,7 +343,8 @@ written yet, and its rev B board is still being laid out.
   Python reading of §8 (every format-dependent function takes the version, no default):
   `golden/link-v1.2/` (`cases.json`, 394 cases; its `README.md` stands alone and gives every rule the
   cases pin, the debounce's included), which the Rust reproduces, published as `hub-link-golden-v1.2`,
-  **provisional** until wl-sync agrees the cases (`docs/asks/wl-sync.md`, Asked item 6); and
+  stable: wl-sync confirmed the format on 2026-12-23 (394 of 394 cases at `ebb8856`, its own decoder; no board
+  firmware yet; `docs/asks/wl-sync.md`, Asked item 6); and
   `golden/link-v1.1/` (314 cases), `hub-link-golden`, stable, **frozen byte for byte** (its SHA-256 is in
   `tests/test_golden.py`), held by the Python reference only. Kinds: `crc`, `tick`, `frame`, `stream`,
   `command`, `command_stream`, `slow`, and in v1.2 `debounce`; the Rust golden test fails on a kind it has
@@ -377,7 +378,7 @@ the design's taps from the simulated chain; each hub's own from A2 are still to 
 board is ordered. With wl-sync: the fallback's alternate-frame layout is recorded in v1.2, and
 keeping it or dropping it waits on test L1 (XH-008); the v1.2 golden set and the readings it pins (byte 2
 judged layout first, `unknown_inputs` per frame, the debounce's rules) are asked of wl-sync in
-`docs/asks/wl-sync.md`, Asked item 6, and the set stays provisional until it answers. At the merge ask,
+`docs/asks/wl-sync.md`, Asked item 6; wl-sync confirmed the format against the set on 2026-12-23. At the merge ask,
 tell him the joystick budget's hub terms (XH-021: about 73 µs of 100 by
 wl-sync's earlier sum, once it drops the 20 µs anti-alias term Task 13 removed; told to it), and that the design's §8 gained §8.7, the details agreed with wl-sync (the CRC named in full as
 CRC-16/IBM-3740), and that the hub now speaks v1.2. The design now names it so throughout.

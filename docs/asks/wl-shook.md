@@ -1,5 +1,11 @@
 # What wl-xhub needs of wl-shook
 
+**Closed 2026-12-23: answered** by the interface note (`docs/interface-note.md`) at `431b0ed`, in the
+repository now named wl-xshook (github.com/westerberg-lab-be/wl-xshook). It states the 1 MΩ load, the
+pull-down, the −5.0 V "not measured" level apart from 0 V dead, and the shared ground. It quotes the
+hub's error targets, not the two calibration points below, which are the hub's own work. Two points
+it raised are in the design's §11. The ask below is kept as written.
+
 The hub replaces the copper receiver Shook's output was checked against: Shook plugs into the hub's
 BNC inside the booth, and the hub sends its voltage over fiber to wl-sync's board. Nothing here
 changes wl-shook. Written 2026-12-19, at the build plan's Task 1.

@@ -81,7 +81,7 @@ out, clock from outside (Brain Products BrainAmp MR with its SyncBox; TDT PZ5. M
 
 - **Inside the shielded booth, on battery.** Sony NP-F-type packs, port-less, or with nothing ever
   plugged into a seated pack's port: a USB cable bonds the pack's negative to the cable's ground
-  (wl-shook's grounding note).
+  (wl-xshook's grounding note).
 - **The sync box's side is settled** (wl-sync amendment 2 and its rev B checks, 2026-12-19): eight
   TI DAC81404 channels at ±5 V; on link loss every channel is driven to the **−5.0 V sentinel**
   within 5 ms by hardware; real samples are clamped to ≥ −4.75 V; any reading ≤ −4.90 V means **not
@@ -111,7 +111,7 @@ out, clock from outside (Brain Products BrainAmp MR with its SyncBox; TDT PZ5. M
 - **Output polarity on three channels** (wl-sync): PD1, PD2 and ambient are unipolar positive
   (0 V and up), so −5.0 V is never a real reading on them. The joystick and the lever's position
   also stay above −4.75 V.
-- **Shook's contract** (wl-shook interface note at 649a59d): 0 V dead, 0.125 V swap marker,
+- **Shook's contract** (wl-xshook interface note at 649a59d): 0 V dead, 0.125 V swap marker,
   ≥ 0.250 V live, thresholds near 62 and 187 mV; a pulled cable must read dead.
 - **Licenses** (PI: "wl-xhub, public"): code Apache-2.0, board CERN-OHL-P.
 - **Units:** boards from PCBWay, 5 made with 1 assembled (lab standard). The first assembled hub is
@@ -171,12 +171,12 @@ should recreate (§8.3). Every analog input is protected against ±15 V and ESD 
     that channel "not measured" (§11), and the current is reported in the slow word.
 
 ### 5.2 Shook (BNC)
-- **Required (wl-shook):** range 0.250 V rest to 5.000 V full scale; three levels survive end to
+- **Required (wl-xshook):** range 0.250 V rest to 5.000 V full scale; three levels survive end to
   end; Shook's output clamps to +5.5 V; only a ~1 MΩ receiver has been checked in its simulations.
 - **[call] A unity-gain precision buffer** behind the BNC, so the 1 MΩ pull-down below is the only
   load the Shook sees, as in its checked case. (The ADC's own 1 MΩ input in parallel would halve it.)
 - **Must:** a 1 MΩ pull-down from the input to hub analog ground, so an unplugged or broken cable
-  reads 0 V, dead, never live (wl-shook).
+  reads 0 V, dead, never live (wl-xshook).
 - **DC accuracy:** the swap-marker window is ±25 mV and the booth-fiber survey set ≤ ~5 mV end to
   end. **[call]** The hub calibrates its own offset and gain per unit (constants in flash, two points,
   0.125 V and 4.000 V) so the sent code matches the voltage at the BNC to ≤ 2 mV; the board calibrates
@@ -404,7 +404,9 @@ plus a 16-bit digital word for the lever and the button (§8.8), after the slow 
 CRC; the lever's position as channel 8, so `n_ch` = 9 (§8.3); the layout flag for the 12.5 MBd
 fallback (§8.3); the command LEVER_THRESH (§8.5); and the slow word's sub-slots 0, 17 and 24–28
 (§8.4, §8.7). Agreed with wl-sync the same day; the lever's position, LEVER_THRESH and the fallback's
-layout flag were added before any v1.2 frame was built, so they are v1.2 too. **v1.1 stays frozen**
+layout flag were added before any v1.2 frame was built, so they are v1.2 too. On 2026-12-23 wl-sync
+confirmed v1.2 against the golden cases at `ebb8856`: its own decoder, written from this section and the
+golden README, matched 394 of 394. That confirms the format only; no board firmware exists yet. **v1.1 stays frozen**
 as its golden set, `golden/link-v1.1/` (`hub-link-golden`, stable); v1.2's golden set is
 `golden/link-v1.2/`. The hub speaks v1.2 only.
 
@@ -704,6 +706,30 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
   Task 8). The lockout in force goes out in **slow-word sub-slot 17** (§8.4, §8.7), the first free
   sub-slot, in the same units, never 0. In the 12.5 MBd fallback the lockout is the same time, and
   ends at the first frame carrying the digital word at or after its end (§8.3).
+- **Four rules of the debounce,** as the reference code (`tools/linkref.py`, `debounce`) and the hub's
+  Rust (`firmware/link/src/digital.rs`, `Debounce`) both have them. Case names are the golden
+  `debounce` cases of `golden/link-v1.2/`.
+  - **Start-up hold.** A hub just started has both inputs not measured, as if a cause had been seen in
+    the frame before frame 0: with everything good they are measured from frame N − 1, and a lockout
+    starts there. The lever's reason until then is 1, sensor absent. Every `debounce` case starts
+    with this hold (`debounce_button_press_and_release`).
+  - **A frame with no reading on channel 8** makes the lever not measured for that frame alone, with
+    no hold; the comparator rests released, and at the next reading the lever takes that reading's
+    level and starts a lockout (`debounce_lever_no_reading`; the lockout's restart there is pinned by
+    no golden case, only by the Rust test `test_the_comparator_rests_released_while_not_measured`).
+  - **The comparator runs during the lockout.** It takes channel 8's code in every frame the lever is
+    measured, so a lockout delays only the report: the frame that ends it reports the comparator's
+    output then, hysteresis followed through the locked frames. **No golden case and no Rust test
+    pins this:** a debounce that freezes the comparator during the lockout passes them all (tried
+    2026-12-23; XH-086).
+  - **The lever's reason, by priority:** a supply fault seen in this frame (2); else an open presence
+    pin in this frame (1); else, during the hold after either, the last of those seen; else, with no
+    reading, 4. `debounce_lever_plug_pulled_while_pressed`, `debounce_supply_fault_sets_both` and
+    `debounce_lever_no_reading` hold each cause alone; the order between causes is pinned only by the
+    Rust test `test_the_hold_keeps_its_cause`.
+- **What the golden cases do not cover:** the debounce on the 12.5 MBd fallback, whose alternating
+  layouts the hub's firmware does not build yet (XH-008), and every per-tick count, `bad_frames`
+  (§8.7) and `unknown_inputs` among them, since a case's bytes carry no tick clock.
 - **A reserved bit received set** is ignored, and the frame is otherwise used: it is **never a bad
   frame**. The receiver counts it in **`unknown_inputs`**, a per-tick diagnostic: at most one count per
   tick, for a valid answering frame with any reserved bit set. This is forward compatibility, as
@@ -767,9 +793,11 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
 
 **Grounding.** The hub floats: batteries and fiber only. **[call]** One star point at the ADC's
 ground; every input's return (XLR pin 1, BNC shells, the ambient sensor's ground) and the case meet
-there. The Shook's analog ground becomes the hub's through its BNC shell, as wl-shook expects. A stud
-on the case allows one strap to the booth's grounding scheme; it is left open by default and decided
-on the rig by test B2 (neural recording noise with and without it).
+there. The Shook's analog ground becomes the hub's through its BNC shell, as wl-xshook (formerly
+wl-shook) expects. A stud on the case allows one strap to the booth's grounding scheme; it is left open
+by default. **Fitting the strap would also end Shook's floating ground,** through that BNC shell, so
+test B2 (neural recording noise with and without it) is judged with Shook connected, and whether to
+fit the strap is a decision for the PI.
 
 **The board's planes** (the PI's ruling of 2026-12-19, "Go straight to 6 layers"; Task 15c). The hub is
 a six-layer board, PCBWay's six-layer laminated structure (entry 1), 1.55 mm finished: F.Cu signals over In1.Cu ground; In2.Cu signals
@@ -798,6 +826,12 @@ the power being the fills (Task 15d).
 | Lever unplugged | `0x8000` on ch 8, reason 1; bit 8 set, bit 0 sent 0 (§5.6, §8.8) | lever position ≤ −4.90 V |
 | Button unplugged | bit 9 set, bit 1 sent 0 (§8.8) | the button's not-measured level (wl-sync) |
 | Booth input supply fault | `0x8000` on ch 8, reason 2; bits 8 and 9 set (§8.8) | lever position ≤ −4.90 V; the button's not-measured level |
+
+**With the hub or a fiber down, the chair reads still.** wl-sync's board drives its motion comparator
+from the Shook's channel, and the −5.0 V sentinel is below any stillness threshold, so the comparator
+reports a still chair and does not gate the task. The record shows the level; during the session the
+only live sign is the console's "not measured" warning (§12; wl-xcon tracks its side as XC-893;
+wl-xshook's interface note at `431b0ed`).
 
 Reason codes **[call]**: 1 sensor absent, 2 sensor fault, 3 stale reading, 4 ADC fault, 5 self-check,
 6 phantom fault; others reserved.
@@ -866,7 +900,8 @@ Results go under the repository's `docs/measurements/`, each from a script in `t
 4. **Power:** **P1** 100 hot swaps under load, no reset, no lost frame; **P2** a full discharge per
    pack type: runtime and the voltage-to-charge table.
 5. **In the booth:** **B1** mic noise in situ, hub audible or not; **B2** grounding strap open versus
-   closed against the neural recording's noise; **B3** a full session's record read by wl-xpreproc.
+   closed against the neural recording's noise, with Shook connected (§11; fitting it is the PI's
+   decision); **B3** a full session's record read by wl-xpreproc.
 
 ## 14. What other repositories must do
 
@@ -890,7 +925,7 @@ Results go under the repository's `docs/measurements/`, each from a script in `t
   photodiode or Shook channel must not read as dark or dead; a button at its not-measured level must
   not read as released. The session-start flash check (XC-644)
   covers dead edge fibers.
-- **wl-shook:** its owner rewrites the interface note for the hub (input load, pull-down, the −5.0 V
+- **wl-xshook** (done 2026-12-23 at `431b0ed`)**:** its owner rewrites the interface note for the hub (input load, pull-down, the −5.0 V
   "not measured" case, distinct from 0 V dead).
 - **wl-xpreproc:** read ≤ −4.90 V as not measured per channel, the lever's position included;
   apply the ambient log scale (§5.5);

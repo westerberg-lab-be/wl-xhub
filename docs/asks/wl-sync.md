@@ -94,9 +94,10 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
    sentinel rule runs on the same per-tick clock (design §8.7). The rule in full is in
    `golden/link-v1.1/README.md`.
 6. **Format v1.2's golden set** (Task 5b): `golden/link-v1.2/` (`cases.json`, 394 cases, and a
-   README.md that stands alone), `hub-link-golden-v1.2`, **provisional** until you have read it and
-   agree it; `golden/link-v1.1/` is unchanged and final. Please confirm these readings, which the
-   cases pin and which §8 leaves to the implementer:
+   README.md that stands alone), `hub-link-golden-v1.2`; `golden/link-v1.1/` is unchanged and final.
+   **Confirmed by wl-sync, 2026-12-23, at this repository's `ebb8856`:** its own decoder, written from
+   design §8 and that README, matched 394 of 394 cases. That confirms the format only: no firmware for
+   your board exists yet. These are the readings the cases pin and §8 left to the implementer:
    - **Byte 2 is judged at the third byte, the layout flag before `n_ch`**: a `bad_layout` failure
      carries the whole byte; then `bad_nch`; only then the length.
    - **`unknown_inputs`** counts good frames with a reserved digital bit set, one per frame however

@@ -3,7 +3,7 @@
 What is open, one line each: `- **XH-NNN** <title> — <date>, <link> — waits on: <what, or nothing>`.
 Closing one removes its line in the commit that does the work.
 
-**Next free ID: XH-086** (XH-070 to XH-074 are the case design's, its §10).
+**Next free ID: XH-087** (XH-070 to XH-074 are the case design's, its §10).
 
 ## Waiting on another repository
 - **XH-001** Register wl-xhub in wl-orchestrator's registry (`scaffolded`, public), as wl-xcamacq is. — 2026-12-19, [wl.yaml](../wl.yaml) — waits on: the repository's creation on GitHub
@@ -74,6 +74,7 @@ Closing one removes its line in the commit that does the work.
 - **XH-084** The case's drawing for the hub (case design §5): Takachi AUPE66-36-16 with the circuit-board front panel in the stock panel's place; the bottom cover drilled for the four standoffs (H1, H2, H3 nylon; H301 metal) from the board's hole positions, the panel support frames tapped M2.5 at about 24 mm pitch with a 3.5 mm metal sleeve at each screw, the 2.4 mm panel's fit between the corner blocks (made for the stock 2 mm panel: UNVERIFIED), and the rear panel's USB-C and light reaching the board 31 mm away (XH-081). — 2026-12-21, [case design §5](superpowers/specs/2026-12-20-hub-case-design.md) — waits on: nothing
 - **XH-085** The case's catalog figures not on a drawing read (case design §5): the AUPE catalog's material and finish table and the drawings AUPE66-36-16, -36-20 and 88-36-20 were read; the vertical panel edge's bond (45.5 mm between the corner screws, no frame there to tap), and whether the 16 EMC gaskets run along those edges, are read from the drawings' parts list only. Check both on the first case received. — 2026-12-21, [case design §5](superpowers/specs/2026-12-20-hub-case-design.md) — waits on: the first case
 - **XH-082** The crystal's lines beside their neighbors (hardware review 3's M-7): MCU_XIN and MCU_XOUT leave the RP2354A's 0.4 mm-pitch pins beside EXP_MOSI's, EXP_CS's and SWCLK's escapes and fan-out vias (0.23 to 0.46 mm, within 4 mm of the pins). Task 15g tried a 0.5 mm spacing rule; every breach was in the MCU's generated fan-out (`fanout.mcu_escapes`), which the rule cannot move, so it was dropped. Re-order those escapes so the crystal pins' neighbors leave on the other layer first, or add a GND guard track, and hold it with the rule. — 2026-12-21, [fanout.py](../hardware/gen/fanout.py) — waits on: nothing
+- **XH-086** No golden case and no Rust test pins that the lever's comparator runs during the debounce lockout (a debounce that freezes it passes them all); the reason priority and the lockout restart after a frame with no reading are pinned by Rust tests only, so wl-sync's decoder match says nothing of them. Add golden `debounce` cases. — 2026-12-23, [design §8.8](superpowers/specs/2026-12-19-wl-xhub-design.md) — waits on: nothing
 
 ## Waiting on the rig
 - **XH-005** Fix the case's size after measuring the space behind and under rig 1's screen (design §10). — 2026-12-19, [the design](superpowers/specs/2026-12-19-wl-xhub-design.md) — waits on: a measurement at rig 1
