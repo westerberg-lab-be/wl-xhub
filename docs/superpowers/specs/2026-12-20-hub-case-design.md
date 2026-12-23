@@ -91,29 +91,47 @@ case at one point, and the openings are small (§5). Being stock or custom chang
     (UNVERIFIED) and not chosen.
 - **The front panel in the case:** §6's 2.4 mm circuit board takes the stock front panel's place
   (309.5 × 53 mm), screwed to the panel support frames through 3.5 mm sleeves as the stock panel is.
-  Every connector body must pass the 302 × 32.6 mm opening. The tallest is the XLR receptacle: its axis
-  3.6 mm above the board's face, 12.5 mm above and below it (Neutrik drawing ST-NC3FAAH2 index B,
-  17.11.08, read 2026-12-21), 25 mm in all. The opening's center is the case's, 29.5 mm above the
-  bottom cover's inside, so it runs from 13.2 to 45.8 mm (ARITH). On 25 mm standoffs [call] the 1.6 mm
-  board's top face stands at 26.6 mm and the XLRs span 17.7 to 42.7 mm: **4.5 mm clear below and 3.1 mm
-  above** (ARITH). CG, the tallest other part (16 mm), ends 16.4 mm under the top cover (ARITH). The
-  board, 258 mm, sits centered in the 302 mm, 22 mm to spare at each end (ARITH). If 3.1 mm proves
-  tight, AUPE88-36-16 has the same plan and an opening of 54.6 mm (the H88 panel, sheet 5 of
-  AUPE88-36-20); its own drawing was not read.
+  Every connector body must pass the 302 × 32.6 ± 0.3 mm opening. Its center is the case's, 29.5 mm
+  above the bottom cover's inside, so at its smallest it runs from 13.35 to 45.65 mm (ARITH).
+  The tallest body is the XLR receptacle's, which stands on the board: its axis is 12.5 mm above the
+  board's face and its top 25 mm above it; the 3.6 mm in the same view is the length of its pins under
+  the board (Neutrik drawing ST-NC3FAAH2 index B, 17.11.08, read again 2026-12-23; an earlier text took
+  the pins' length for the axis's height, hardware review 4's B-1). **So the board stands on 17 mm
+  standoffs** [call], a stock length: its face at 18.55 mm (1.55 mm board), the XLRs from 18.55 to
+  43.55 mm, **2.1 mm clear above**; the board's underside 3.65 mm and the XLR's pins 1.6 mm above the
+  opening's lower edge (ARITH). One length longer (18 mm) leaves 1.1 mm above, one shorter (16 mm)
+  0.6 mm under the pins. §6 gives every connector's height, from `hardware/gen/case_fit.py`;
+  `tests/test_case.py` holds each to its drawing. The bulk capacitors, the tallest other part (16 mm),
+  end 24 mm under the top cover (ARITH). The board, 258 mm, sits centered in the 302 mm, 22 mm to spare
+  at each end (ARITH). If 2.1 mm proves tight, AUPE88-36-16 has the same plan and an opening of 54.6 mm
+  (the H88 panel, sheet 5 of AUPE88-36-20); its own drawing was not read.
+- **The front datum:** sheet 2's section A-A draws the 146 mm between the outer faces of the two panel
+  support frames' arms, 7 mm inside the case's outer faces, not between the panels (measured on the
+  drawing's own lines, 1:5: 6.99 and 153.04 mm of the 160; read 2026-12-23). The panel stands 3.5 mm off
+  those arms on its sleeves, so its rear face, the board's front edge, is **3.5 mm behind the case's
+  outer front face**, and our 2.4 mm panel's front is 1.1 mm inside it (ARITH). Measured from the case's
+  outer front, the standoff holes are therefore 3.5 mm deeper than their places on the board.
+  **Confirm on the received case before the panel is cut or the cover drilled** (XH-084): this datum,
+  the 13.2 to 45.8 mm opening and its center, and the 59 mm inside height.
 - **How the board is held [call]:** no rails: the AUPE has no PCB slot, so the board stands on four
-  standoffs from the bottom cover and its front edge on the panel, through the connectors' nuts and
-  screws. H301, the case stud (142.85, 79), is the one metal standoff and the one plated hole: the
-  star point's bond to the case (design §11, rule 2). H1 (5, 104), H2 (219.5, 110.5) and H3 (253.5,
-  83.5) are unplated M3 holes on nylon standoffs, each with no copper within 3.2 mm of its center on
+  17 mm standoffs from the bottom cover and its front edge on the panel, through the connectors' nuts
+  and screws. H301, the case stud (142.85, 79), is the one metal standoff and the one plated hole: the
+  star point's bond to the case (design §11, rule 2), Würth 970170321 (WA-SSTII, zinc-plated steel, M3
+  inside both ends, 5.5 mm across flats). **Its screw has a head of 6 mm or less and no washer**
+  (hardware review 4's m-1): analog rails run near its pad. H1 (5, 104), H2 (219.5, 110.5) and H3 (253.5,
+  83.5) are unplated M3 holes on Würth 970170365 (WA-SPAII, polyamide, M3 inside both ends, 6 mm across
+  flats; both data sheets read 2026-12-23), each with no copper within 3.2 mm of its center on
   the outer layers (`gen_pcb.MOUNTS`; `tests/test_layout.py::test_mounting_holes_fit_the_case`). All
   four stand inside the bottom cover's usable 313 × 113 mm (ARITH, the board centered and its front
-  edge at the panel). The bottom cover is drilled for them (XH-084).
+  edge at the panel: 82.5 to 114 mm behind the outer front, the clear depth 23.5 to 136.5). The bottom
+  cover is drilled for them (XH-084).
 - **The side edges:** centered in the 353 mm, the board's side edges stand 47.5 mm from the side
   frames and 27.5 mm from the corner blocks (ARITH), and nothing of the case runs along them, so they
   need no part-free strip: the parts Task 15g measured nearest them (J701's courtyard 2.0 mm from the
   left edge; J101 1.55 mm, TP104 1.75 mm, U504 2.14 mm from the right) stay where they are, measured
   again on Task 15h's board in its report.
-- **The rear:** the board's rear edge stands 31 mm in front of the rear panel (146 - 115, ARITH), so
+- **The rear:** the board's rear edge stands 38 mm in front of the rear panel (146 + 2 × 3.5 - 115,
+  ARITH, the front datum above), so
   the USB-C port and the status light reach the rear panel by a short cable and a light pipe
   (XH-081, XH-084).
 - **Quiet, by construction [call, each checked]:**
@@ -156,8 +174,26 @@ case at one point, and the openings are small (§5). Being stock or custom chang
   | Booth, Switchcraft EN3P9F26X | on the panel itself, in a room 28 mm wide and 13 mm deep behind it that no board part enters (`gen_pcb.BOOTH_ROOM`, `BOOTH_DEPTH`), its solder cups on a short harness to J901, the board's JST GH header, pin n to pin n | Ø15.5 mm with a flat at 14.8 mm | 4.8 mm (0.188 in) max | Switchcraft EN3 new product bulletin 602 (2023-03-23): 600 mating cycles minimum, bayonet lock; mate EN3C9M26X. Its nut's size was not read (UNVERIFIED). |
 
   | RJ45 J1001, Amphenol RJHSE5380 | body 19.6 mm wide (176.5 to 196.1 mm on the board), its courtyard 0.5 mm proud of the edge, into the panel | body-sized rectangle, from Amphenol's drawing | UNVERIFIED | Amphenol's drawing refused every fetch (XH-039); the footprint's courtyard (Task 15g, hardware review 3's M-15) |
-  | Versatile Link U401-U402, Broadcom AFBR-2624Z, AFBR-1624Z | ports 12.2 mm wide each (198.1 to 210.3 and 212.3 to 224.5 mm), 5.7 mm proud of the edge | the port's outline, from Broadcom's drawing | UNVERIFIED | AV02-4369EN's package drawing, not yet read for a cut-out (M-15) |
-  | ST U503-U504, Broadcom HFBR ST | ports 13.7 mm wide each (226.5 to 240.2 and 242.2 to 255.9 mm), the threaded barrel through the panel | the barrel's thread clearance, from Broadcom's drawing | 2.8 mm (the ST nut's wall limit, §6's call) | the ST port's thread and nut not yet read (M-15) |
+  | Versatile Link U401-U402, Broadcom AFBR-2624Z, AFBR-1624Z | ports 12.2 mm wide each (198.1 to 210.3 and 212.3 to 224.5 mm), 5.7 mm proud of the edge | the port's outline: 10.16 mm wide and 2.03 more at the latch side, 7.62 high | UNVERIFIED | AV02-4369EN p.3, read 2026-12-23 |
+  | ST U503-U504, Broadcom HFBR ST | ports 13.7 mm wide each (226.5 to 240.2 and 242.2 to 255.9 mm), the threaded barrel through the panel | the clearance of its 3/8-32 UNEF-2A barrel, 5.1 mm of thread | 2.8 mm (the ST nut's wall limit, §6's call) | AV02-0176EN p.10, read 2026-12-23; the nut not read |
+
+- **Heights** (`python3 hardware/gen/case_fit.py`, mm above the bottom cover's inside, on 17 mm
+  standoffs, ARITH; to be confirmed on the received case with the front datum, §5). The panel's
+  cut-outs are centered on these axes:
+
+  | Connector | Axis | Body, bottom to top | Cut-out | Drawing |
+  |---|---|---|---|---|
+  | NC3FAAH2 | 31.05 | 18.55 to 43.55 | Ø22, two Ø3.2 at ±9.9 mm | Neutrik ST-NC3FAAH2 index B, 17.11.08 |
+  | B6252HB-NPP3G-50 | 26.73 | 18.55 to 34.15 | Ø12.83, flat 11.7 | Amphenol RF 31-5431 rev L, 2012-10-02, the drawn equivalent (XH-031) |
+  | RJHSE5380 | 25.28 | 18.55 to 34.05 | body-sized (XH-039) | KiCad's STEP model: 13.46 body, its springs to 15.5; no drawing read, UNVERIFIED |
+  | AFBR-2624Z | 22.74 | 18.55 to 26.17 | the port's outline | Broadcom AV02-4369EN p.3 |
+  | AFBR-1624Z | 22.74 | 18.55 to 26.17 | the port's outline | Broadcom AV02-4369EN p.3 |
+  | HFBR-1414TZ | 23.65 | 18.55 to 28.75 | 3/8-32 UNEF barrel | Broadcom AV02-0176EN p.10 |
+
+  The booth connector is on the panel, not the board: its axis goes at 32.2 mm [call], midway between
+  the board's face and the opening's upper edge, room for a nut up to 26 mm across (ARITH; its nut's
+  size is unread, XH-079). The XLR's PUSH tab, in front of the panel, reaches about 16.7 mm above its
+  axis, 47.8 mm, inside the 53 mm panel (scaled from the drawing, UNVERIFIED).
 
   The booth connector is a 9-position EN3 (Switchcraft makes no 8-position female panel part); pin 9 is
   unused. Hardware review 2's N-4 asked for a locking, high-cycle face connector: the board's JST GH
@@ -176,6 +212,38 @@ case at one point, and the openings are small (§5). Being stock or custom chang
   (design §9).
 - **The plates' metal [call]:** plates whose contacts are insulated from their mounting; the case does
   not join either pack's negative (the hub floats).
+- **A fuse and a resistor in each bay's + lead [call]** (hardware review 4's I-3), both at the plate, so
+  the whole lead is behind them, and the resistor in a heat-shrink sleeve:
+
+  | Part | Chosen | Figures (read 2026-12-23) |
+  |---|---|---|
+  | Fuse | Littelfuse 0287003.PXCN, ATOF blade, 3 A | 32 V DC, 1000 A; cold 31.1 mΩ, melting I²t 7.4 A²s, both typical (ATOF data sheet, revised 2024-09-27) |
+  | Holder | Littelfuse 0FHA0001SXJ, in-line, ATO blades | 20 A, 32 V DC, 16 AWG leads, 4 in (FHA series sheet) |
+  | Resistor | Vishay AC03000003907JAC00, 0.39 Ω ± 5 %, axial cemented wirewound | 3 W at 40 °C, 2.5 W at 70 °C; single pulse about 15 J per ohm at 0.39 Ω, 6 J (read off the AC03 curve); non-flammable cement (document 28730, 27-Aug-10, a distributor's copy: the maker's page refused every fetch, so a newer issue is UNVERIFIED) |
+
+  - **Why:** the first pack into an empty hub charges C105 and C106, 940 µF, through the body diode of
+    Q101 or Q102 (IRLML0030, 21 A pulsed at the most, PD-96278B). With 0.25 Ω in the loop that is about
+    30 A (ARITH). Nothing but the pack's own protection stood behind a shorted board or a pinched lead.
+  - **Peak:** a full pack, 8.4 V, less 0.6 V of diode, over the resistor at −5 % and the fuse alone,
+    0.402 Ω: **19.4 A, under 21 A even with a pack and wires of no resistance**; 13 A with 0.2 Ω more
+    (ARITH). 0.33 Ω would leave 22.6 A in the first case.
+  - **The pulse:** at most ½ × 940 µF × 8.4² = 33 mJ in the resistor, 0.6 % of its 6 J, and 0.08 A²s in the
+    fuse, 1.1 % of its 7.4 (ARITH).
+  - **A dead short:** 8.4 V / 0.62 Ω = 13.5 A, 4.5 times the fuse's rating: it opens within 0.5 s (its
+    350 % row, 0.08 to 0.5 s). At its typical 7.4 A²s the resistor takes 2.9 J; at the slowest, up to
+    36 J, over its pulse curve: replace the resistor whenever the fuse has blown.
+  - **Steady loss:** 0.42 Ω nominal. At the typical 2 W from 7.2 V, 0.28 A: 0.12 V and 0.03 W. At every part's maximum at once,
+    5.96 W, 0.89 A from a 7.2 V pack: 0.37 V, 0.33 W, 5 % (ARITH). **Run time** falls by about 2 % at the
+    typical load, under half an hour of design §9's 20.
+  - **The lowest battery:** at 5.96 W and a 6.60 V pack the bus stands at 5.94 V and the buck's enable at
+    0.954 V against its 0.930 V maximum turn-off (simulated, `hardware/spice/benches/swap_*.cir`). It
+    runs, with 2.5 % to spare; that load is far above the typical, where the bus stands about 0.2 V
+    under the pack.
+  - **The warnings:** the board reads each bay behind the resistor, so the supplying pack reads low by
+    0.12 V at the typical load and 0.37 V at the greatest. "Low" (7.00 V) and "critical" (6.60 V) come
+    that much early, never late, and a pack's reading rises when the other takes over. Both are
+    placeholders (XH-010); test P2 sets them with this cable in place.
+  - The fuse is replaced without tools, so each holder is outside the case, under its plate.
 - **The plates and the cable** are bought parts chosen in the plan (XH-073); their pinout is checked
   against J101 before wiring.
 
@@ -191,8 +259,7 @@ case at one point, and the openings are small (§5). Being stock or custom chang
 
 ## 9. Left to the builder
 
-The bracket's drawing once the booth frame is known; the standoffs' parts (25 mm, one metal under
-H301, three nylon); the case's drilling and tapping (XH-084); the plates' part numbers. The family
+The bracket's drawing once the booth frame is known; the case's drilling and tapping (XH-084); the plates' part numbers. The family
 and its size are chosen (§5, Task 15h).
 
 ## 10. Backlog

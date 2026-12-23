@@ -755,7 +755,8 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
   with bulk capacitance sized so pulling the supplying pack causes no reset and no missed frame.
   Task 14 simulates the pull at the full estimated load (every part at its data sheet's maximum, both
   booth switches at their current limits: 5.96 W, far above the typical load below), the other pack at
-  7.2 V and at 6.6 V: the bus stays above the buck's enable threshold and every rail within 1 %
+  7.2 V and at 6.6 V: each cable's fuse and resistor
+  in place (case design §7): the bus stays above the buck's enable threshold and every rail within 1 %
   (SIMULATION, converters as averaged stand-ins; `docs/hardware/parts.md`, "Simulation").
   Test P1 measures it.
 - **Load:** about 1.5–2 W (ARITH from assumed currents, unmeasured), about 20 h per large pack. The
