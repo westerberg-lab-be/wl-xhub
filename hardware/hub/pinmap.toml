@@ -29,7 +29,7 @@ EXP_SCLK = 14
 EXP_MOSI = 15
 # GPIO17-21, the booth (sheet "booth", design section 5.6): all inside the word sampled at each conversion.
 BUTTON_FAULT_N = 17 # low = the button's wire is open or shorted: not measured
-BUTTON_N = 18       # the button: low = pressed (a comparator's output, 10k to +3V3)
+BUTTON_N = 18       # the button, a normally closed contact: BUTTON_N high = pressed (a comparator's output, 10k to +3V3)
 LEVER_PRESENT_N = 19    # the lever plug's presence pin: low = plugged in; high = not measured
 BUTTON_PRESENT_N = 20   # the button plug's presence pin: the same
 BOOTH_FAULT_N = 21  # low = any fault of the lever's cable (its supply, ground or position wire): the lever not measured

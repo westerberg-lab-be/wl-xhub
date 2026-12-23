@@ -20,7 +20,7 @@ use crate::consts::{LEVER_HYST_DEFAULT, LEVER_THRESH_DEFAULT, LOCKOUT_DEFAULT_10
 
 /// Bit 0: the lever is pressed (from channel 8's position, §5.6).
 pub const LEVER: u16 = 1 << 0;
-/// Bit 1: the button is pressed (its contact is closed).
+/// Bit 1: the button is pressed.
 pub const BUTTON: u16 = 1 << 1;
 /// Bit 8: the lever is not measured. It mirrors channel 8's not-measured state, frame by frame.
 pub const LEVER_NM: u16 = 1 << 8;
@@ -117,8 +117,8 @@ impl Comparator {
 pub struct BoothRaw {
     /// Channel 8's conversion at this tick, `None` when the ADC gave none.
     pub lever_code: Option<i16>,
-    /// The button's contact made: pressed.
-    pub button_closed: bool,
+    /// The button is held down. Which way its contact moves is the caller's (`xhub_fw::record::booth`).
+    pub button_pressed: bool,
     /// Each plug's presence pin reads its short (index 0 the lever, 1 the button).
     pub present: [bool; 2],
     /// The lever's fault line is good over the whole tick's records: its supply, ground and position wire.
@@ -201,7 +201,7 @@ impl Track {
 /// - **A new `Debounce`** has both inputs not measured, as if a cause had been seen in the frame
 ///   before its first: they are measured from frame N − 1 if everything reads good.
 /// - **The lever's level** is its [`Comparator`]'s output on channel 8's code, stepped in every
-///   frame the lever is measured; the button's is its contact.
+///   frame the lever is measured; the button's is whether it is held down.
 /// - **The lever's cause** ([`Debounce::lever_not_measured`]): an open presence pin in this frame first,
 ///   then a fault on its line seen in this frame; during the hold after them, the last of those
 ///   seen (`Absent` for a new `Debounce`, which has seen no plug yet); otherwise `NoReading`. The pin comes
@@ -289,7 +289,7 @@ impl Debounce {
             self.comparator.reset();
         }
         let button_cause = !raw.button_ok || !raw.present[1];
-        let button_state = self.tracks[1].step(n, button_cause, false, || raw.button_closed);
+        let button_state = self.tracks[1].step(n, button_cause, false, || raw.button_pressed);
         let bits = |state: Option<bool>, on: u16, nm: u16| match state {
             None => nm,
             Some(true) => on,

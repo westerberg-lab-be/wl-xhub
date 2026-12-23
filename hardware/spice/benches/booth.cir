@@ -129,6 +129,10 @@ Vs_pos_sup g_s_pos_sup 0 pwl(0 {s_pos_sup_0} 5e-05 {s_pos_sup_0} 5.001e-05 {s_po
 Vs_btn_gnd g_s_btn_gnd 0 pwl(0 {s_btn_gnd_0} 5e-05 {s_btn_gnd_0} 5.001e-05 {s_btn_gnd_1})
 .param s_btn_sup_0=0 s_btn_sup_1=0
 Vs_btn_sup g_s_btn_sup 0 pwl(0 {s_btn_sup_0} 5e-05 {s_btn_sup_0} 5.001e-05 {s_btn_sup_1})
+.param s_film_wet_0=0 s_film_wet_1=0
+Vs_film_wet g_s_film_wet 0 pwl(0 {s_film_wet_0} 5e-05 {s_film_wet_0} 5.001e-05 {s_film_wet_1})
+.param s_film_damp_0=0 s_film_damp_1=0
+Vs_film_damp g_s_film_damp 0 pwl(0 {s_film_damp_0} 5e-05 {s_film_damp_0} 5.001e-05 {s_film_damp_1})
 .param o_feed_0=1 o_feed_1=1
 Vo_feed g_o_feed 0 pwl(0 {o_feed_0} 5e-05 {o_feed_0} 5.001e-05 {o_feed_1})
 .param contact_0=0 contact_1=0
@@ -161,6 +165,8 @@ Ss_pos_ret far_pos far_ret g_s_pos_ret 0 SW_W
 Ss_pos_sup far_pos far_sup g_s_pos_sup 0 SW_W
 Ss_btn_gnd far_btn far_bret g_s_btn_gnd 0 SW_W
 Ss_btn_sup far_btn far_sup g_s_btn_sup 0 SW_W
+Ss_film_wet far_btn film_s_film_wet g_s_film_wet 0 SW_W
+Ss_film_damp far_btn film_s_film_damp g_s_film_damp 0 SW_W
 * The lever's supply resistor (R914), cut for the dead supply.
 So_feed N_P12V_A feed_x g_o_feed 0 SW_W
 Rfeed feed_x N_BOOTH_VIN 390
@@ -172,6 +178,8 @@ Rsout so far_pos 100
 Rb1 far_btn b_x 732
 Rb2 b_x far_bret 5900
 Scontact b_x far_bret g_contact 0 SW_W
+Rs_film_wet film_s_film_wet far_bret 600
+Rs_film_damp film_s_film_damp far_bret 3300
 
 .control
 set wr_singlescale
@@ -206,10 +214,14 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
-alterparam contact_0 = 0
-alterparam contact_1 = 0
+alterparam contact_0 = 1
+alterparam contact_1 = 1
 reset
 tran 2e-07 0.00025 0 2e-07
 wrdata booth_supply_short_sensor.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
@@ -242,10 +254,14 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
-alterparam contact_0 = 0
-alterparam contact_1 = 0
+alterparam contact_0 = 1
+alterparam contact_1 = 1
 reset
 tran 2e-07 0.00025 0 2e-07
 wrdata booth_supply_short_hub.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
@@ -278,10 +294,14 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 0
-alterparam contact_0 = 0
-alterparam contact_1 = 0
+alterparam contact_0 = 1
+alterparam contact_1 = 1
 reset
 tran 5e-06 0.01205 0 5e-06
 wrdata booth_supply_dead.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
@@ -314,10 +334,14 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
-alterparam contact_0 = 0
-alterparam contact_1 = 0
+alterparam contact_0 = 1
+alterparam contact_1 = 1
 reset
 tran 2e-07 0.00035 0 2e-07
 wrdata booth_supply_open.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
@@ -350,10 +374,14 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
-alterparam contact_0 = 0
-alterparam contact_1 = 0
+alterparam contact_0 = 1
+alterparam contact_1 = 1
 reset
 tran 2e-07 0.00035 0 2e-07
 wrdata booth_supply_open_high.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
@@ -386,10 +414,14 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
-alterparam contact_0 = 0
-alterparam contact_1 = 0
+alterparam contact_0 = 1
+alterparam contact_1 = 1
 reset
 tran 2e-07 0.00025 0 2e-07
 wrdata booth_sense_open.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
@@ -422,10 +454,14 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
-alterparam contact_0 = 0
-alterparam contact_1 = 0
+alterparam contact_0 = 1
+alterparam contact_1 = 1
 reset
 tran 2e-07 0.00035 0 2e-07
 wrdata booth_return_open.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
@@ -458,10 +494,14 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
-alterparam contact_0 = 0
-alterparam contact_1 = 0
+alterparam contact_0 = 1
+alterparam contact_1 = 1
 reset
 tran 2e-07 0.00035 0 2e-07
 wrdata booth_return_open_low.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
@@ -494,10 +534,14 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
-alterparam contact_0 = 0
-alterparam contact_1 = 0
+alterparam contact_0 = 1
+alterparam contact_1 = 1
 reset
 tran 2e-07 0.00025 0 2e-07
 wrdata booth_position_open.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
@@ -530,10 +574,14 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
-alterparam contact_0 = 0
-alterparam contact_1 = 0
+alterparam contact_0 = 1
+alterparam contact_1 = 1
 reset
 tran 2e-07 0.00025 0 2e-07
 wrdata booth_position_open_high.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
@@ -566,10 +614,14 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
-alterparam contact_0 = 0
-alterparam contact_1 = 0
+alterparam contact_0 = 1
+alterparam contact_1 = 1
 reset
 tran 2e-07 0.00025 0 2e-07
 wrdata booth_position_short.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
@@ -602,10 +654,14 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
-alterparam contact_0 = 0
-alterparam contact_1 = 0
+alterparam contact_0 = 1
+alterparam contact_1 = 1
 reset
 tran 2e-07 0.00025 0 2e-07
 wrdata booth_position_to_supply.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
@@ -638,10 +694,14 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
-alterparam contact_0 = 0
-alterparam contact_1 = 0
+alterparam contact_0 = 1
+alterparam contact_1 = 1
 reset
 tran 2e-07 0.00035 0 2e-07
 wrdata booth_lever_unplugged.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
@@ -674,10 +734,14 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
-alterparam contact_0 = 0
-alterparam contact_1 = 0
+alterparam contact_0 = 1
+alterparam contact_1 = 1
 reset
 tran 2e-07 0.00105 0 2e-07
 wrdata booth_lever_plugged.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
@@ -710,6 +774,10 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 1
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
 alterparam contact_0 = 0
@@ -746,6 +814,10 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
 alterparam contact_0 = 1
@@ -782,6 +854,10 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
 alterparam contact_0 = 1
@@ -789,6 +865,46 @@ alterparam contact_1 = 1
 reset
 tran 2e-07 0.00015 0 2e-07
 wrdata booth_button_return_open.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
+alterparam POS = 0.5
+alterparam o_sup_0 = 1
+alterparam o_sup_1 = 1
+alterparam o_sense_0 = 1
+alterparam o_sense_1 = 1
+alterparam o_ret_0 = 1
+alterparam o_ret_1 = 1
+alterparam o_pos_0 = 1
+alterparam o_pos_1 = 1
+alterparam o_lpres_0 = 1
+alterparam o_lpres_1 = 1
+alterparam o_btn_0 = 1
+alterparam o_btn_1 = 0
+alterparam o_bret_0 = 1
+alterparam o_bret_1 = 0
+alterparam o_bpres_0 = 1
+alterparam o_bpres_1 = 0
+alterparam s_sup_ret_0 = 0
+alterparam s_sup_ret_1 = 0
+alterparam s_hub_ret_0 = 0
+alterparam s_hub_ret_1 = 0
+alterparam s_pos_ret_0 = 0
+alterparam s_pos_ret_1 = 0
+alterparam s_pos_sup_0 = 0
+alterparam s_pos_sup_1 = 0
+alterparam s_btn_gnd_0 = 0
+alterparam s_btn_gnd_1 = 0
+alterparam s_btn_sup_0 = 0
+alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
+alterparam o_feed_0 = 1
+alterparam o_feed_1 = 1
+alterparam contact_0 = 1
+alterparam contact_1 = 1
+reset
+tran 2e-07 0.00015 0 2e-07
+wrdata booth_button_unplugged.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
 alterparam POS = 0.5
 alterparam o_sup_0 = 1
 alterparam o_sup_1 = 1
@@ -818,6 +934,10 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 1
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
 alterparam contact_0 = 1
@@ -854,10 +974,14 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
-alterparam contact_0 = 0
-alterparam contact_1 = 1
+alterparam contact_0 = 1
+alterparam contact_1 = 0
 reset
 tran 2e-07 0.00015 0 2e-07
 wrdata booth_press.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
@@ -890,12 +1014,96 @@ alterparam s_btn_gnd_0 = 0
 alterparam s_btn_gnd_1 = 0
 alterparam s_btn_sup_0 = 0
 alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
 alterparam o_feed_0 = 1
 alterparam o_feed_1 = 1
-alterparam contact_0 = 1
-alterparam contact_1 = 0
+alterparam contact_0 = 0
+alterparam contact_1 = 1
 reset
 tran 2e-07 0.00015 0 2e-07
 wrdata booth_release.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
+alterparam POS = 0.5
+alterparam o_sup_0 = 1
+alterparam o_sup_1 = 1
+alterparam o_sense_0 = 1
+alterparam o_sense_1 = 1
+alterparam o_ret_0 = 1
+alterparam o_ret_1 = 1
+alterparam o_pos_0 = 1
+alterparam o_pos_1 = 1
+alterparam o_lpres_0 = 1
+alterparam o_lpres_1 = 1
+alterparam o_btn_0 = 1
+alterparam o_btn_1 = 1
+alterparam o_bret_0 = 1
+alterparam o_bret_1 = 1
+alterparam o_bpres_0 = 1
+alterparam o_bpres_1 = 1
+alterparam s_sup_ret_0 = 0
+alterparam s_sup_ret_1 = 0
+alterparam s_hub_ret_0 = 0
+alterparam s_hub_ret_1 = 0
+alterparam s_pos_ret_0 = 0
+alterparam s_pos_ret_1 = 0
+alterparam s_pos_sup_0 = 0
+alterparam s_pos_sup_1 = 0
+alterparam s_btn_gnd_0 = 0
+alterparam s_btn_gnd_1 = 0
+alterparam s_btn_sup_0 = 0
+alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 1
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 0
+alterparam o_feed_0 = 1
+alterparam o_feed_1 = 1
+alterparam contact_0 = 1
+alterparam contact_1 = 1
+reset
+tran 2e-07 0.00015 0 2e-07
+wrdata booth_film_wet.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
+alterparam POS = 0.5
+alterparam o_sup_0 = 1
+alterparam o_sup_1 = 1
+alterparam o_sense_0 = 1
+alterparam o_sense_1 = 1
+alterparam o_ret_0 = 1
+alterparam o_ret_1 = 1
+alterparam o_pos_0 = 1
+alterparam o_pos_1 = 1
+alterparam o_lpres_0 = 1
+alterparam o_lpres_1 = 1
+alterparam o_btn_0 = 1
+alterparam o_btn_1 = 1
+alterparam o_bret_0 = 1
+alterparam o_bret_1 = 1
+alterparam o_bpres_0 = 1
+alterparam o_bpres_1 = 1
+alterparam s_sup_ret_0 = 0
+alterparam s_sup_ret_1 = 0
+alterparam s_hub_ret_0 = 0
+alterparam s_hub_ret_1 = 0
+alterparam s_pos_ret_0 = 0
+alterparam s_pos_ret_1 = 0
+alterparam s_pos_sup_0 = 0
+alterparam s_pos_sup_1 = 0
+alterparam s_btn_gnd_0 = 0
+alterparam s_btn_gnd_1 = 0
+alterparam s_btn_sup_0 = 0
+alterparam s_btn_sup_1 = 0
+alterparam s_film_wet_0 = 0
+alterparam s_film_wet_1 = 0
+alterparam s_film_damp_0 = 0
+alterparam s_film_damp_1 = 1
+alterparam o_feed_0 = 1
+alterparam o_feed_1 = 1
+alterparam contact_0 = 1
+alterparam contact_1 = 1
+reset
+tran 2e-07 0.00015 0 2e-07
+wrdata booth_film_damp.data v(N_BUTTON_N) v(N_BUTTON_FAULT_N) v(N_BOOTH_FAULT_N) v(N_LEVER_PRESENT_N) v(N_BUTTON_PRESENT_N) v(N_BUTTON_LEVEL) v(N_BOOTH_5V) v(N_BOOTH_VIN) v(CODE_ADC_LEVER)
 .endc
 .end

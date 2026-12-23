@@ -673,9 +673,9 @@ fn test_the_lockout_comes_from_the_unit_block() {
         for _ in 0..unit.lockout_in_force() as u64 * 5 * 2 {
             f.tick(IDLE_CHUNK); // measured, and out of the lockout that starts then
         }
-        f.input.booth.button_closed = true;
+        f.input.booth.button_pressed = true;
         assert_eq!(f.tick(IDLE_CHUNK).unwrap().digital, BUTTON, "the press in its frame");
-        f.input.booth.button_closed = false;
+        f.input.booth.button_pressed = false;
         let mut n = 1;
         while f.tick(IDLE_CHUNK).unwrap().digital & BUTTON != 0 {
             n += 1;
@@ -793,7 +793,7 @@ fn test_a_press_reaches_the_board_in_the_frame_it_was_sampled() {
         .map(|_| {
             rig.run_period(|tick, _| {
                 let mut i = TickInput::quiet();
-                i.booth.button_closed = closed(tick);
+                i.booth.button_pressed = closed(tick);
                 i
             })
         })
@@ -838,7 +838,7 @@ fn test_a_pulled_booth_plug_reads_not_measured_never_released() {
     // 100, the lever's cable faulty at k+1100 for 50, the button's at k+1150 for 50, and a link gap at k+1500; pressed throughout.
     let booth = |tick: u64| {
         let mut i = TickInput::quiet();
-        i.booth.button_closed = tick >= k;
+        i.booth.button_pressed = tick >= k;
         i.booth.lever_code = Some(if tick >= k { 30_000 } else { 0 });
         i.booth.present[1] = !(k + 300..k + 400).contains(&tick);
         i.booth.present[0] = !(k + 700..k + 800).contains(&tick);

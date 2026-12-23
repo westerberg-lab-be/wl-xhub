@@ -29,11 +29,11 @@ const DEFAULTS: LeverThresh = LeverThresh::DEFAULT;
 
 /// One frame's readings: the lever at `code`, the button open, both plugged in, the supply good.
 fn raw(code: i16) -> BoothRaw {
-    BoothRaw { lever_code: Some(code), button_closed: false, present: [true, true], lever_ok: true, button_ok: true }
+    BoothRaw { lever_code: Some(code), button_pressed: false, present: [true, true], lever_ok: true, button_ok: true }
 }
 
 fn button(closed: bool) -> BoothRaw {
-    BoothRaw { button_closed: closed, ..raw(0) }
+    BoothRaw { button_pressed: closed, ..raw(0) }
 }
 
 /// The words for these readings from a hub just started.
@@ -170,7 +170,7 @@ fn test_bit_8_mirrors_channel_8() {
         for _ in 0..400 {
             let raw = BoothRaw {
                 lever_code: if r.chance(0.03) { None } else { Some(((r.next() % 63897) as i32 - 31129) as i16) },
-                button_closed: r.chance(0.5),
+                button_pressed: r.chance(0.5),
                 present: [!r.chance(0.05), !r.chance(0.05)],
                 lever_ok: !r.chance(0.02),
                 button_ok: !r.chance(0.02),
@@ -330,7 +330,7 @@ fn test_the_hold_keeps_its_cause() {
 #[test]
 fn test_a_fault_of_both_lines_sets_both() {
     let mut d = settled();
-    let both = BoothRaw { button_closed: true, ..raw(20000) };
+    let both = BoothRaw { button_pressed: true, ..raw(20000) };
     assert_eq!(d.step(&both), LEVER | BUTTON);
     let fault = BoothRaw { lever_ok: false, button_ok: false, ..both };
     let w = words(&mut d, &[fault, fault, fault, both, both, both, both, both, both]);
@@ -341,7 +341,7 @@ fn test_a_fault_of_both_lines_sets_both() {
 #[test]
 fn test_a_fault_line_voids_its_own_input_and_never_the_other() {
     // Both pressed; three frames of one input's fault, then its hold of a whole lockout. The other goes on.
-    let both = BoothRaw { button_closed: true, ..raw(20000) };
+    let both = BoothRaw { button_pressed: true, ..raw(20000) };
     for (fault, nm, other) in [
         (BoothRaw { button_ok: false, ..both }, BUTTON_NM, LEVER),
         (BoothRaw { lever_ok: false, ..both }, LEVER_NM, BUTTON),
@@ -389,7 +389,7 @@ fn test_inputs_debounce_independently() {
     let raws = [
         raw(20000),
         raw(20000),
-        BoothRaw { button_closed: true, ..raw(20000) },
+        BoothRaw { button_pressed: true, ..raw(20000) },
         button(true),
         button(false),
         button(false),
@@ -408,7 +408,7 @@ fn test_inputs_debounce_independently() {
 #[test]
 fn test_a_new_debounce_starts_not_measured() {
     let mut d = Debounce::new(1, DEFAULTS);
-    let both = BoothRaw { button_closed: true, ..raw(20000) };
+    let both = BoothRaw { button_pressed: true, ..raw(20000) };
     let w = words(&mut d, &[both; 12]);
     let nm = LEVER_NM | BUTTON_NM;
     assert_eq!(w, vec![nm, nm, nm, nm, LEVER | BUTTON, LEVER | BUTTON, LEVER | BUTTON, LEVER | BUTTON, LEVER | BUTTON,

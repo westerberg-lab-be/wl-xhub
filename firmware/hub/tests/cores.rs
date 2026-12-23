@@ -190,7 +190,7 @@ fn an_unplugged_lever_is_absent_and_a_faulty_cable_a_fault() {
 }
 
 #[test]
-fn a_shorted_button_cable_is_never_a_press_whenever_it_comes() {
+fn a_broken_button_wire_is_never_a_press_whenever_it_comes() {
     // The level wrong first and the fault line low 6 µs later, at every half microsecond of a frame, with the
     // converter running; and 9.9 µs later with it stopped, when the booth is read from the live pins.
     for (stops, lag) in [(None, 6_000), (Some(500), 9_900)] {
@@ -205,6 +205,26 @@ fn a_shorted_button_cable_is_never_a_press_whenever_it_comes() {
             assert!(s.frames().iter().all(|f| f.data.digital & BUTTON == 0), "{what}: a press");
             let last = *s.frames().last().unwrap();
             assert_eq!(last.data.digital & BUTTON_NM, BUTTON_NM, "{what}");
+            assert!(s.frames().iter().any(|f| f.tick == 999 && f.data.digital & BUTTON_NM == 0), "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_button_plug_pulled_and_a_record_that_never_comes_are_never_a_press() {
+    // The plug out: its wire goes high at once, its presence pin and fault line up to 6 µs later. With the converter
+    // running, and stopped 500 ticks before, so that its records are missing and the pins are read live.
+    for (stops, lag) in [(None, 6_000), (Some(500), 9_900)] {
+        for phase in (0..FRAME_NS).step_by(500) {
+            let at = World::tick_ns(1_000) + phase;
+            let mut w = World::new(1_100);
+            w.adc_stops_at = stops;
+            w.gpio = Box::new(move |t| gpio(t >= at, [true, t < at + lag], true, t < at + lag));
+            let mut s = Sim::new(w);
+            s.run(21 * MS);
+            let what = format!("converter stops {stops:?}, {phase} ns into the frame");
+            assert!(s.frames().iter().all(|f| f.data.digital & BUTTON == 0), "{what}: a press");
+            assert_eq!(s.frames().last().unwrap().data.digital & BUTTON_NM, BUTTON_NM, "{what}");
             assert!(s.frames().iter().any(|f| f.tick == 999 && f.data.digital & BUTTON_NM == 0), "{what}");
         }
     }

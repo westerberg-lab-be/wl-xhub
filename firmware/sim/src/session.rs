@@ -77,7 +77,7 @@ impl TickInput {
                 Sample::Value(100),
             ],
             clip_in: 0,
-            booth: BoothRaw { lever_code: Some(0), button_closed: false, present: [true, true], lever_ok: true, button_ok: true },
+            booth: BoothRaw { lever_code: Some(0), button_pressed: false, present: [true, true], lever_ok: true, button_ok: true },
             hk: Housekeeping {
                 battery: BatteryReport { bay_mv: [7400, 0], charge_pct: [0xFF, 0xFF], bits: 0b0011 },
                 temp_decic: 250,
@@ -444,7 +444,7 @@ impl DebounceModel {
                 }
                 self.pressed
             } else {
-                raw.button_closed
+                raw.button_pressed
             };
             match self.state[k] {
                 None => {
@@ -647,7 +647,7 @@ impl Sensors {
 
     /// The lever's position and the button, by the frame's place in a 20,000-frame cycle.
     fn booth(&mut self, k: u64) -> BoothRaw {
-        let mut b = BoothRaw { lever_code: Some(0), button_closed: false, present: [true, true], lever_ok: true, button_ok: true };
+        let mut b = BoothRaw { lever_code: Some(0), button_pressed: false, present: [true, true], lever_ok: true, button_ok: true };
         if !self.cfg.booth_script {
             return b;
         }
@@ -673,7 +673,7 @@ impl Sensors {
         b.lever_code = Some(pos.clamp(-32_768, 32_767) as i16);
         // The button: a press with bounce at both ends, a short press, a press with the plug pulled.
         let bounce = |from: i32, at: i32| at >= from && at < from + 30 && (at - from) / 3 % 2 == 1;
-        b.button_closed = match c {
+        b.button_pressed = match c {
             10_000..12_000 => !bounce(10_000, c),
             12_000..12_030 => bounce(12_000, c),
             13_000..13_020 => true,

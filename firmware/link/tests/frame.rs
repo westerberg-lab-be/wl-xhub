@@ -235,7 +235,7 @@ fn booth_raw(b: &[u8]) -> BoothRaw {
     assert_eq!(b[2] & 0xF0, 0, "unused flag bits");
     BoothRaw {
         lever_code: if code == NOT_MEASURED { None } else { Some(code) },
-        button_closed: b[2] & 1 != 0,
+        button_pressed: b[2] & 1 != 0,
         present: [b[2] & 2 != 0, b[2] & 4 != 0],
         lever_ok: b[2] & 8 != 0,
         button_ok: b[2] & 8 != 0,

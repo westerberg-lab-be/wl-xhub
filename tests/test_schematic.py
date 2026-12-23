@@ -835,18 +835,18 @@ def test_booth_inputs_are_protected_and_in_series(netlists):
 
 
 def test_the_button_is_a_supervised_loop(netlists):
-    """(Design section 5.6) The button's wire stands at a quarter of +3V3 pressed and three quarters released,
-    and a shorted or broken wire outside the window of 1/8 to 7/8; the comparators' own thresholds, from the
+    """(Design section 5.6) The button's wire stands at a quarter of +3V3 released and three quarters pressed
+    (a normally closed contact, the PI's choice of 2026-12-23: BUTTON_N high = pressed), and a shorted or broken wire outside the window of 1/8 to 7/8; the comparators' own thresholds, from the
     drawn values, keep every state on its side with every resistor 1 % off."""
     net = netlists["hub"]
     (pull,) = [v for _, v, far in _resistors(net, _booth_net(net, "button contact")) if far == "+3V3"]
     text = PARTS_MD.read_text()
-    (series, across), = re.findall(r"button's plug: ([0-9.]+) ohm in series, ([0-9.]+) kOhm across the contact", text)
-    pressed, released = float(series), float(series) + float(across) * 1e3
+    (series, across), = re.findall(r"button's own contact, normally closed: ([0-9.]+) ohm in series, ([0-9.]+) kOhm across it", text)
+    released, pressed = float(series), float(series) + float(across) * 1e3
     level = _string_levels(net, "+3V3", "GND")
     ups = _comparators(net)["+3V3"]
     v = {n: level[n] for n in ("BUTTON_V78", "BUTTON_V12", "BUTTON_V18")}
-    # low while + is below -: pressed below a half; the fault above 7/8 and below 1/8
+    # low while + is below -: released below a half, so high = pressed; the fault above 7/8 and below 1/8
     assert ups[0] == ("BUTTON_LEVEL", "BUTTON_V12", "BUTTON_N"), ups
     assert set(ups[1:3]) == {("BUTTON_V78", "BUTTON_LEVEL", "BUTTON_FAULT_N"),
                              ("BUTTON_LEVEL", "BUTTON_V18", "BUTTON_FAULT_N")}, ups
@@ -856,8 +856,8 @@ def test_the_button_is_a_supervised_loop(netlists):
 
     slack = 0.02  # the string's own 1 % resistors, the comparator's few mV and the 10 kohm's drop, of +3V3
     for off in (0.99, 1.01):
-        assert v["BUTTON_V18"] + slack < at(pressed, off) < v["BUTTON_V12"] - slack, (pressed, off, v)
-        assert v["BUTTON_V12"] + slack < at(released, off) < v["BUTTON_V78"] - slack, (released, off, v)
+        assert v["BUTTON_V18"] + slack < at(released, off) < v["BUTTON_V12"] - slack, (released, off, v)
+        assert v["BUTTON_V12"] + slack < at(pressed, off) < v["BUTTON_V78"] - slack, (pressed, off, v)
 
 
 def test_the_lever_is_ratiometric_and_its_window_follows_its_own_supply(netlists):

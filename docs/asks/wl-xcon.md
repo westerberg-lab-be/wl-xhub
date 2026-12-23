@@ -55,6 +55,9 @@ what the hub can honestly say. Before, an unplugged lever always came as 2; the 
 4. **For 5 ms (one lockout) after a plug is pushed in** the reason may read 2 before the lever is measured. Do not record that alone as a fault.
 5. The button has no reason: bit 9 says "not measured" for a plug that is out and for a broken or shorted wire alike. Word it so.
 
+**The button (the PI's choice, 2026-12-23): nothing changes on the wire.** Its contact now opens when pressed, inside the hub; bit 1 set is still "pressed" and bit 9 still "not measured".
+For the console's help text only: a button that stays pressed with nobody there is likely a bad contact, and presses that stop coming may be water in the plug. The hub can flag neither.
+
 wl-xcon held no text for these reasons on 2026-12-23 (searched there: none found).
 
 ## Values with a meaning of their own

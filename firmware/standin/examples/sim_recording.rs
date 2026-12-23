@@ -80,7 +80,7 @@ fn input(rec: &[u8]) -> TickInput {
     let bits = rec[21];
     t.booth = BoothRaw {
         lever_code: (lever != i16::MIN).then_some(lever),
-        button_closed: bits & 1 != 0,
+        button_pressed: bits & 1 != 0,
         present: [bits & 2 != 0, bits & 4 != 0],
         lever_ok: bits & 8 != 0,
         button_ok: bits & 16 != 0,

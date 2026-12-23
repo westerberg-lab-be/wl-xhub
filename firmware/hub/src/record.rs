@@ -56,20 +56,22 @@ pub const fn levels(gpio: u32) -> u32 {
 }
 
 /// The booth from three levels words in time order, the middle one the sample's own, and the lever's code
-/// from the tick's conversion. Every booth pin is active low (`pinmap.toml`).
+/// from the tick's conversion. Every booth pin is active low (`pinmap.toml`) but BUTTON_N: the button's contact is
+/// normally closed and a press opens it, so BUTTON_N high = pressed (the PI's choice, 2026-12-23,
+/// `docs/asks/button-contact.md`). A broken wire is high too, so only `button_ok` keeps it from being a press.
 ///
 /// **The three-record rule** (design §5.6): an input is good only if its own fault line is high in all three
 /// words. A fault line can fall a little after the level it guards has gone wrong, which the later
 /// word catches, and the earlier one catches a fault that has just ended. The state and the plugs are the
 /// middle word's alone. `BUTTON_FAULT_N` is the button's and `BOOTH_FAULT_N` the lever's; neither touches the other
-/// input. A button that is not good is never given as closed.
+/// input. A button that is not good is never given as pressed.
 pub fn booth(words: [u32; 3], lever_code: Option<i16>) -> BoothRaw {
     let good = |fault_n: u8| words.iter().all(|&w| high(w, fault_n));
     let own = words[1];
     let button_ok = good(pins::BUTTON_FAULT_N);
     BoothRaw {
         lever_code,
-        button_closed: button_ok && !high(own, pins::BUTTON_N),
+        button_pressed: button_ok && high(own, pins::BUTTON_N),
         present: [!high(own, pins::LEVER_PRESENT_N), !high(own, pins::BUTTON_PRESENT_N)],
         lever_ok: good(pins::BOOTH_FAULT_N),
         button_ok,

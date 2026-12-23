@@ -112,7 +112,9 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
      input alone; the cases' "supply" bit is a fault of both. Neither the format nor a case changed.)
      **Since the same day the lever's cause has a new order:** an open presence pin first, then the fault line; it was the other way round, and
      an unplugged lever, whose fault line the board also holds low, always said 2. The bytes, the codes and all 394 cases are unchanged: no
-     case has both causes in one frame. A copy of the hub's debounce made from §8.8 or the README (rule 6) needs the two swapped; a decoder needs nothing. The debounce of the 12.5 MBd fallback is not in the set yet (the hub's Task 8/9).
+     case has both causes in one frame. A copy of the hub's debounce made from §8.8 or the README (rule 6) needs the two swapped; a decoder needs nothing.
+     **The button's contact is normally closed since 2026-12-23** (the PI's choice): inside the hub only. Bit 1 set is still "pressed"; no byte, code or case changed. In the README, bit 0
+     of a `debounce` case's flags is now called "held down" where it said "contact closed": the same bit, the same meaning. The debounce of the 12.5 MBd fallback is not in the set yet (the hub's Task 8/9).
 
 ## For information
 

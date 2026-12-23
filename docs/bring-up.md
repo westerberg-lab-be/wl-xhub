@@ -112,14 +112,14 @@ pins 2 and 3 minus, pin 4 bay B plus.
 
   | Pins | Good | If not |
   |---|---|---|
-  | 2 to 3, button up | 6.63 kΩ | 5.9 kΩ: the 732 Ω is missing or bridged. Open: a broken wire, or no resistor across the contact |
-  | 2 to 3, button down | 732 Ω | near 0: the 732 Ω is bridged, and every press will read "not measured" |
+  | 2 to 3, button up | 732 Ω, steady while you tap the housing | 6.63 kΩ: the switch's normally open contact was wired; the button would read as held down. Near 0: the 732 Ω is bridged. Between the two, or wandering: a bad contact or joint |
+  | 2 to 3, button down | 6.63 kΩ | 5.9 kΩ: the 732 Ω is missing or bridged. Open: no resistor across the contact, and every press will read "not measured" |
   | 1 to 3; 4 to 8; 6 to 7 | under 5 Ω each | the join at the switch or the sensor is missing |
   | 2 to each of 4, 6, 7, 8 and 9 | open (over 1 MΩ), also while you bend the cable and squeeze the plug | **2 to 9 matters most: the hub cannot see that short, and it reads as presses** |
   | the button's shield to 3, the lever's to 8 | under 5 Ω each | join it at the hub's plug |
   | one shield to the other; each to the plug's shell | open | it ties the two grounds together |
 
-- *And look:* the button's three wires and the lever's five are in **two cables, each with its own jacket and shield**; pins 2 and 9 are sleeved
+- *And look:* the button's two resistors sit **on the terminals of its normally closed contact**, not further down the cable. The button's three wires and the lever's five are in **two cables, each with its own jacket and shield**; pins 2 and 9 are sleeved
   and not neighbors in the plug (parts.md, "The two booth cables"). One jacket for all eight: do not use the cable.
 - *If not:* rewire it before it meets the hub.
 
@@ -475,8 +475,10 @@ From here the hub runs on its packs, joined to the bench by fiber only. No USB c
 
 **5.6 A6: the lever and the button.**
 - *Need:* a breakout on the booth plug: a switch in each of the eight wires, and a lead to short any two. For the lever a 1 kΩ potentiometer from pin 6
-  to pin 8, its wiper to pin 9, with pin 7 joined to 6 and pin 4 to 8 at the potentiometer. For the button 732 Ω in series with a switch from pin 2
-  to pin 3, 5.9 kΩ across the switch, and pin 1 joined to 3. The firmware must be one that reads `BUTTON_FAULT_N` (any built after 2026-12-23): an older one reads a short as a press.
+  to pin 8, its wiper to pin 9, with pin 7 joined to 6 and pin 4 to 8 at the potentiometer. For the button 732 Ω in series with a **normally closed** switch from pin 2
+  to pin 3, 5.9 kΩ across the switch, and pin 1 joined to 3. The firmware must be one for that contact, `BUTTON_N` high = pressed (built after 2026-12-23): an older one takes
+  rest for a press, and one from before `BUTTON_FAULT_N` was read takes faults for presses too.
+- *First:* hands off, the button reads released; held down, pressed. **The other way round, the contact and the firmware do not match: stop.**
 - *Do:* record `--test a6`. Turn the lever from 10 to 90 % and back. Send `LEVER_THRESH 20000 1000` and turn it again.
   Press and release the button; tap it in under 5 ms; bounce it. Hands off, pull the plug, put it back. `python3 tools/a6_booth_inputs.py a6.rec`.
 - *Then the faults, a new record each, 2 s apart, hands off the lever and the button:* pin 6 to 8; pin 9 to 8; pin 9 to 6; pin 2 to 3; pin 2 to 6. Open pin 6, 7, 8, 9,
@@ -489,7 +491,7 @@ From here the hub runs on its packs, joined to the bench by fiber only. No USB c
 - **The script fails any press, release or threshold crossing in the 10 ms before a "not measured".** This is the
   error the circuit exists to stop. If you did press just before you pulled the plug, run it again with `--on-purpose button:<frame>`, the
   frame it printed. Never do that for a fault recording: your hands were off. Repeat the recording instead.
-- *Also:* scope TP902 (BUTTON_LEVEL): about 0.83 V pressed and 2.48 V released [calc]; 0 V shorted, 3.3 V open. With a steady 2 V note how far channel 8 wanders.
+- *Also:* scope TP902 (BUTTON_LEVEL): about 0.83 V released and 2.48 V pressed [calc]; 0 V shorted, 3.3 V open. With a steady 2 V note how far channel 8 wanders.
 - **The lever's reason** (sub-slot 27, last digit, `slow.py`): **1** for pin 4 or 8 open and for the plug out, **2** for its other faults, and for 5 ms after a plug goes in.
   The hub cannot tell a plug that is out from a broken wire 4 or 8.
 - *If not:* one fault not flagged: the table names its comparator. A wrong state in any frame is serious: stop.
@@ -562,25 +564,33 @@ wl-sync's budget waits on it.
   by how much. (A feed cut dead was simulated only: flagged 6.4 ms after the cut, before the output sags.)
 - *If not:* TP901 sags before the line falls: a dying supply would send wrong positions as measured ones. Stop. Check D911, R925 and R926.
 
-**5.13 Leaks in the button's cable, and pin 2 on pin 9.** These are the known limits, measured on purpose. **Some results are wrong states by design: write them down, do not repair them.**
-- *Need:* 5.6's breakout; resistors of 150 Ω, 1 kΩ, 3 kΩ and 6.8 kΩ, 1 %.
-- *Do:* hands off the button. Each resistor from pin 2 to pin 3, a recording each, `--test a6`, 2 s on, 2 s off. Then hold the button down and do them again. Then
-  short pin 2 to 9 with the lever at 10, 50 and 80 %, hands off the button. Run `python3 tools/a6_booth_inputs.py --fault button leak.rec` on each: its "button:" line counts the presses ("sets").
+**5.13 Water in the button's cable, a bad contact, and pin 2 on pin 9.** These are the known limits, measured on purpose. **Some results are wrong states by design: write them down, do not repair them.**
+- *Need:* 5.6's breakout and its normally closed button; resistors of 150 Ω, 1 kΩ, 2.2 kΩ, 3 kΩ and 6.8 kΩ, 1 %.
+- *Do:* each row below, a recording each, `--test a6`, the fault 2 s on, 2 s off; first hands off the button, then with it held down throughout. The lever stands at 80 % but where a row says otherwise.
+  Run `python3 tools/a6_booth_inputs.py --fault button leak.rec` on each: its "button:" line counts the presses ("sets") and releases ("clears").
 - *Good* [calc]:
 
   | From pin 2 | Button up | Button down |
   |---|---|---|
   | 150 Ω to 3 | not measured | not measured |
-  | 1 kΩ to 3 | **pressed: false**, expected | pressed |
-  | 3 kΩ to 3 | **pressed: false**, expected | pressed |
+  | 1 kΩ to 3 | released | **released: a hidden press**, expected |
+  | 3 kΩ to 3 | released | **released: a hidden press**, expected |
   | 6.8 kΩ to 3 | released | pressed |
-  | short to 9, lever at 10 % | **pressed: false**, expected | - |
-  | short to 9, lever at 50 % | released, though nothing checks the wire | - |
-  | short to 9, lever at 80 % | not measured | - |
+  | 1 kΩ to 6 | **pressed: false**, expected | not measured |
+  | wire 2 opened, 2.2 kΩ across the break | **pressed: false**, expected | pressed |
+  | short to 9, lever at 10 % | released | **released: a hidden press**, expected |
+  | short to 9, lever at 50 % | **pressed: false**, expected | pressed |
+  | short to 9, lever at 80 % | not measured | not measured |
 
-  The script says FAIL wherever the button did not go "not measured". For the rows in bold **that FAIL is the expected answer**. The edges lie at 330 Ω and 3.3 kΩ, 305 Ω and 3.6 kΩ at the worst.
-- *If not:* 150 Ω pressed, or 6.8 kΩ pressed: the thresholds are off; check U901's divider (R907 to R910) against TP902.
-- *Remember:* the pin 2 to 9 short is kept out by the cable alone (0.3). The leak's answer is the PI's choice ([button-contact.md](asks/button-contact.md)): if he takes another contact or other resistors, this table changes with it.
+  The script says FAIL wherever the button did not go "not measured". But for the rows that say "not measured", **that FAIL is the expected answer**. A film hides a held button
+  from 330 Ω to 3.3 kΩ, 305 Ω to 3.6 kΩ at the worst.
+- *If not:* **a film to pin 3 that reads as a press with the button up is not one of the limits: stop.** The contact is the normally open one, or the firmware is old. 150 Ω not flagged, or 6.8 kΩ hiding a
+  press: the thresholds are off; check U901's divider (R907 to R910) against TP902.
+- *What stays true in every session, and what to do about it:*
+  - **Water can hide real presses.** If an animal seems to stop pressing, dry and check the plug and the button before you blame the animal.
+  - **A corroded contact (about 2 kΩ or more) reads as a steady press.** A button that stays pressed with nobody there is a bad contact: change it.
+  - **Water inside the plug the button shares with the lever can give a false press**: pin 2 on 9 with the lever at 33 to 58 % of its supply, or on the 5 V of pins 6 and 7. The two cables do not stop
+    that (0.3); a sealed plug, or a plug for each (parts.md, "One plug or two"), does.
 
 ---
 

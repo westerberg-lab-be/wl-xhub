@@ -667,13 +667,17 @@ BOOTH_CASES = {
     "position_to_supply": (0.5, "released", ("s_pos_sup",), 200e-6),
     "lever_unplugged": (0.9, "released", ("o_sup", "o_sense", "o_ret", "o_pos", "o_lpres"), 300e-6),
     "lever_plugged": (0.5, "released", ("c_sup", "c_sense", "c_ret", "c_pos", "c_lpres"), 1e-3),
-    "button_short": (0.5, "released", ("s_btn_gnd",), 100e-6),
-    "button_open": (0.5, "pressed", ("o_btn",), 100e-6),
-    "button_return_open": (0.5, "pressed", ("o_bret",), 100e-6),
-    "button_to_supply": (0.5, "pressed", ("s_btn_sup",), 100e-6),
+    "button_short": (0.5, "pressed", ("s_btn_gnd",), 100e-6),
+    "button_open": (0.5, "released", ("o_btn",), 100e-6),
+    "button_return_open": (0.5, "released", ("o_bret",), 100e-6),
+    "button_unplugged": (0.5, "released", ("o_btn", "o_bret", "o_bpres"), 100e-6),
+    "button_to_supply": (0.5, "released", ("s_btn_sup",), 100e-6),
     "press": (0.5, "released", ("contact",), 100e-6),
     "release": (0.5, "pressed", ("contact",), 100e-6),
+    "film_wet": (0.5, "released", ("s_film_wet",), 100e-6),
+    "film_damp": (0.5, "released", ("s_film_damp",), 100e-6),
 }
+BOOTH_FILMS = {"s_film_wet": 600.0, "s_film_damp": 3300.0}  # a wet film from the button's wire to its return, ohm
 BOOTH_VECS = ("BUTTON_N", "BUTTON_FAULT_N", "BOOTH_FAULT_N", "LEVER_PRESENT_N", "BUTTON_PRESENT_N",
               "BUTTON_LEVEL", "BOOTH_5V", "BOOTH_VIN")
 
@@ -692,7 +696,8 @@ def bench_booth(net, rails):
              "o_bpres": ("BOOTH_BUTTON_PRES", "far_bret")}
     shorts = {"s_sup_ret": ("far_sup", "far_ret"), "s_hub_ret": (hub["BOOTH_5V"], "0"),
               "s_pos_ret": ("far_pos", "far_ret"), "s_pos_sup": ("far_pos", "far_sup"),
-              "s_btn_gnd": ("far_btn", "far_bret"), "s_btn_sup": ("far_btn", "far_sup")}
+              "s_btn_gnd": ("far_btn", "far_bret"), "s_btn_sup": ("far_btn", "far_sup"),
+              **{k: ("far_btn", f"film_{k}") for k in BOOTH_FILMS}}
     stim = [f"* The cable: each wire a switch, {BOOTH_WIRE_R:g} ohm and {BOOTH_WIRE_C}; a fault opens or closes a switch.",
             ".model SW_W SW(Ron=10m Roff=1e10 Vt=0.5 Vh=0.05)",
             f"* Its control: before to after at {BOOTH_AT:g} s, set for each case below (alterparam, reset).",
@@ -713,13 +718,15 @@ def bench_booth(net, rails):
              "* The lever's sensor, ratiometric; the button with its two resistors.",
              f"Rsens far_sup far_ret {BOOTH_SENSOR_R:g}", f"Csens far_sup far_ret {BOOTH_SENSOR_C}",
              "Bsens so far_ret V = {POS} * V(far_sup,far_ret)", f"Rsout so far_pos {BOOTH_SENSOR_OUT:g}",
-             f"Rb1 far_btn b_x {bseries:g}", f"Rb2 b_x far_bret {bacross:g}", "Scontact b_x far_bret g_contact 0 SW_W"]
+             f"Rb1 far_btn b_x {bseries:g}", f"Rb2 b_x far_bret {bacross:g}", "Scontact b_x far_bret g_contact 0 SW_W",
+             *(f"R{k} film_{k} far_bret {r:g}" for k, r in BOOTH_FILMS.items())]
     ctl = ["set wr_singlescale", "set wr_vecnames", "option numdgt=8"]
     vecs = " ".join([*(f"v({node(v)})" for v in BOOTH_VECS), f"v({code_node('ADC_LEVER')})"])
     names = [*wires, *shorts, "o_feed", "contact"]
+    # the button's contact is normally closed: closed at rest, opened by a press (design section 5.6)
     for case, (pos, button, acts, run) in BOOTH_CASES.items():
         state = {k: [0, 0] if k in shorts else [1, 1] for k in names}
-        state["contact"] = [1, 1] if button == "pressed" else [0, 0]
+        state["contact"] = [0, 0] if button == "pressed" else [1, 1]
         for a in acts:
             k = "o_" + a[2:] if a.startswith("c_") else a
             before = 0 if a.startswith("c_") else state[k][0]

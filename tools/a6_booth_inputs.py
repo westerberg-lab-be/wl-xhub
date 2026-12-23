@@ -3,7 +3,7 @@ digital word (§5.6, §8.8).
 
 The stand-in records with `tools/standin.py record --test a6` (channel 8, the slow word and the
 digital word; commands as COMMAND records) while the operator drives the lever's input from a
-calibrated source, swept up and down through the threshold; closes, bounces and opens the button;
+calibrated source, swept up and down through the threshold; presses, bounces and releases the button;
 pulls the plug; and sends at least one LEVER_THRESH. Then, a recording each with `--fault lever`,
 `button` or `both`, the operator makes one fault of the booth's cable, hands off both inputs (the runbook's
 step 5.6): such a recording needs no sweep, no plug pulled and no LEVER_THRESH.

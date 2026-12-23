@@ -272,7 +272,7 @@ BOOTH_FAULTS = {
     "position_short": ("BOOTH_FAULT_N", 2e-6), "position_to_supply": ("BOOTH_FAULT_N", 2e-6),
     "lever_unplugged": ("BOOTH_FAULT_N", 3e-6), "button_short": ("BUTTON_FAULT_N", 2e-6),
     "button_open": ("BUTTON_FAULT_N", 4e-6), "button_return_open": ("BUTTON_FAULT_N", 6e-6),
-    "button_to_supply": ("BUTTON_FAULT_N", 2e-6),
+    "button_to_supply": ("BUTTON_FAULT_N", 2e-6), "button_unplugged": ("BUTTON_FAULT_N", 6e-6),
 }
 
 
@@ -304,7 +304,7 @@ def _first_low(case: str, name: str) -> float:
 
 
 def test_every_booth_case_is_judged():
-    assert set(gen_benches.BOOTH_CASES) == set(BOOTH_FAULTS) | {"press", "release", "lever_plugged"}
+    assert set(gen_benches.BOOTH_CASES) == set(BOOTH_FAULTS) | {"press", "release", "lever_plugged", "film_wet", "film_damp"}
 
 
 @pytest.mark.parametrize("case", sorted(BOOTH_FAULTS))
@@ -316,7 +316,7 @@ def test_a_booth_fault_is_flagged_and_never_read_as_a_press_a_release_or_a_posit
     assert took <= limit, f"{case}: {line} low after {took * 1e6:.2f} us"
     pos, state, _, _ = gen_benches.BOOTH_CASES[case]
     since, button_n, button, code, lever = _booth_used(case)
-    right = button_n < VIL if state == "pressed" else button_n >= VIH
+    right = button_n >= VIH if state == "pressed" else button_n < VIL
     assert button[since < -RECORD].all() and lever[since < -RECORD].all(), "both read before the fault"
     assert right[button].all(), f"{case}: the button wrong for {(~right & button).sum() / 10:.1f} us of used samples"
     off = np.abs(code - code[0])[lever].max()
@@ -343,13 +343,21 @@ def test_the_presence_pin_opens_for_an_absent_lever_and_for_a_broken_return_alon
     assert opened == {"lever_unplugged", "return_open", "return_open_low"}
 
 
-@pytest.mark.parametrize("case, level", [("press", "low"), ("release", "high")])
+@pytest.mark.parametrize("case, level", [("press", "high"), ("release", "low")])
 def test_a_press_and_a_release_pass_at_once_and_unflagged(case, level):
     """BUTTON_N follows the contact in under 2 us, far inside one record, and no fault line moves (simulation)."""
     since, button_n, button, _, lever = _booth_used(case)
     there = button_n < VIL if level == "low" else button_n >= VIH
     assert there[since >= 2e-6].all(), f"{case}: still moving {since[~there].max() * 1e6:.2f} us after"
     assert button.all() and lever.all(), f"{case}: flagged"
+
+
+@pytest.mark.parametrize("case", ["film_wet", "film_damp"])
+def test_a_wet_film_to_ground_reads_as_rest(case):
+    """600 ohm and 3.3 kohm across the released button's wire, near the ends of what once read as a press: the button
+    stays measured and at rest, before, while and after the film comes (simulation)."""
+    _, button_n, button, _, lever = _booth_used(case)
+    assert (button_n < VIL).all() and button.all() and lever.all()
 
 
 def test_a_lever_plugged_in_live_is_flagged_until_it_reads_true():

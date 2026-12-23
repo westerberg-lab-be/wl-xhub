@@ -338,9 +338,12 @@ phantom feed and its sense").
   (A) Keep the pull-ups there and watch that supply with a fast comparator: it catches the supply's faults, and none of the button's
   or the position's wires. (B) Take every input off the rail the cable can reach, and watch each wire for a level that no working sensor
   gives. **B is built:** it covers each fault below, for two comparator chips and a regulator more, and gives the lever a clean supply as well.
-  - **The button is a supervised loop** from +3V3: 2.2 kΩ in the hub; 732 Ω in series and 5.9 kΩ across the contact at the switch.
-    Pressed is a quarter of +3V3, released three quarters. A comparator against the half makes `BUTTON_N` (low = pressed); two more, against an
+  - **The button is a supervised loop** from +3V3: 2.2 kΩ in the hub; at the switch, 732 Ω in series and 5.9 kΩ across the contact.
+    **The contact is normally closed: a press opens it** (PI, 2026-12-23, "Button that opens"; `docs/asks/button-contact.md`), so that a wet film to ground
+    looks like rest and never like a press. Released is a quarter of +3V3, pressed three quarters. A comparator against the half makes
+    `BUTTON_N` (**`BUTTON_N` high = pressed**); two more, against an
     eighth and seven eighths, make `BUTTON_FAULT_N` (low = shorted or open: not measured). A press costs no added time.
+    A broken wire also stands on the pressed side, so the fault line and the rule below, not the level, are what keep it from being a press.
   - **The lever's sensor must be ratiometric**, its output 10 to 90 % of its supply. The hub feeds it 4.97 V from a regulator of its own on
     the analog side, behind a resistor that holds a shorted cable to 31 mA. The supply comes back on a sense wire. `BOOTH_FAULT_N`
     is low while the position is outside 7 to 93 % of that, while the sensor's ground is lifted, and while the supply is outside about
@@ -356,15 +359,18 @@ phantom feed and its sense").
     return open; a plug pulled, half seated, or pushed in live. In every case no sample the hub uses holds a wrong level. The slowest flag
     for a cable fault comes in 9.9 µs; a dead supply is flagged after 6.4 ms, before the sensor's own supply moves. Test A6 measures it.
   - **Not covered**, each with every fault line high (ARITH, parts.md, "What is left"; nothing measured):
-    - **A leak across the button's wire to ground, a press while nobody touches it,** from 330 Ω to 3.3 kΩ (305 Ω to 3.6 kΩ at the
-      worst): wet terminals, a wet plug. On two wires it is a press. How to answer it is the PI's choice, open:
-      `docs/asks/button-contact.md`.
-    - **The button's wire on the lever's position wire (pins 2 and 9).** The lever's own voltage then stands on the button's wire: a press while the
-      lever is between about 8 and 33 % of its supply, a release above that to 58 %. The circuit cannot see it, so **the harness must
+    - **A wet film to ground can hide real presses.** From 330 Ω to 3.3 kΩ (305 Ω to 3.6 kΩ at the worst) across the button's wire, a button
+      held down reads as released, for as long as the film is there. Wetter, it reads as not measured. No film to ground is ever a press.
+    - **A contact that does not close well is a steady press.** About 2 kΩ or more in the switch (dirt, corrosion, a broken lead between the
+      contact and its resistors), or 1.5 to 14.7 kΩ in the wire's joints, reads as a button held down that nobody touches. A knock that opens the contact for
+      an instant may read as a short press (UNVERIFIED; it depends on the switch).
+    - **The button's wire on the lever's position wire (pins 2 and 9).** The lever's own voltage then stands on the button's wire: a false press while the
+      lever is at 33 to 58 % of its supply, a release below that. The circuit cannot see it, so **the harness must
       not let it happen: the button's three wires and the lever's five run in two cables, each with its own jacket and its own
       shield** (parts.md, "The two booth cables"). A cut or crushed cable then meets a grounded shield first, which reads as not measured.
-    - **More than about 1.5 kΩ in series with the pressed button** (a corroded joint) reads as released: a press missed.
-    - A short of the button's wire of under about half a microsecond that falls on a sample could, by calculation, show the wrong level before its
+      **What the cables cannot stop: the two share one plug, and water inside it can still join pins 2 and 9, or pin 2 and the lever's 5 V (a film of 0.55 to
+      2.2 kΩ): a false press.** Two plugs would end that, with no change of the board (parts.md, "One plug or two"; XH-116).
+    - A joint that opens the button's wire for only a microsecond or two, on a sample, could by calculation show the pressed level without its
       flag: one press of one lockout. Not simulated.
 - **The input circuit's values** are in `docs/hardware/parts.md`. Each line has a series resistor and ESD protection at the
   connector, and its clamps lead to a rail the cable cannot reach. The sensor, the switch and their cables are insulated from any
@@ -752,7 +758,7 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
 - **The lever's reading** is the output of its comparator with hysteresis on channel 8's code (§5.6):
   pressed once the position is at or above the threshold, released once it is at or below the
   threshold minus the hysteresis, unchanged between. The debounce below treats that output as it
-  treats the button's contact.
+  treats the button's.
 - **Debounce, leading edge (the hub's).** Each input is read once per frame, at the sample instant
   (§5.6). A reading that differs from the reported state is a **transition, reported in the frame it
   was sampled in**, so an onset keeps the frame's resolution (20 µs; 40 µs in the 12.5 MBd fallback,
@@ -904,7 +910,8 @@ the power being the fills (Task 15d).
 | Button unplugged | bit 9 set, bit 1 sent 0 (§8.8) | the button's not-measured level (wl-sync) |
 | Any other fault of the lever's cable, sensor or supply (§5.6) | `0x8000` on ch 8, reason 2; bit 8 set, bit 0 sent 0 (§8.8) | lever position ≤ −4.90 V |
 | The button's cable shorted to ground or 5 V, or broken (§5.6) | bit 9 set, bit 1 sent 0 (§8.8) | the button's not-measured level |
-| A leak from the button's wire to ground, 330 Ω to 3.3 kΩ; its wire on the lever's position wire (§5.6, "Not covered") | **a press that nobody made**, not flagged | pressed. The harness keeps the second out; the first is open (`docs/asks/button-contact.md`) |
+| A wet film from the button's wire to ground, 330 Ω to 3.3 kΩ (§5.6, "Not covered") | nothing: bit 1 stays 0 while the button is held down | released: **a real press is hidden**, not flagged |
+| The button's contact closing badly, or its wire on the lever's position wire or 5 V, by water in the plug they share (§5.6, "Not covered") | bit 1 set, bit 9 clear | pressed: **a press that nobody made**, not flagged; steady, from a bad contact |
 
 **With the hub or a fiber down, the chair reads still.** wl-sync's board drives its motion comparator
 from the Shook's channel, and the −5.0 V sentinel is below any stillness threshold, so the comparator

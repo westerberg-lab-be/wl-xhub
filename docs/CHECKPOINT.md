@@ -9,8 +9,8 @@ measured on hardware.
 
 - **Done:** Tasks 1 to 16 with 5b and 15b to 15j, Task 17, the whole-build review, and the board pass that answers its finding 1:
   the lever's and button's circuit flags the cable's opens and shorts (design §5.6, `docs/hardware/parts.md`, "The booth's inputs").
-- **Hardware review 7 is answered but for one choice, the PI's** (below). Two faults still read as a press, unflagged: a leak of 330 Ω to 3.3 kΩ
-  from the button's wire to ground, and that wire on the lever's position wire. The harness rule keeps the second out: two cables, two shields.
+- **Hardware review 7 is answered.** The PI chose the button that opens when pressed (2026-12-23, [asks/button-contact.md](asks/button-contact.md)): `BUTTON_N` high = pressed, the board
+  unchanged. What remains, unflagged: a wet film can hide a press, a corroded contact is a steady press, and water in the plug the button and lever share can give a false one.
 - **An unplugged lever now says reason 1**, not 2. Reason 1 also covers a broken presence or return wire, which look the same.
 - **The firmware holds the booth's three-record rule** (design §5.6): each input is not measured if its own fault line was low in the record
   before, at or after its sample, or if one is missing. Tested on the host only. Firmware built before this must not run with a booth cable.
@@ -53,9 +53,7 @@ After any change of a board or a part, run `gen_fab.py` and `assembly_drawing.py
 5. Tasks 18 to 23 wait for the boards the PI orders. Task 22 also waits for wl-sync's rev B board.
 
 ## Open with the PI
-- **The button's contact:** a wet leak can read as a press. A normally closed contact, new values for three resistors, or leave it:
-  [asks/button-contact.md](asks/button-contact.md). **Before the order**, since the second changes the board's parts.
-- **The booth's connector:** the drawn part is not sold singly and takes 14 weeks (XH-104). One plug for both inputs, or a split cable (XH-116)?
+- **The booth's connector:** the drawn part is not sold singly and takes 14 weeks (XH-104). One plug for both inputs, a split cable, or two sockets (XH-116)? Only the last two keep water from joining the button's wire to the lever's.
 - **The lever's sensor** is not chosen; it must be ratiometric (XH-103).
 - **Batteries.** The hub may take a pack down to 5.11 V, which some cells' makers allow and others do not. A stopped hub
   still drains its pack. So: only packs with stated over-discharge protection, stop at "critical", take the pack out

@@ -252,7 +252,7 @@ fault: no reading); each has a case, as has channel 8 clipped.
 
 `hex` is one record of 3 bytes a frame, frame 0 first, read at each tick's sample instant by a hub
 just started: channel 8's code, little-endian (`0080`, i.e. `0x8000`, is no reading this frame),
-then a flags byte: bit 0 the button's contact closed, bit 1 the lever's plug present, bit 2 the
+then a flags byte: bit 0 the button held down (pressed), bit 1 the lever's plug present, bit 2 the
 button's plug present, bit 3 the booth supply good, bits 7..4 zero. `expect`:
 
 ```json
@@ -271,8 +271,8 @@ effect at (it applies from that frame's reading on); `words` the digital word se
 
 1. **The lever's level** is a comparator on channel 8's code: pressed when the code is at or above
    the threshold, released when it is at or below threshold − hysteresis (worked in signed
-   arithmetic, so that level may be below 0), unchanged between. The button's level is its
-   contact.
+   arithmetic, so that level may be below 0), unchanged between. The button's level is
+   whether it is held down.
 2. **Leading edge.** A level that differs from the reported state is a transition, reported in the
    frame it was read in. The input is then not read for the lockout: after a transition in frame
    k, frames k + 1 to k + N − 1 are not read, and frame k + N is. A press shorter than the lockout

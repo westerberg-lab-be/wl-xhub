@@ -4,13 +4,14 @@ every wire of the booth's cable (design section 5.6).
 The rule (design section 2): a failure reads as "not measured", never as a press or a release, from the
 first frame. So neither input may lean on a rail the cable can pull down, and each wire is watched for
 a level no working sensor makes. Two faults make a level that one does, and are not seen (parts.md, "What is
-left"): a leak of 330 ohm to 3.3 kOhm from the button's wire to ground, and the button's wire on the lever's position
-wire, which the harness must keep apart:
+left"): a contact that closes badly reads as a press, and so does the button's wire on the lever's position wire,
+which the harness must keep apart:
 
     button   +3V3 -> 2.2 kOhm -> the button's wire -> (at the switch: 732 ohm, then the contact with 5.90 kOhm
-             across it) -> GND. Pressed is a quarter of +3V3, released three quarters; a short reads 0, a broken
+             across it) -> GND. The contact is normally closed: released is a quarter of +3V3, pressed three
+             quarters, so a wet film to ground looks like rest, never like a press; a short reads 0, a broken
              wire or return reads +3V3. U901 (TLV9024, on +3V3) compares the wire with 1/8, 1/2 and 7/8 of +3V3:
-             BUTTON_N low = pressed; BUTTON_FAULT_N low = outside 1/8 to 7/8, not measured
+             BUTTON_N high = pressed; BUTTON_FAULT_N low = outside 1/8 to 7/8, not measured
     lever    +12V_A -> 390 ohm (2010) -> TPS7A4901 -> BOOTH_5V, on AGND, 5 V; a shorted cable takes 31 mA through
              the resistor, which +12V_A carries without falling. The lever's sensor is ratiometric; its plug
              brings its own supply back (BOOTH_5V_SENSE) and its own ground (BOOTH_LEVER_PRES), and
@@ -140,7 +141,7 @@ def build(s: Sheet) -> None:
         s.r(SERIES, pin_net, mcu_net)
         _clamp(s, mcu_net, "GND", "+3V3")
     _string(s, BUTTON_STRING, ("+3V3", "BUTTON_V78", "BUTTON_V12", "BUTTON_V18", "GND"))
-    _quad(s, "+3V3", "GND", (("BUTTON_LEVEL", "BUTTON_V12", "BUTTON_N"),  # below a half: pressed
+    _quad(s, "+3V3", "GND", (("BUTTON_LEVEL", "BUTTON_V12", "BUTTON_N"),  # above a half: pressed
                              ("BUTTON_V78", "BUTTON_LEVEL", "BUTTON_FAULT_N"),  # above 7/8: open
                              ("BUTTON_LEVEL", "BUTTON_V18", "BUTTON_FAULT_N"),  # below 1/8: shorted
                              ("BUTTON_V18", "LEVER_PRESENT_N", "BOOTH_FAULT_N")))  # the lever's ground, lifted

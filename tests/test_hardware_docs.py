@@ -13,7 +13,6 @@ from __future__ import annotations
 import hashlib
 import itertools
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -103,46 +102,86 @@ def _ohms(value: str) -> float:
     return float(value[:-1]) * 1000 if value.endswith("k") else float(value)
 
 
-def _leak_edges(string=sheet_booth.BUTTON_STRING, spread: float = 0.0, offset_v: float = 0.0):
-    """The leaks from the button's wire to ground between which the released button reads pressed: (the least, the
-    greatest) of the lower edge and of the upper, over every corner of the parts' `spread` and the offset."""
-    parts = [_ohms(v) for v in (sheet_booth.BUTTON_PULLUP, sheet_booth.BUTTON_SERIES, sheet_booth.BUTTON_ACROSS, *string)]
-    lower, upper = [], []
+def _button_corners(spread: float = 0.0, offset_v: float = 0.0):
+    """(pull-up, series, across, the shares of +3V3 at BUTTON_V18, V12 and V78) at every corner of the drawn parts' `spread`
+    and the comparators' offset."""
+    parts = [_ohms(v) for v in (sheet_booth.BUTTON_PULLUP, sheet_booth.BUTTON_SERIES, sheet_booth.BUTTON_ACROSS,
+                                *sheet_booth.BUTTON_STRING)]
     for corner in itertools.product(sorted({1 - spread, 1 + spread}), repeat=len(parts)):
         pull, series, across, *s = (v * c for v, c in zip(parts, corner))
         for off in {-offset_v / 3.3, offset_v / 3.3}:
-            for edges, k in ((lower, s[3] / sum(s) + off), (upper, (s[2] + s[3]) / sum(s) + off)):
-                edges.append(1 / (1 / (pull * k / (1 - k)) - 1 / (series + across)))
-    return (min(lower), max(lower)), (min(upper), max(upper))
+            yield pull, series, across, *(sum(s[i:]) / sum(s) + off for i in (3, 2, 1))
 
 
-def test_the_buttons_leak_range_is_what_the_documents_say():
-    """330 ohm to 3.3 kOhm, 305 ohm to 3.6 kOhm at the worst (hardware review 7, I-1): ARITH from the values drawn."""
-    (low, _), (high, _) = _leak_edges()
-    assert round(low, -1) == 330 and round(high, -2) == 3300
-    (low, _), (_, high) = _leak_edges(spread=0.015, offset_v=0.002)
-    assert 305 <= low <= 315 and 3500 <= high <= 3600
+def _button_reads(film: float = float("inf"), held: bool = False, corroded: float = 0.0, joint: float = 0.0,
+                  to: tuple = (0.0, float("inf")), **worst) -> set:
+    """What the hub reads, over the corners: the contact normally closed (closed at rest), `film` ohm from the button's wire
+    to ground, `corroded` ohm in the contact, `joint` ohm in the wire, and `to` = (volts, ohm) another wire on it."""
+    out = set()
+    for pull, series, across, v18, v12, v78 in _button_corners(**worst):
+        contact = across if held else 1 / (1 / across + 1 / max(corroded, 1e-3))
+        volts, through = to
+        loop = 1 / (joint + series + contact)
+        share = (1 / pull + volts / 3.3 / through) / (1 / pull + loop + 1 / film + 1 / through)
+        out.add("not measured" if not v18 <= share <= v78 else "pressed" if share > v12 else "released")
+    return out
+
+
+WORST = {"spread": 0.015, "offset_v": 0.002}  # 1 % parts, taken as 1.5 % with drift, and 2 mV (SNOSDA3H p.9)
+
+
+def test_a_film_to_ground_is_never_a_press():
+    """(The PI's choice of 2026-12-23, docs/asks/button-contact.md; ARITH from the values drawn.) At rest: 550 ohm to 3.3 kohm,
+    which once read as a press, and anything drier, is rest; wetter is not measured; and no film is a press, at any corner."""
+    assert _button_reads() == {"released"} and _button_reads(held=True) == {"pressed"}
+    assert _button_reads(**WORST) == {"released"} and _button_reads(held=True, **WORST) == {"pressed"}
+    films = np.geomspace(1, 1e6, 400)
+    for film in films:
+        want = {"released"} if film >= 550 else {"not measured"} if film <= 540 else {"released", "not measured"}
+        assert _button_reads(film) <= want, film
+        assert "pressed" not in _button_reads(film, **WORST), film
+    assert _button_reads(610, **WORST) == _button_reads(3300, **WORST) == {"released"}
+
+
+def test_what_the_normally_closed_button_still_gets_wrong():
+    """The limits design section 5.6, parts.md and the runbook state (ARITH), and that each says them."""
+    # A film hides a real press: 330 ohm to 3.3 kohm reads as rest, less as not measured.
+    assert _button_reads(325, held=True) == {"not measured"} and _button_reads(3320, held=True) == {"pressed"}
+    assert all(_button_reads(f, held=True) == {"released"} for f in (335, 1000, 3000, 3280))
+    assert _button_reads(3600, held=True, **WORST) == {"pressed"} and _button_reads(305, held=True, **WORST) == {"not measured"}
+    # A contact that closes badly is a steady press, from about 2 kohm to never closing; so is a joint of 1.5 to 14.7 kohm.
+    assert _button_reads(corroded=1900) == {"released"}
+    assert all(_button_reads(corroded=c) == {"pressed"} for c in (2000, 1e4, 1e9))
+    assert _button_reads(joint=1450) == {"released"} and _button_reads(joint=15_000) == {"not measured"}
+    assert _button_reads(joint=1500) == _button_reads(joint=14_600) == {"pressed"}
+    # The button's wire on the lever's position wire: a false press with the lever at 33 to 58 %; on its 5 V, a film of 0.55 to 2.2 kohm.
+    lever = {pc: _button_reads(to=(4.97 * pc / 100, 0.01)) for pc in (10, 32, 34, 50, 58, 59, 80)}
+    assert [pc for pc, r in lever.items() if r == {"pressed"}] == [34, 50, 58], lever
+    assert lever[10] == lever[32] == {"released"} and lever[59] == lever[80] == {"not measured"}
+    fives = {ohm: _button_reads(to=(4.97, ohm)) for ohm in (500, 560, 1000, 2190, 2230)}
+    assert [ohm for ohm, r in fives.items() if r == {"pressed"}] == [560, 1000, 2190], fives
     for name in ("docs/hardware/parts.md", "docs/bring-up.md", "docs/superpowers/specs/2026-12-19-wl-xhub-design.md",
                  "docs/asks/button-contact.md"):
         text = " ".join((ROOT / name).read_text(encoding="utf-8").replace("Ω", "ohm").replace("kOhm", "kohm").split())
-        for figure in ("330 ohm", "3.3 kohm", "305 ohm", "3.6 kohm"):
+        for figure in ("330 ohm", "3.3 kohm", "33 to 58 %", "2 kohm", "steady press"):
             assert figure in text, (name, figure)
-        for old in ("314 ohm to 2.2", "0.3 to 2.2"):
-            assert old not in text, (name, old)
 
 
-def test_the_narrower_window_of_button_contact_md():
-    """Its option (b): R907 to R910 as 1.24k, 5.76k, 1.0k, 2.0k (ARITH)."""
-    window = ("1.24k", "5.76k", "1.0k", "2.0k")
-    (low, _), (high, _) = _leak_edges(window)
-    assert round(low, -1) == 600 and round(high, -2) == 1100
-    (low, _), (_, high) = _leak_edges(window, spread=0.015, offset_v=0.002)
-    assert 560 <= low <= 570 and 1160 <= high <= 1180
+def test_the_runbooks_table_of_leaks_is_what_the_circuit_gives():
+    """docs/bring-up.md step 5.13, row by row, the lever's 1 kohm potentiometer as what stands behind its wire (ARITH)."""
+    text = (ROOT / "docs/bring-up.md").read_text(encoding="utf-8").split("**5.13 ")[1].split("\n---")[0]
+    rows = re.findall(r"^  \| ([^|]*) \| ([^|]*) \| ([^|]*) \|$", text, re.M)[1:]
 
+    def pot(pc):
+        return {"to": (4.97 * pc / 100, 1000 * pc / 100 * (1 - pc / 100))}
 
-def test_the_patch_in_button_contact_md_still_applies():
-    """It is offered as exact, so it must stay so until the choice is made; then this test goes with the patch."""
-    page = (ROOT / "docs/asks/button-contact.md").read_text(encoding="utf-8")
-    [patch] = re.findall(r"^```diff\n(.*?)^```$", page, re.M | re.S)
-    done = subprocess.run(["git", "apply", "--check", "-"], input=patch, cwd=ROOT, capture_output=True, text=True)
-    assert done.returncode == 0, done.stderr
+    want = {"150 Ω to 3": {"film": 150}, "1 kΩ to 3": {"film": 1000}, "3 kΩ to 3": {"film": 3000}, "6.8 kΩ to 3": {"film": 6800},
+            "1 kΩ to 6": {"to": (4.97, 1000)}, "wire 2 opened, 2.2 kΩ across the break": {"joint": 2200},
+            **{f"short to 9, lever at {pc} %": pot(pc) for pc in (10, 50, 80)}}
+    assert [r[0] for r in rows] == list(want)
+    for name, up, down in rows:
+        for cell, held in ((up, False), (down, True)):
+            if cell != "-":
+                (reads,) = _button_reads(held=held, **want[name])
+                assert cell.replace("*", "").startswith(reads), (name, held, reads)
+                assert cell.startswith("**") == (reads == ("released" if held else "pressed")), (name, held)

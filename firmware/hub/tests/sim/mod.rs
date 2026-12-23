@@ -28,7 +28,7 @@ const WORD_LANDS: [u64; 5] = [70, 950, 1_800, 2_650, 3_500];
 pub fn gpio(button: bool, present: [bool; 2], lever_ok: bool, button_ok: bool) -> u32 {
     let mut g = u32::MAX;
     for (pin, low) in [
-        (pins::BUTTON_N, button),
+        (pins::BUTTON_N, !button), // a press opens the contact: high
         (pins::LEVER_PRESENT_N, present[0]),
         (pins::BUTTON_PRESENT_N, present[1]),
         (pins::BOOTH_FAULT_N, !lever_ok),

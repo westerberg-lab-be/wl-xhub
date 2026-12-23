@@ -657,20 +657,20 @@ def comparator(threshold: int, hysteresis: int, codes: list[int]) -> list[bool]:
     return out
 
 
-def encode_booth_raw(lever_code: int | None, button_closed: bool, lever_present: bool, button_present: bool,
+def encode_booth_raw(lever_code: int | None, button_pressed: bool, lever_present: bool, button_present: bool,
                      supply_ok: bool) -> bytes:
     """One frame's booth readings in the golden `debounce` cases' form: channel 8's code,
-    little-endian (0x8000 = no reading), then bit 0 button closed, 1 lever present, 2 button
+    little-endian (0x8000 = no reading), then bit 0 button pressed, 1 lever present, 2 button
     present, 3 supply good."""
     if lever_code is not None and not -32767 <= lever_code <= 32767:
         raise ValueError(f"lever code {lever_code} is not a reading")
     code = 0x8000 if lever_code is None else lever_code & 0xFFFF
-    flags = button_closed | lever_present << 1 | button_present << 2 | supply_ok << 3
+    flags = button_pressed | lever_present << 1 | button_present << 2 | supply_ok << 3
     return code.to_bytes(2, "little") + bytes([flags])
 
 
 def decode_booth_raws(data: bytes) -> list[tuple]:
-    """The frames of a golden `debounce` case's hex: (lever code or None, button closed, lever
+    """The frames of a golden `debounce` case's hex: (lever code or None, button pressed, lever
     present, button present, supply good) each."""
     if len(data) % 3:
         raise ValueError("three bytes a frame")
@@ -690,7 +690,7 @@ def debounce(lockout_100us: int, threshold: int, hysteresis: int, raws: list, le
     in each (§5.6, §8.8). Returns (words, lever_nm), lever_nm being None (measured), "absent",
     "supply_fault" or "no_reading" per frame.
 
-    `raws` holds one (lever code or None, button closed, lever present, button present, supply
+    `raws` holds one (lever code or None, button pressed, lever present, button present, supply
     good) per frame, frame 0 first, from a hub just started. Supply good is one flag, a fault of both
     inputs, as the golden cases have it, or a pair (the lever's, the button's): each input's own fault line
     (§5.6), which voids that input alone; "the supply" below is then the input's own. `lever_thresh_at` holds (frame,
@@ -710,7 +710,7 @@ def debounce(lockout_100us: int, threshold: int, hysteresis: int, raws: list, le
     - While not measured, the state bit is 0 and the not-measured bit (k + 8) is 1, and the lever's
       comparator rests at released.
     - The lever's reading is its comparator's output, stepped with every measured code; the
-      button's is its contact.
+      button's is whether it is held down.
     - In the frame an input becomes measured again, its state is its reading in that frame, and a
       lockout starts. Otherwise, a reading that differs from the reported state, in a frame at
       least N frames after the last transition, is a transition, reported in that frame, and
@@ -726,7 +726,7 @@ def debounce(lockout_100us: int, threshold: int, hysteresis: int, raws: list, le
     last_transition = [0, 0]
     pressed = False  # the lever's comparator
     words, lever_nm = [], []
-    for f, (code, button_closed, lever_present, button_present, supply_ok) in enumerate(raws):
+    for f, (code, button_pressed, lever_present, button_present, supply_ok) in enumerate(raws):
         threshold, hysteresis = changes.get(f, (threshold, hysteresis))
         present = (lever_present, button_present)
         good = supply_ok if isinstance(supply_ok, tuple) else (supply_ok, supply_ok)
@@ -761,7 +761,7 @@ def debounce(lockout_100us: int, threshold: int, hysteresis: int, raws: list, le
                     pressed = False
                 reading = pressed
             else:
-                reading = button_closed
+                reading = button_pressed
             if state[k] is None:
                 state[k], last_transition[k] = reading, f
             elif f - last_transition[k] >= n and reading != state[k]:
