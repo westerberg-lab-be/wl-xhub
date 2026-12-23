@@ -17,18 +17,16 @@
 //! firmware each frame", Call 12).
 //!
 //! **Core 0** waits for the ADC's supply, resets the ADS8588S and checks it, with retries
-//! (`xhub_fw::selfcheck::start`, reason 5), reads the unit
-//! block (Call 9), starts the machines, then for each tick word: locates its conversion
-//! (`front::Assoc`), waits for its records (reason 4 past `RECORD_WAIT_NS`), builds the samples
-//! (`front::Front`) and the frame (`Hub::on_tick`, commands included, Call 19), and queues it. EXP_SCLK
-//! is high while it does, the wait for the records left out (`busy::Busy`: the frame budget's pin).
-//! Between ticks it runs `Hub::on_timer` (idle bytes while not `Up`), since `Hub` is core 0's.
+//! (`xhub_fw::selfcheck::start`, reason 5), reads the unit block (Call 9), sets the machines up, starts
+//! core 1, starts the tick receiver last, and then runs `xhub_fw::core0::Core0`, one pass after another.
+//! EXP_SCLK is high while it works on a tick, the wait for the ADC's records left out (`busy::Busy`: the
+//! frame budget's pin).
 //!
-//! **Core 1** reads the bays, the phantom currents and the temperature on the chip's ADC and USB
-//! power, reads the OPT4001 and writes the MCP4728's thresholds over I²C, and hands core 0 a
-//! `Shared` through the mailbox. It guards core 0 with `Watch` (preflight F5b): it sees every tick
-//! word in the DMA's count and every frame core 0 queues, feeds the watchdog only while `Watch`
-//! says core 0 frames, and writes the idle byte once core 0 has stalled (Call 12).
+//! **Core 1** runs `xhub_fw::core1::Core1`: the guard on core 0, the MCP4728 and the OPT4001 over two
+//! open-drain pins (`bus`; the I²C block is not used), and the housekeeping on the chip's ADC and USB power.
+//!
+//! **What this file holds** is register writes and pin set-up: what decides anything is in the library,
+//! where the host tests run it. No test runs what is here; the build and the bench cover it.
 //!
 //! Timing on silicon is not measured here: every figure in a comment is ARITH or TARGET.
 
@@ -44,33 +42,28 @@ mod hub {
     use core::sync::atomic::{AtomicU32, Ordering};
 
     use embedded_hal::digital::{InputPin, OutputPin};
-    use embedded_hal::i2c::{ErrorKind, I2c, NoAcknowledgeSource};
     use rp235x_hal as hal;
 
     use hal::Clock;
-    use hal::fugit::RateExtU32;
     use hal::gpio::{
-        DynPinId, FunctionI2c, FunctionPio0, FunctionPio1, FunctionSioInput, OutputDriveStrength, OutputSlewRate, Pin,
+        DynPinId, FunctionPio0, FunctionPio1, FunctionSioInput, InOutPin, OutputDriveStrength, OutputSlewRate, Pin,
         PinState, Pins, PullNone,
     };
     use hal::multicore::{Multicore, Stack};
     use hal::pio::{Buffers, PIOBuilder, PIOExt, PinDir, ShiftDirection};
 
-    use xhub_core::ambient::{Ambient, DEFAULT_CONVERSION_FIELD, SensorError, conversion_time_ns};
-    use xhub_core::battery::{Battery, BatteryReport, PROVISIONAL};
     use xhub_core::fir::R;
-    use xhub_core::hub::{Housekeeping, Hub, PD_THRESH_DEFAULT};
-    use xhub_core::link_state::{Watch, WatchAction};
+    use xhub_core::hub::Hub;
     use xhub_core::unit::UnitBlock;
+    use xhub_fw::bus::Lines;
     use xhub_fw::busy::Busy;
-    use xhub_fw::front::{Assoc, Front, RECORD_WAIT_NS, Records, Sync, records_needed};
-    use xhub_fw::house::{self, mcp4728, opt4001};
-    use xhub_fw::mailbox::{Mailbox, SHARED_WORDS, Shared};
-    use xhub_fw::ring::{self, Count};
+    use xhub_fw::core0::{self, Core0};
+    use xhub_fw::core1::{self, Core1, HouseCodes};
+    use xhub_fw::mailbox::Cross;
     use xhub_fw::selfcheck::{self, BUSY_FALL_NS, BUSY_RISE_NS, Seen};
-    use xhub_fw::{FW, UNIT_BLOCK_ADDR, pins};
-    use xhub_link::consts::{FRAME_MAX, IDLE};
-    use xhub_pio::{FRAMING_ERROR, LINK_DIVIDER, SYS_CLK_HZ};
+    use xhub_fw::{ADC_N, FW, TICK_N, UNIT_BLOCK_ADDR, pins};
+    use xhub_link::consts::IDLE;
+    use xhub_pio::{LINK_DIVIDER, SYS_CLK_HZ};
 
     include!(concat!(env!("OUT_DIR"), "/pins_macro.rs"));
 
@@ -81,36 +74,24 @@ mod hub {
     /// The ABM8-272-T3 on the board (`hardware/gen/sheet_mcu.py`).
     const XTAL_HZ: u32 = 12_000_000;
 
-    /// `adc`'s ring: 256 words, 51 records, about 340 µs at 150 kS/s (ARITH); core 0 reads its
-    /// position far more often. Aligned to its size, as a DMA ring must be.
-    const ADC_N: usize = 256;
+    /// `adc`'s ring, aligned to its size, as a DMA ring must be.
     #[repr(C, align(1024))]
     struct AdcRing([AtomicU32; ADC_N]);
     static ADC_RING: AdcRing = AdcRing([const { AtomicU32::new(0) }; ADC_N]);
 
-    /// `tick_rx`'s ring: 64 tick words, 1.28 ms of ticks (ARITH).
-    const TICK_N: usize = 64;
+    /// `tick_rx`'s ring, the same.
     #[repr(C, align(256))]
     struct TickRing([AtomicU32; TICK_N]);
     static TICK_RING: TickRing = TickRing([const { AtomicU32::new(0) }; TICK_N]);
 
-    /// Words that may land in `ADC_RING` while core 0 copies a tick's 15 out: far fewer than this.
-    const COPY_MARGIN: u64 = 32;
-
-    /// Frames core 0 has queued (core 1's `Watch` reads it).
-    static FRAMES: AtomicU32 = AtomicU32::new(0);
-    /// PD1's and PD2's thresholds in force, from core 0's `Hub` to core 1's DAC writes.
-    static THRESHOLDS: AtomicU32 = AtomicU32::new(PD_THRESH_DEFAULT as u32 * 0x1_0001);
-    /// Core 1's housekeeping and ambient reading, for core 0.
-    static SHARED: Mailbox<SHARED_WORDS> = Mailbox::new();
+    /// What the two cores share.
+    static CROSS: Cross = Cross::new();
 
     static mut CORE1_STACK: Stack<8192> = Stack::new();
 
-    /// The watchdog's period. Core 1's loop, with its I²C transfers at 400 kHz, is far shorter
-    /// (TARGET; not measured).
+    /// The watchdog's period. A pass of core 1's loop is far shorter: at most one transfer on the I²C
+    /// bus, limited to 0.6 ms, and the chip's own ADC (TARGET; not measured).
     const WATCHDOG_US: u32 = 50_000;
-    /// How often core 1 reads the chip's ADC and publishes.
-    const HOUSE_PERIOD_NS: u64 = 1_000_000;
 
     const DMA_ADC: usize = 0;
     const DMA_TICK: usize = 1;
@@ -309,10 +290,7 @@ mod hub {
         // SAFETY: 32 bytes of the flash's last sector, mapped by XIP and never written while
         // the firmware runs.
         let unit = UnitBlock::from_flash(unsafe { &*(UNIT_BLOCK_ADDR as *const [u8; 32]) });
-        let mut hub = Hub::new(unit, FW);
-        if !adc_ok {
-            hub.adc_failed_self_check();
-        }
+        let hub = Hub::new(unit, FW);
 
         // The PIO machines' pins. The booth's four go to PIO1 as inputs only, so `adc` reads them.
         let _tick_pin = hub_gpio!(pins, TICK_RX).into_pull_type::<PullNone>().into_function::<FunctionPio0>();
@@ -384,21 +362,14 @@ mod hub {
         dma_ring(DMA_ADC, PIO1_RXF0, adc_ring, ADC_N, TREQ_PIO1_RX0);
         dma_ring(DMA_TICK, PIO0_RXF0, tick_ring, TICK_N, TREQ_PIO0_RX0);
 
-        // Start: the readout and the link first, then the timer, then the ticks.
+        // Start: the readout and the link first, then the timer. The ticks start last, below.
         let _adc_sm = adc_sm.start();
         let _link_sm = link_sm.start();
         let _timer_sm = timer_sm.start();
-        let _tick_sm = tick_sm.start();
 
-        // Core 1's peripherals.
-        let i2c = hal::I2C::i2c0_with_external_pull_up(
-            pac.I2C0,
-            hub_gpio!(pins, I2C_SDA).into_pull_type::<PullNone>().into_function::<FunctionI2c>(),
-            hub_gpio!(pins, I2C_SCL).into_pull_type::<PullNone>().into_function::<FunctionI2c>(),
-            400.kHz(),
-            &mut pac.RESETS,
-            clocks.system_clock.freq(),
-        );
+        // Core 1's peripherals. The bus's two pins are open drain, against the board's pull-ups.
+        let sda = InOutPin::new(hub_gpio!(pins, I2C_SDA).into_pull_type::<PullNone>());
+        let scl = InOutPin::new(hub_gpio!(pins, I2C_SCL).into_pull_type::<PullNone>());
         let mut adc = hal::adc::Adc::new(pac.ADC, &mut pac.RESETS);
         let adc_in = |p: Pin<DynPinId, FunctionSioInput, PullNone>| hal::adc::AdcPin::new(p).ok().unwrap();
         let bays = [
@@ -419,259 +390,140 @@ mod hub {
         let stack = unsafe { &mut *core::ptr::addr_of_mut!(CORE1_STACK) };
         cores[1]
             .spawn(stack.take().unwrap(), move || {
-                core1(timer, watchdog, i2c, adc, bays, mics, temp, usb, amb_fault, tick_ring)
+                let mut chip =
+                    Chip1 { timer, watchdog, sda, scl, adc, bays, mics, temp, usb, amb_fault, tick_ring };
+                let mut core1 = Core1::new(&chip, &CROSS);
+                chip.watchdog.start(hal::fugit::MicrosDurationU32::micros(WATCHDOG_US));
+                loop {
+                    core1.pass(&mut chip, &CROSS);
+                }
             })
             .unwrap();
 
-        core0(timer, hub, adc_ok, adc_ring, tick_ring, Busy::new(busy_level))
+        let mut chip = Chip0 { timer, adc_ring, tick_ring };
+        let mut core0 = Core0::new(hub, adc_ok, Busy::new(busy_level));
+        // The ticks last: none is taken in before both cores are ready for it.
+        let _tick_sm = tick_sm.start();
+        loop {
+            core0.pass(&mut chip, &CROSS);
+        }
     }
 
-    /// Core 0's loop (see the file's description). Hot path: no allocation, no logging, no lock;
-    /// each wait is bounded (a tick's records by `RECORD_WAIT_NS`, the frame channel by a frame).
-    fn core0(
+    /// Core 0's chip: the DMA's rings and channels, the pins, the link's FIFO.
+    struct Chip0 {
         timer: Timer,
-        mut hub: Hub,
-        adc_ok: bool,
         adc_ring: u32,
         tick_ring: u32,
-        mut busy: Busy<impl FnMut(bool)>,
-    ) -> ! {
-        let mut ticks = Count::<TICK_N>::new();
-        let mut adc_words = Count::<ADC_N>::new();
-        let mut assoc = Assoc::new();
-        let mut front = Front::new(adc_ok);
-        let mut ambient = Ambient::new(conversion_time_ns(DEFAULT_CONVERSION_FIELD).unwrap_or(u64::MAX));
-        let mut shared = Shared {
-            battery: BatteryReport::default(),
-            temp_decic: 0,
-            phantom_100ua: [0; 2],
-            usb: false,
-            ambient: Err(SensorError::NoAck),
-            ambient_count: 0,
-        };
-        let (mut last_seq, mut last_amb) = (0u32, 0u8);
-        let mut frames = [[0u8; FRAME_MAX]; 2];
-        let mut which = 0;
-        let mut consumed = 0u64;
-        let mut idle_poll = false;
-        loop {
-            let total = ticks.update(ring_pos(DMA_TICK, tick_ring));
-            if total == consumed {
-                idle_poll = true;
-                if let Some(b) = hub.on_timer(now_ns(&timer)) {
-                    send_byte(b);
-                }
-                continue;
+    }
+
+    impl core0::Chip for Chip0 {
+        #[inline(always)]
+        fn now_ns(&self) -> u64 {
+            now_ns(&self.timer)
+        }
+        #[inline(always)]
+        fn tick_pos(&self) -> usize {
+            ring_pos(DMA_TICK, self.tick_ring)
+        }
+        #[inline(always)]
+        fn tick_word(&self, at: usize) -> u32 {
+            TICK_RING.0[at].load(Ordering::Relaxed)
+        }
+        #[inline(always)]
+        fn adc_pos(&self) -> usize {
+            ring_pos(DMA_ADC, self.adc_ring)
+        }
+        #[inline(always)]
+        fn adc_ring(&self) -> &[AtomicU32; ADC_N] {
+            &ADC_RING.0
+        }
+        #[inline(always)]
+        fn gpio(&self) -> u32 {
+            // SAFETY: a read of SIO's GPIO_IN, which gives every pin's input whatever its function.
+            unsafe { (*hal::pac::SIO::ptr()).gpio_in().read().bits() }
+        }
+        #[inline(always)]
+        fn send_byte(&mut self, b: u8) {
+            send_byte(b);
+        }
+        #[inline(always)]
+        fn frame_busy(&self) -> bool {
+            dma().ch(DMA_FRAME).ch_ctrl_trig().read().bits() & BUSY != 0
+        }
+        #[inline(always)]
+        fn start_frame(&mut self, frame: &[u8]) {
+            let ch = dma().ch(DMA_FRAME);
+            // Every byte of the frame is in memory before the channel starts.
+            core::sync::atomic::fence(Ordering::Release);
+            // SAFETY: the channel is idle, and `Core0`, which lives as long as the program, leaves
+            // `frame` unwritten until the frame after it has been started.
+            unsafe {
+                ch.ch_read_addr().write(|w| w.bits(frame.as_ptr() as u32));
+                ch.ch_write_addr().write(|w| w.bits(PIO1_TXF1));
+                ch.ch_trans_count().write(|w| w.bits(frame.len() as u32));
+                ch.ch_ctrl_trig().write(|w| w.bits(EN | INCR_READ | chain_to(DMA_FRAME) | treq(TREQ_PIO1_TX1)));
             }
-            // Waited: polling found the ring empty just before, and one word has landed since.
-            let waited = idle_poll && total == consumed + 1;
-            let words = adc_words.update(ring_pos(DMA_ADC, adc_ring));
-            let now = now_ns(&timer);
-            idle_poll = false;
-            busy.tick(|busy| {
-                if total - consumed > TICK_N as u64 / 2 {
-                    // Too far behind to trust the ring: take only the newest tick (the skipped ones
-                    // are lost ticks to the link) and let a waited tick start the chain again.
-                    consumed = total - 1;
-                    assoc = Assoc::new();
-                }
-                let word = TICK_RING.0[(consumed as usize) & (TICK_N - 1)].load(Ordering::Relaxed);
-                consumed += 1;
-                let k = assoc.locate(if waited { Sync::Waited { adc_words: words } } else { Sync::Late });
-                // The records' last word, and their first, once they are all there.
-                let ready = busy.wait(|| {
-                    let (first, need) = k.and_then(records_needed)?;
-                    let deadline = now + RECORD_WAIT_NS;
-                    loop {
-                        let total = adc_words.update(ring_pos(DMA_ADC, adc_ring));
-                        if total >= need {
-                            return Some((total, first));
-                        }
-                        if now_ns(&timer) > deadline {
-                            return None; // BUSY did not come back in time: reason 4
-                        }
-                    }
-                });
-                let recs = ready.and_then(|(total, first)| {
-                    let mut r: Records = [0; 15];
-                    ring::copy(&ADC_RING.0, total, first, COPY_MARGIN, &mut r).then_some(r)
-                });
-                if let Some((seq, w)) = SHARED.read() {
-                    if seq != last_seq {
-                        last_seq = seq;
-                        shared = Shared::from_words(&w);
-                        if shared.ambient_count != last_amb {
-                            last_amb = shared.ambient_count;
-                            ambient.on_reading(now, shared.ambient);
-                        }
-                    }
-                }
-                let ts = front.on_tick(now, recs.as_ref(), shared.phantom_100ua, ambient.sample(now));
-                if word & FRAMING_ERROR != 0 {
-                    // A tick whose stop bit was dark: its byte is not trusted, so it gets no frame and
-                    // the link counts it lost at the next; its conversions still went to the mics.
-                    return;
-                }
-                let (e, m) = ambient.raw().unwrap_or((0, 0));
-                let hk = Housekeeping {
-                    battery: shared.battery,
-                    temp_decic: shared.temp_decic,
-                    ambient: (e, m, DEFAULT_CONVERSION_FIELD),
-                    phantom_100ua: shared.phantom_100ua,
-                    usb: shared.usb,
-                };
-                let n = hub.on_tick(now, word as u8, &ts.samples, ts.clip_in, &ts.booth, &hk, &mut frames[which]);
-                let [t1, t2] = hub.thresholds();
-                THRESHOLDS.store(t1.code as u32 | (t2.code as u32) << 16, Ordering::Relaxed);
-                if n > 0 {
-                    let ch = dma().ch(DMA_FRAME);
-                    let deadline = now + 20_000;
-                    while ch.ch_ctrl_trig().read().bits() & BUSY != 0 && now_ns(&timer) < deadline {}
-                    if ch.ch_ctrl_trig().read().bits() & BUSY == 0 {
-                        // SAFETY: the channel is idle; `frames[which]` is not written again until the
-                        // other buffer has been sent, a frame period later.
-                        unsafe {
-                            ch.ch_read_addr().write(|w| w.bits(frames[which].as_ptr() as u32));
-                            ch.ch_write_addr().write(|w| w.bits(PIO1_TXF1));
-                            ch.ch_trans_count().write(|w| w.bits(n as u32));
-                            ch.ch_ctrl_trig()
-                                .write(|w| w.bits(EN | INCR_READ | chain_to(DMA_FRAME) | treq(TREQ_PIO1_TX1)));
-                        }
-                        FRAMES.fetch_add(1, Ordering::Release);
-                        which ^= 1;
-                    }
-                }
-            });
         }
     }
 
-    fn sensor_error<E: embedded_hal::i2c::Error>(e: E) -> SensorError {
-        match e.kind() {
-            ErrorKind::NoAcknowledge(NoAcknowledgeSource::Address) => SensorError::NoAck,
-            _ => SensorError::Fault,
-        }
-    }
-
-    /// Core 1's loop (see the file's description).
-    #[allow(clippy::too_many_arguments)]
-    fn core1<I: I2c, U: InputPin, F: InputPin>(
+    /// Core 1's chip: the I²C bus's two pins, the watchdog, the chip's own ADC, the slow inputs.
+    struct Chip1<D, C, U, F> {
         timer: Timer,
-        mut watchdog: hal::Watchdog,
-        mut i2c: I,
-        mut adc: hal::adc::Adc,
-        mut bays: [AdcIn; 2],
-        mut mics: [AdcIn; 2],
-        mut temp: hal::adc::TempSense,
-        mut usb: U,
-        mut amb_fault: F,
+        watchdog: hal::Watchdog,
+        sda: D,
+        scl: C,
+        adc: hal::adc::Adc,
+        bays: [AdcIn; 2],
+        mics: [AdcIn; 2],
+        temp: hal::adc::TempSense,
+        usb: U,
+        amb_fault: F,
         tick_ring: u32,
-    ) -> ! {
-        let mut watch = Watch::new();
-        let mut ticks = Count::<TICK_N>::new();
-        let mut frames_seen = FRAMES.load(Ordering::Acquire);
-        let mut battery = Battery::new(&PROVISIONAL);
-        let conv_ns = conversion_time_ns(DEFAULT_CONVERSION_FIELD).unwrap_or(u64::MAX);
-        let mut shared = Shared {
-            battery: BatteryReport::default(),
-            temp_decic: 0,
-            phantom_100ua: [0; 2],
-            usb: false,
-            ambient: Err(SensorError::NoAck),
-            ambient_count: 0,
-        };
-        let mut amb_configured = false;
-        let mut amb_counter: Option<u8> = None;
-        let (mut next_house, mut next_amb) = (0u64, 0u64);
-        let mut dac_written: Option<u32> = None;
-        watchdog.start(hal::fugit::MicrosDurationU32::micros(WATCHDOG_US));
-        loop {
-            let now = now_ns(&timer);
-            // The guard on core 0: every tick word the DMA has written, every frame queued.
-            let before = ticks.total();
-            for _ in before..ticks.update(ring_pos(DMA_TICK, tick_ring)) {
-                watch.on_tick_seen(now);
-            }
-            let f = FRAMES.load(Ordering::Acquire);
-            if f != frames_seen {
-                frames_seen = f;
-                watch.on_frame_queued(now);
-            }
-            match watch.poll(now) {
-                WatchAction::None => watchdog.feed(),
-                WatchAction::SendIdle => send_byte(IDLE),
-                WatchAction::StopFeedingWatchdog => {}
-            }
-            if watch.stalled() {
-                continue; // the watchdog resets the hub
-            }
+    }
 
-            // The threshold DAC, whenever core 0's thresholds change (and once at start).
-            let th = THRESHOLDS.load(Ordering::Relaxed);
-            if dac_written != Some(th) {
-                let bytes = mcp4728::multi_write(th as u16, (th >> 16) as u16);
-                if i2c.write(mcp4728::ADDR, &bytes).is_ok() {
-                    dac_written = Some(th);
-                }
-            }
+    // No GPIO read or write below can fail: each is one or two register accesses.
+    impl<D: InputPin + OutputPin, C: InputPin + OutputPin, U, F> Lines for Chip1<D, C, U, F> {
+        fn sda(&mut self, released: bool) {
+            let _ = self.sda.set_state(released.into());
+        }
+        fn scl(&mut self, released: bool) {
+            let _ = self.scl.set_state(released.into());
+        }
+        fn sda_high(&mut self) -> bool {
+            self.sda.is_high().unwrap_or(false)
+        }
+        fn scl_high(&mut self) -> bool {
+            self.scl.is_high().unwrap_or(false)
+        }
+        fn wait_ns(&mut self, ns: u32) {
+            cortex_m::asm::delay((ns as u64 * SYS_CLK_HZ as u64).div_ceil(1_000_000_000) as u32);
+        }
+        fn now_ns(&self) -> u64 {
+            now_ns(&self.timer)
+        }
+    }
 
-            // The ambient sensor, once a conversion period.
-            if now >= next_amb {
-                next_amb = now + conv_ns;
-                let reading = if amb_fault.is_low().unwrap_or(true) {
-                    amb_configured = false;
-                    Some(Err(SensorError::Fault))
-                } else if !amb_configured {
-                    let c = opt4001::config(DEFAULT_CONVERSION_FIELD).to_be_bytes();
-                    match i2c.write(opt4001::ADDR, &[opt4001::CONFIG, c[0], c[1]]) {
-                        Ok(()) => {
-                            amb_configured = true;
-                            None
-                        }
-                        Err(e) => Some(Err(sensor_error(e))),
-                    }
-                } else {
-                    let mut b = [0u8; 4];
-                    match i2c.write_read(opt4001::ADDR, &[opt4001::RESULT], &mut b) {
-                        Err(e) => {
-                            amb_configured = false;
-                            Some(Err(sensor_error(e)))
-                        }
-                        Ok(()) => {
-                            let (r0, r1) = (u16::from_be_bytes([b[0], b[1]]), u16::from_be_bytes([b[2], b[3]]));
-                            match opt4001::decode(r0, r1) {
-                                // The counter has not moved: no new conversion. A sensor stuck
-                                // so goes stale on its own (xhub_core::ambient).
-                                Ok((_, _, c)) if amb_counter == Some(c) => None,
-                                Ok((e, m, c)) => {
-                                    amb_counter = Some(c);
-                                    Some(Ok((e, m)))
-                                }
-                                Err(e) => Some(Err(e)),
-                            }
-                        }
-                    }
-                };
-                if let Some(r) = reading {
-                    shared.ambient = r;
-                    shared.ambient_count = shared.ambient_count.wrapping_add(1);
-                    SHARED.write(shared.to_words());
-                }
-            }
-
-            // The chip's ADC and USB power, every millisecond.
-            if now >= next_house {
-                next_house = now + HOUSE_PERIOD_NS;
-                let bay_mv = [adc.read(&mut bays[0]).ok().map(house::bay_mv), adc.read(&mut bays[1]).ok().map(house::bay_mv)];
-                for (m, pin) in mics.iter_mut().enumerate() {
-                    shared.phantom_100ua[m] = adc.read(pin).ok().map_or(0, house::phantom_100ua);
-                }
-                if let Ok(code) = adc.read(&mut temp) {
-                    shared.temp_decic = house::temp_decic(code);
-                }
-                shared.usb = usb.is_high().unwrap_or(false);
-                let supplying = house::supplying([bay_mv[0].unwrap_or(0), bay_mv[1].unwrap_or(0)]);
-                shared.battery = battery.update(bay_mv, supplying, shared.usb);
-                SHARED.write(shared.to_words());
+    impl<D: InputPin + OutputPin, C: InputPin + OutputPin, U: InputPin, F: InputPin> core1::Chip for Chip1<D, C, U, F> {
+        fn tick_pos(&self) -> usize {
+            ring_pos(DMA_TICK, self.tick_ring)
+        }
+        fn feed_watchdog(&mut self) {
+            self.watchdog.feed();
+        }
+        fn send_idle(&mut self) {
+            send_byte(IDLE);
+        }
+        fn ambient_supply_fault(&mut self) -> bool {
+            self.amb_fault.is_low().unwrap_or(true)
+        }
+        fn house(&mut self) -> HouseCodes {
+            let [bay_a, bay_b] = &mut self.bays;
+            let [mic1, mic2] = &mut self.mics;
+            HouseCodes {
+                bays: [self.adc.read(bay_a).ok(), self.adc.read(bay_b).ok()],
+                mics: [self.adc.read(mic1).ok(), self.adc.read(mic2).ok()],
+                temp: self.adc.read(&mut self.temp).ok(),
+                usb: self.usb.is_high().unwrap_or(false),
             }
         }
     }

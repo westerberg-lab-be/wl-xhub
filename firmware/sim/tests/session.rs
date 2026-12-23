@@ -5,7 +5,7 @@
 //! frames back with the host decoder; `Rig` (xhub-sim) joins a `Hub` and `Watch` to a `SimBoard`
 //! over a simulated line, so a test sees what the board's DACs and booth lines show.
 
-use xhub_core::hub::{Hub, PD_THRESH_DEFAULT};
+use xhub_core::hub::{Hub, PD_NOT_IN_FORCE, PD_THRESH_DEFAULT};
 use xhub_core::link_state::{FRAME_NS, LinkState, WatchAction};
 use xhub_core::sample::{Reason, Sample};
 use xhub_core::unit::UnitBlock;
@@ -484,7 +484,7 @@ fn test_watch_counts_only_ticks_core_0_should_frame() {
         t += FRAME_NS;
         w.on_tick_seen(t);
         if n >= 3 {
-            w.on_frame_queued(t);
+            w.on_tick_answered(t);
         }
         assert_eq!(w.poll(t + 2_000), none);
     }
@@ -499,6 +499,84 @@ fn test_watch_counts_only_ticks_core_0_should_frame() {
     assert_eq!(w.poll(t + 2_000), WatchAction::SendIdle);
     assert_eq!(w.poll(t + 3_000), WatchAction::StopFeedingWatchdog);
     assert_eq!(w.poll(t + 102_000), WatchAction::SendIdle);
+}
+
+#[test]
+fn test_ticks_the_hub_refuses_never_stall_the_watch() {
+    // The link up, then a clock line gone bad: ticks doubled, and ticks out of step, far more than
+    // `STALL_TICKS` of each in a row. Each is refused a frame, none is a stall, and what was set is kept.
+    let mut f = Feed::new(UnitBlock::DEFAULT);
+    let mut w = xhub_core::link_state::Watch::new();
+    f.up();
+    f.send(Command::PdThresh { pd1: 1000, pd2: 2000 });
+    let watched = |f: &mut Feed, w: &mut xhub_core::link_state::Watch, t: u64, lo: u8| {
+        w.on_tick_seen(t);
+        let framed = f.tick_at(t, lo, IDLE_CHUNK).is_some();
+        assert_eq!(f.hub.refused(), !framed);
+        if framed || f.hub.refused() {
+            w.on_tick_answered(t);
+        }
+        assert_eq!(w.poll(t), WatchAction::None);
+        framed
+    };
+    let (t, lo) = (f.t, f.lo);
+    for n in 1..=20 {
+        assert!(!watched(&mut f, &mut w, t + n * 400, lo), "a doubled tick is not framed");
+    }
+    // Out of step: neither the count predicted nor the one that follows the last received.
+    let mut wrong = 0;
+    for n in 1..=20u64 {
+        let lo = (lo as u64 + n + if n % 2 == 1 { 2 } else { 1 }) as u8 & 3;
+        wrong += !watched(&mut f, &mut w, t + n * FRAME_NS, lo) as u32;
+    }
+    assert!(wrong >= 10, "{wrong} refused");
+    assert_eq!(f.hub.state(), LinkState::Up);
+    assert_eq!(f.hub.thresholds(), pd(1000, 2000));
+}
+
+#[test]
+fn test_the_ambient_pair_is_one_reading() {
+    // A new reading between sub-slots 14 and 15, its exponent and its mantissa's high bits different.
+    let mut f = Feed::new(UnitBlock::DEFAULT);
+    f.up();
+    f.input.hk.ambient = (2, 0x3_1111, 4);
+    assert_eq!(f.slow(14), 0x1111);
+    f.input.hk.ambient = (7, 0x9_2222, 4);
+    assert_eq!(f.slow(15), 0x0023, "the reading sub-slot 14 began");
+    assert_eq!(f.slow(14), 0x2222);
+    assert_eq!(f.slow(15), 0x0079);
+}
+
+#[test]
+fn test_a_threshold_is_in_force_only_once_the_dac_has_it() {
+    let words = |rig: &Rig| (rig.board.slow_words()[11], rig.board.slow_words()[12]);
+    // A DAC that needs 30 ticks: until then the old values are reported; the board's read-back may resend
+    // the same setting, and settles.
+    let mut rig = Rig::new(UnitBlock::DEFAULT, 21, Faults::none());
+    rig.dac.delay = 30;
+    rig.run_quiet(300);
+    assert_eq!(words(&rig), (0x8333, 0x8333));
+    rig.board.send(Command::PdThresh { pd1: 1000, pd2: 2000 });
+    rig.run_quiet(400);
+    assert_eq!(words(&rig), (1000, 2000));
+    let sent = rig.board.transmissions().len();
+    assert!(sent <= 3, "{sent} transmissions");
+    rig.run_quiet(1000);
+    assert_eq!(rig.board.transmissions().len(), sent, "settled: no more resends");
+    // A DAC that never answers: the command is acknowledged, and never reported in force. The board
+    // sees the mismatch and goes on resending.
+    let mut rig = Rig::new(UnitBlock::DEFAULT, 22, Faults::none());
+    rig.dac.answers = false;
+    rig.run_quiet(300);
+    assert_eq!(words(&rig), (0x8000, 0x8000));
+    rig.board.send(Command::PdThresh { pd1: 1000, pd2: 2000 });
+    for _ in 0..1000 {
+        rig.run_quiet(1);
+        assert_eq!(words(&rig), (0x8000, 0x8000));
+    }
+    assert_eq!(rig.hub.thresholds(), pd(1000, 2000));
+    assert!(rig.board.transmissions().len() > 3);
+    assert_eq!(PD_NOT_IN_FORCE, Threshold { code: 0, default: true });
 }
 
 #[test]
@@ -532,6 +610,7 @@ fn test_a_stalled_frame_builder_sends_nothing_stale() {
 #[test]
 fn test_slow_word_cycles_all_64() {
     let mut f = Feed::new(UnitBlock { unit_id: 0x1234_5678, tick_to_sample_ns: 240, ..UnitBlock::DEFAULT });
+    f.input.hk.pd_in_force = PD_DEFAULT; // as the DAC read them back
     f.up();
     let mut words = [None; 64];
     for _ in 0..64 {

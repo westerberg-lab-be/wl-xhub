@@ -1,5 +1,5 @@
 //! Core 1's housekeeping, as numbers: the RP2354A's own ADC readings turned into the slow word's
-//! units, and the two I²C parts' registers.
+//! units, and the two I²C parts' registers (`dac` and `light` take their turns at the bus).
 //!
 //! The chip's ADC is 12 bits against ADC_AVDD, which the hub ties to +3V3 (`pinmap.toml`); the
 //! conversions below take that rail as exactly 3.300 V (ARITH: its regulator's tolerance is not
@@ -115,5 +115,19 @@ pub mod mcp4728 {
         };
         let (a, b) = (byte(0, pd1), byte(1, pd2));
         [a[0], a[1], a[2], b[0], b[1], b[2]]
+    }
+
+    /// The bytes read back after the address (Figure 5-15, p. 45): channel A's input register, its
+    /// EEPROM, channel B's input register, three each. The rest, B's EEPROM on, is not asked for.
+    pub const READ_LEN: usize = 9;
+
+    /// Whether channels A and B hold `pd1` and `pd2` as [`multi_write`] writes them: the reference,
+    /// power and gain bits and the code, in the register the reading says is that channel's.
+    pub fn holds(read: &[u8; READ_LEN], pd1: u16, pd2: u16) -> [bool; 2] {
+        let sent = multi_write(pd1, pd2);
+        core::array::from_fn(|ch| {
+            let r = &read[6 * ch..][..3];
+            (r[0] >> 4 & 0b11) as usize == ch && r[1..] == sent[3 * ch + 1..][..2]
+        })
     }
 }

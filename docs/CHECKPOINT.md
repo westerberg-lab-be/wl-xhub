@@ -6,11 +6,13 @@ One page, rewritten in place at the end of every session. What moved is in `git 
 The design and the plan are approved (2026-12-19). The build is on branch `build-1`. **Nothing is ordered, no board
 exists, and the firmware has never run on a chip.** Nothing has been measured on hardware.
 
-- **Done:** Tasks 1 to 16 with 5b and 15b to 15j, and Task 17 except its last step, the whole-build review.
+- **Done:** Tasks 1 to 17 with 5b and 15b to 15j, the whole-build review included. Its firmware findings (2 to 10) are fixed. **Its finding 1
+  is open:** a short in the booth cable reads as a button press for 3 to 11 ms. The board's change is being made on its own branch.
 - **Boards:** the hub (258 × 115 mm, six layers), the ambient sensor's board and the stand-in's adapter are routed and
   DRC-clean. Their files for PCBWay are in `hardware/{hub,amb,standin}/fab/`.
 - **Firmware:** `firmware/link` (the link's format), `core` (the hub's logic), `pio`, `sim`, `hub` and `standin`. It builds for
-  the RP2354A and is tested on the host.
+  the RP2354A and is tested on the host. Both cores' loops are in the library and run against a simulated chip and I²C parts
+  (`firmware/hub/tests/cores.rs`); `main.rs` keeps the register writes, which only the build and the bench cover (XH-110 to XH-114).
 - **Link:** format v1.2 only (design §8), confirmed by wl-sync on 2026-12-23 against `golden/link-v1.2/`. wl-sync's board
   firmware is not written, and its rev B board is still being laid out.
 - **Case:** Takachi AUPE66-36-16, with a circuit-board front panel. Cut nothing before XH-084's figures are checked on the case.
@@ -36,7 +38,8 @@ From the root, in one chain before every commit, with rustup's `cargo` on `PATH`
 After any change of a board or a part, run `gen_fab.py` and `assembly_drawing.py` in `hardware/gen/` again.
 
 ## What is next
-1. The whole-build review of `main...build-1` by a fresh reader. Then the merge ask, with the fab package, to the PI.
+1. Join finding 1's board change: its supply-sense input goes into `supply_ok` (`firmware/hub/src/record.rs`), which marks the button and the
+   lever not measured from the same frame. Then the merge ask, with the fab package, to the PI.
 2. At the first push: CI's ngspice version and TI's model downloads (XH-033, XH-034).
 3. Register the package once the GitHub repository exists (XH-001).
 4. Tasks 18 to 23 wait for the boards the PI orders. Task 22 also waits for wl-sync's rev B board.

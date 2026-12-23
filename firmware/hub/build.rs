@@ -4,8 +4,8 @@
 //! `$OUT_DIR/pins_macro.rs` (`hub_gpio!`, the HAL's typed pin for a net). A net the firmware needs
 //! that the map lacks, or a map the PIO programs cannot run on, fails the build here, naming it.
 //!
-//! `XHUB_PINMAP` names another map: `tests/test_hub_firmware.py` builds with altered copies to see
-//! the build fail. On the Pico 2's target it also puts `memory.x` on the linker's path.
+//! `XHUB_PINMAP` names another map: `tests/test_pio.py` (`test_pins_from_the_pinmap` and the two beside it)
+//! builds with altered copies to see the build fail. On the Pico 2's target it also puts `memory.x` on the linker's path.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -25,8 +25,8 @@ const NETS: &[(&str, &str)] = &[
     ("ADC_BUSY", "adc's WAIT pin; the start-up check"),
     ("ADC_RESET", "the ADC's reset, at start-up"),
     ("ADC_FRSTDATA", "the start-up check"),
-    ("I2C_SDA", "I2C0: the threshold DAC and the ambient sensor"),
-    ("I2C_SCL", "I2C0"),
+    ("I2C_SDA", "the threshold DAC's and the ambient sensor's bus, open drain (xhub_fw::bus)"),
+    ("I2C_SCL", "the same bus's clock"),
     ("USB_PRESENT", "sub-slot 8's USB bit"),
     ("STATUS_LED", "held off"),
     ("EXP_SCLK", "high while core 0 works, at J601 pin 3 (xhub_fw::busy)"),
@@ -103,6 +103,7 @@ fn main() {
     for net in ["BAY_A_SENSE", "BAY_B_SENSE", "MIC1_PH_I", "MIC2_PH_I"] {
         need((26..=29).contains(&p(net)), &format!("{net} must be one of GPIO26-29, the ADC inputs"));
     }
+    // The firmware drives the two pins itself (xhub_fw::bus); they stay a pair the I2C block could take.
     // I2C0's SDA is on GPIO 4n and its SCL on 4n + 1 (RP2350 data sheet §9.4, Table 677).
     need(p("I2C_SDA") % 4 == 0 && p("I2C_SCL") % 4 == 1, "I2C_SDA, I2C_SCL must be an I2C0 pair (GPIO 4n, 4n + 1)");
 

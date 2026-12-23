@@ -12,7 +12,8 @@
 //! - **`seq`:** its 6-bit counter advances by 1 per frame sent, never per tick, so 64 frames carry
 //!   sub-slots 0-63 once each; its `frame_lo` is the tick's.
 //! - **Commands** (§8.5, §8.7): judged when the idle chunk closing a run arrives, in effect from
-//!   the next tick's frame, acknowledged in sub-slot 13 from that frame on. A break while `Up`, or
+//!   the next tick's frame, acknowledged in sub-slot 13 from that frame on; a PD_THRESH reaches
+//!   sub-slots 11 and 12 once core 1 has read it back from the DAC. A break while `Up`, or
 //!   `Down`, discards a command in progress, and the parser then waits for an idle chunk; chunks
 //!   are read only from ticks the hub frames. PD_THRESH starts at 819, flagged as the hub's
 //!   default; LEVER_THRESH starts at the unit block's lever values (16384 and 1638 where it holds
@@ -48,6 +49,11 @@ use xhub_link::slow::{Ack, LeverThreshold, SlowState, Threshold, slow_word};
 /// the nominal 2.0 V peak white (§8.5, [call]).
 pub const PD_THRESH_DEFAULT: u16 = 819;
 
+/// What sub-slots 11 and 12 say while the threshold DAC has not confirmed a value: code 0 as the
+/// hub's default, `0x8000`. The hub's own default is 819 and every commanded value has bit 15 clear,
+/// so the hub sends this word for nothing else (§8.5, the hub's [call]).
+pub const PD_NOT_IN_FORCE: Threshold = Threshold { code: 0, default: true };
+
 /// The Shook's channel (§8.3).
 const SHOOK: usize = 2;
 
@@ -64,6 +70,9 @@ pub struct Housekeeping {
     /// The ambient sensor's raw result: exponent, mantissa (from `Ambient::raw`, zeros before the
     /// first), and the conversion-time field as written to it (sub-slots 14-16).
     pub ambient: (u8, u32, u8),
+    /// PD1's and PD2's thresholds as the DAC last read them back (sub-slots 11, 12), or
+    /// [`PD_NOT_IN_FORCE`]: never merely what a command asked for.
+    pub pd_in_force: [Threshold; 2],
     /// Mic 1, mic 2 phantom current, 0.1 mA, already saturated at 255 (sub-slot 23).
     pub phantom_100ua: [u8; 2],
     /// USB power present, as core 1 gave it to `Battery::update`. The hub sends the battery
@@ -93,6 +102,10 @@ pub struct Hub {
     reasons: [u8; N_CH_MAX],
     /// The ADC failed the firmware's start-up check: a missing lever reading is reason 5.
     adc_failed: bool,
+    /// The last tick was one the link's rules refuse a frame.
+    refused: bool,
+    /// The ambient reading sub-slot 14 last carried half of, for sub-slot 15 to carry the rest of.
+    amb_pair: (u8, u32),
 }
 
 impl Hub {
@@ -117,6 +130,8 @@ impl Hub {
             clip_latch: 0,
             reasons: [0; N_CH_MAX],
             adc_failed: false,
+            refused: false,
+            amb_pair: (0, 0),
         }
     }
 
@@ -125,7 +140,8 @@ impl Hub {
         self.link.state()
     }
 
-    /// PD1's and PD2's thresholds in force (sub-slots 11, 12).
+    /// PD1's and PD2's thresholds as last set, for the DAC. In force, and so in sub-slots 11 and 12,
+    /// only once the DAC has taken them ([`Housekeeping::pd_in_force`]).
     pub const fn thresholds(&self) -> [Threshold; 2] {
         self.thresholds
     }
@@ -146,6 +162,12 @@ impl Hub {
     /// 0-6 then. It lasts until the hub restarts, when the check runs again.
     pub fn adc_failed_self_check(&mut self) {
         self.adc_failed = true;
+    }
+
+    /// Whether the last [`Hub::on_tick`] refused its tick a frame by the link's rules: the link not
+    /// `Up`, a doubled tick, or one out of step (§8.6, §8.7). `Watch` counts such a tick as answered.
+    pub const fn refused(&self) -> bool {
+        self.refused
     }
 
     /// Lost or doubled ticks counted, wrapping (sub-slot 22's low byte).
@@ -174,6 +196,7 @@ impl Hub {
             self.apply(v);
         }
         let tick = Tick::from_byte(tick);
+        self.refused = true;
         match self.link.on_tick(now_ns, tick.frame_lo) {
             TickEvent::NotUp { restart } => {
                 if restart {
@@ -193,6 +216,7 @@ impl Hub {
                 }
             }
         }
+        self.refused = false;
         let len = self.build(tick.frame_lo, samples, clip_in, booth, hk, out);
         self.pending = self.parser.on_chunk(tick.chunk);
         len
@@ -260,6 +284,10 @@ impl Hub {
         self.clip_latch |= clip;
 
         let sub = self.seq;
+        if sub == 14 {
+            // Sub-slots 14 and 15 are one reading's two parts, whatever arrives between them.
+            self.amb_pair = (hk.ambient.0, hk.ambient.1);
+        }
         let slow = slow_word(&self.slow_state(hk), sub);
         self.clear_sent_latches(sub);
         let frame = DataFrame {
@@ -280,7 +308,7 @@ impl Hub {
 
     /// Everything the slow word reports, as of this frame.
     fn slow_state(&self, hk: &Housekeeping) -> SlowState {
-        let (amb_exponent, amb_mantissa, amb_conv) = hk.ambient;
+        let (amb_exponent, amb_mantissa) = self.amb_pair;
         SlowState {
             fw: self.fw,
             unit_id: self.unit.unit_id,
@@ -290,11 +318,11 @@ impl Hub {
             power_bits: hk.battery.bits,
             charge_pct: hk.battery.charge_pct,
             temp_decic: hk.temp_decic,
-            thresholds: self.thresholds,
+            thresholds: hk.pd_in_force,
             ack: self.ack,
             amb_exponent,
             amb_mantissa,
-            amb_conv,
+            amb_conv: hk.ambient.2,
             booth_lockout_100us: self.debounce.lockout_100us(),
             nm_flags: self.nm_latch,
             clip_flags: self.clip_latch,

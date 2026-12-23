@@ -7,13 +7,16 @@
 //! had, so core 0 never waits on core 1. Every access is atomic, so a torn read is seen and
 //! dropped, never undefined.
 //!
-//! [`Shared`] is what crosses: core 1's housekeeping and its latest ambient reading, packed into
-//! words by [`Shared::to_words`].
+//! [`Shared`] is what crosses from core 1: its housekeeping, its latest ambient reading and the
+//! thresholds the DAC has confirmed, packed into words by [`Shared::to_words`]. [`Cross`] is everything
+//! between the cores: that mailbox, the thresholds core 0 has set, and its count of ticks answered.
 
 use core::sync::atomic::{AtomicU32, Ordering, fence};
 
 use xhub_core::ambient::SensorError;
 use xhub_core::battery::BatteryReport;
+use xhub_core::hub::{PD_NOT_IN_FORCE, PD_THRESH_DEFAULT};
+use xhub_link::slow::Threshold;
 
 /// `W` words, one writer, any readers.
 pub struct Mailbox<const W: usize> {
@@ -75,7 +78,7 @@ impl<const W: usize> Default for Mailbox<W> {
 }
 
 /// Words in [`Shared`].
-pub const SHARED_WORDS: usize = 5;
+pub const SHARED_WORDS: usize = 6;
 
 /// Core 1's side of the slow word, and its latest ambient reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,9 +91,22 @@ pub struct Shared {
     /// core 0 hands each to `Ambient::on_reading` once.
     pub ambient: Result<(u8, u32), SensorError>,
     pub ambient_count: u8,
+    /// PD1's and PD2's thresholds as the DAC read them back, or `PD_NOT_IN_FORCE`.
+    pub pd_in_force: [Threshold; 2],
 }
 
 impl Shared {
+    /// What core 0 holds until core 1 has published: nothing measured, no threshold in force.
+    pub const NOTHING: Shared = Shared {
+        battery: BatteryReport { bay_mv: [0; 2], charge_pct: [0; 2], bits: 0 },
+        temp_decic: 0,
+        phantom_100ua: [0; 2],
+        usb: false,
+        ambient: Err(SensorError::NoAck),
+        ambient_count: 0,
+        pd_in_force: [PD_NOT_IN_FORCE; 2],
+    };
+
     pub fn to_words(&self) -> [u32; SHARED_WORDS] {
         let b = &self.battery;
         let (status, e, m) = match self.ambient {
@@ -104,6 +120,7 @@ impl Shared {
             self.temp_decic as u16 as u32 | (self.phantom_100ua[0] as u32) << 16 | (self.phantom_100ua[1] as u32) << 24,
             e as u32 | status << 8 | (self.usb as u32) << 16 | (self.ambient_count as u32) << 24,
             m,
+            pack_thresholds(self.pd_in_force),
         ]
     }
 
@@ -124,6 +141,69 @@ impl Shared {
             usb: (w[3] >> 16) & 1 == 1,
             ambient,
             ambient_count: (w[3] >> 24) as u8,
+            pd_in_force: unpack_thresholds(w[5]),
         }
+    }
+}
+
+/// PD1's threshold in the low half, PD2's in the high, each as its sub-slot has it: the code, and bit
+/// 15 for the hub's default.
+const fn pack_thresholds(t: [Threshold; 2]) -> u32 {
+    const fn half(t: Threshold) -> u32 {
+        t.code as u32 & 0xFFF | (t.default as u32) << 15
+    }
+    half(t[0]) | half(t[1]) << 16
+}
+
+const fn unpack_thresholds(w: u32) -> [Threshold; 2] {
+    const fn half(w: u32) -> Threshold {
+        Threshold { code: (w & 0xFFF) as u16, default: w >> 15 & 1 == 1 }
+    }
+    [half(w), half(w >> 16)]
+}
+
+/// Everything the two cores share.
+pub struct Cross {
+    /// Core 1 writes, core 0 reads.
+    pub shared: Mailbox<SHARED_WORDS>,
+    /// PD1's and PD2's thresholds as core 0's `Hub` has them set, for core 1's DAC.
+    thresholds: AtomicU32,
+    /// Ticks core 0 has answered, wrapping, for core 1's `Watch`.
+    answered: AtomicU32,
+}
+
+impl Cross {
+    /// At start: nothing published, the thresholds at the hub's defaults, as `Hub::new` has them.
+    pub const fn new() -> Self {
+        let default = Threshold { code: PD_THRESH_DEFAULT, default: true };
+        Cross {
+            shared: Mailbox::new(),
+            thresholds: AtomicU32::new(pack_thresholds([default; 2])),
+            answered: AtomicU32::new(0),
+        }
+    }
+
+    /// Core 0's: the thresholds the DAC is to take.
+    pub fn set_thresholds(&self, t: [Threshold; 2]) {
+        self.thresholds.store(pack_thresholds(t), Ordering::Relaxed);
+    }
+
+    pub fn thresholds(&self) -> [Threshold; 2] {
+        unpack_thresholds(self.thresholds.load(Ordering::Relaxed))
+    }
+
+    /// Core 0's: a tick's frame was queued, or the tick refused by the link's rules.
+    pub fn tick_answered(&self) {
+        self.answered.fetch_add(1, Ordering::Release);
+    }
+
+    pub fn ticks_answered(&self) -> u32 {
+        self.answered.load(Ordering::Acquire)
+    }
+}
+
+impl Default for Cross {
+    fn default() -> Self {
+        Self::new()
     }
 }

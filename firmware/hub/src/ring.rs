@@ -22,6 +22,12 @@ impl<const N: usize> Count<N> {
         Count { pos: 0, total: 0 }
     }
 
+    /// Counting from here: the ring's write position is `pos` and what it holds is not counted.
+    pub const fn from(pos: usize) -> Self {
+        let () = Self::POW2;
+        Count { pos: pos & (N - 1), total: 0 }
+    }
+
     /// The ring's write position now (the word it writes next, 0..N): the words written in all.
     pub fn update(&mut self, pos: usize) -> u64 {
         let pos = pos & (N - 1);

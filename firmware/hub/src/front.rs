@@ -21,7 +21,10 @@
 //! so core 0 waits for it, at most [`RECORD_WAIT_NS`] (reason 4 past that: BUSY did not come back
 //! in time). Channels 0-6 and the lever (channel 8's code) are conversion k's, never filtered; the
 //! booth's pins are record k's levels, read as BUSY rose for conversion k, the sample instant,
-//! never a later record's. Each mic's decimator takes conversions k − 2, k − 1, k, ending with the
+//! never a later record's. **A tick with no record** (a stopped ADC, or one that failed its start-up
+//! check) takes the booth's pins as core 0 read them when it took the tick: the button and the plugs stay
+//! measured, at most a tick late, and are never the last record's repeated; the lever has no code, so it
+//! is not measured. Each mic's decimator takes conversions k − 2, k − 1, k, ending with the
 //! tick's own, so the slow word's FIR delay (sub-slot 5) counts from the frame's sample instant.
 //!
 //! **A mic's sample** is "not measured" while its decimator's span holds conversions that are not
@@ -132,8 +135,6 @@ pub struct Front {
     /// Conversions in the decimators' history that are one unbroken run, up to [`SPAN`].
     run: usize,
     last_tick_ns: Option<u64>,
-    /// The last levels word read, for a tick whose own record is missing.
-    levels: u32,
     adc_ok: bool,
 }
 
@@ -144,19 +145,25 @@ impl Front {
             mics: [Decimator::new(), Decimator::new()],
             run: 0,
             last_tick_ns: None,
-            // Every booth pin high: no button, no plug, no fault, until a record says otherwise.
-            levels: u32::MAX,
             adc_ok,
         }
     }
 
-    /// The tick read at `now_ns`: its records (`None`: reason 4), the mics' phantom currents
-    /// (0.1 mA) and channel 7's sample.
-    pub fn on_tick(&mut self, now_ns: u64, recs: Option<&Records>, phantom_100ua: [u8; 2], ambient: Sample) -> TickSamples {
+    /// The tick read at `now_ns`: its records (`None`: reason 4), every GPIO's level as core 0 took the
+    /// tick, the mics' phantom currents (0.1 mA) and channel 7's sample.
+    pub fn on_tick(
+        &mut self,
+        now_ns: u64,
+        recs: Option<&Records>,
+        gpio: u32,
+        phantom_100ua: [u8; 2],
+        ambient: Sample,
+    ) -> TickSamples {
         let continuous = self.last_tick_ns.is_some_and(|t| now_ns.saturating_sub(t) <= BREAK_NS);
         self.last_tick_ns = Some(now_ns);
         let nm = |r: Reason| Sample::NotMeasured(r);
-        let mut out = TickSamples { samples: [nm(Reason::AdcFault); 8], clip_in: 0, booth: record::booth(self.levels, None) };
+        // Without a record the booth is its pins now: the ADC's failure is not the button's.
+        let mut out = TickSamples { samples: [nm(Reason::AdcFault); 8], clip_in: 0, booth: record::booth(record::levels(gpio), gpio, None) };
         out.samples[7] = ambient;
         if !self.adc_ok {
             out.samples[..7].fill(nm(Reason::SelfCheck));
@@ -169,12 +176,11 @@ impl Front {
         let rec = |i: usize| -> Record { core::array::from_fn(|j| recs[i * ADC_RECORD_WORDS + j]) };
         // Record i + 1 holds conversion k − 2 + i's results.
         let conv = [record::inputs(&rec(0)), record::inputs(&rec(1)), record::inputs(&rec(2))];
-        self.levels = recs[ADC_RECORD_WORDS];
         let own = &conv[2];
         for ch in 2..7 {
             out.samples[ch] = Sample::Value(record::channel(own, ch));
         }
-        out.booth = record::booth(self.levels, Some(record::channel(own, 8)));
+        out.booth = record::booth(recs[ADC_RECORD_WORDS], gpio, Some(record::channel(own, 8)));
 
         self.run = if continuous { (self.run + R).min(SPAN) } else { 1 };
         for (m, &ch) in MICS.iter().enumerate() {

@@ -12,6 +12,8 @@ v1.2 frame has been sent, these changes go into v1.2 itself.
 the joystick's and lever's anti-alias is the ADC's own filter (§5.3, §5.6); the photodiodes' TIA and
 filter values and the whole path's response at 10 kHz (§5.4). Details in `docs/hardware/parts.md`,
 "Front ends".
+**Amended 2026-12-23 (the whole-build review's findings 2 to 10):** what the firmware does when the converter,
+the I²C bus, the threshold DAC or the clock fails (§5.5, §7, §8.5, §11). The link format is unchanged.
 **Sources:** the PI's decisions in the 2026-12-19 brainstorm, the link format v0 as checked by
 wl-sync's designer that day, the input requirements collected since 2026-12-14, Earthworks' M23 G2
 data sheet, TI's OPT4001 data sheet, and the booth-fiber survey of 2026-12-14.
@@ -268,7 +270,13 @@ phantom feed and its sense").
 - **Scale on the link [call]:** V = 0.5 V × (log10(lux) + 4), clamped to 0–5 V: 0 V at 10⁻⁴ lux or
   below the sensor's floor, 0.5 V per decade, 4.53 V at 117 klux (ARITH). Between readings the hub
   holds the last value; the raw result (exponent and mantissa) and the conversion time travel in the
-  slow word. A reading older than three conversion periods makes the channel "not measured".
+  slow word, both parts of one reading in sub-slots 14 and 15. A reading older than three conversion
+  periods makes the channel "not measured".
+- **An all-zero result is not a reading.** The sensor's result registers hold 0 from its reset until its
+  first conversion ends (SBOS993A §8.6.1.1, §8.6.1.2, §8.3.3.1, read 2026-12-23), with a check that
+  passes. The hub passes over such a result. In real darkness only one conversion in 16 gives one (its
+  4-bit counter at 0), and the reading before it stands. After four turns with no new conversion the hub
+  configures the sensor again **[call]**.
 
 ### 5.6 Lever and button (booth connector)
 - **Decided (PI, 2026-12-19, via wl-sync):** the monkey's lever and button enter at the hub, on a
@@ -394,7 +402,13 @@ phantom feed and its sense").
   writes the sentinel. **Who feeds it** (preflight F5b, Call 12): core 1, through `Watch`, and only
   while core 0 keeps queuing a frame for the ticks that come; once core 0 stops while ticks still
   come, core 1 writes the idle byte and stops feeding, and the watchdog resets the hub (50 ms,
-  TARGET). A core 1 that hangs stops feeding it too.
+  TARGET). A core 1 that hangs stops feeding it too. **A tick core 0 is right to refuse counts as answered**
+  (a dark stop bit, a doubled or out-of-step tick, a link not up), and ticks from before the watch began are
+  not counted; the tick receiver starts last. So a bad clock line costs frames, never a restart.
+- **The I²C bus** (the threshold DAC, the ambient sensor) is driven by core 1 as two open-drain pins, not by the
+  chip's I²C block, whose HAL waits without a limit. Each transfer, freeing the bus included, ends within
+  0.6 ms **[call]**, at most one to a pass of core 1's loop. The bus is freed (nine clocks, then a stop) before the first
+  transfer after a start and before the first after a stuck one. Clock at most 333 kHz (ARITH, unmeasured).
 - Programming over SWD and USB; the USB port is covered and is for service only (§10).
 - **Sim first:** the frame builder, command parser, slow-word multiplexer and battery logic are plain
   Rust modules tested on the host against a simulated link, before any hardware exists.
@@ -564,6 +578,13 @@ every 1.28 ms (2.56 ms in the 12.5 MBd fallback, §8.3). **[call]** layout:
   2.0 V peak white [call]**, and flags it as default in sub-slots 11–12. The hub does not keep a
   received threshold across power-up **[call]**, so after any restart the state is the known default
   and visible as such; wl-xcon, the only sender, resends when it sees the default flag.
+- **What "in force" means for the photodiodes [call].** The value is set by the threshold DAC, so sub-slots 11–12
+  carry a threshold only once the DAC has read it back: code, reference, gain and power bits. Until then a
+  new setting is acknowledged (sub-slot 13) and the old one still reported, for about 0.5 ms (calculated: one
+  write and one read at 333 kHz; unmeasured). If the DAC does not answer or holds something else, that threshold is reported as
+  **`0x8000`, code 0 with the default bit**: a word the format already allows and the hub sends for nothing
+  else. The board's compare then fails and it resends; the hub also retries on its own every 10 ms, and
+  checks a confirmed setting every 100 ms. A check that gets no answer changes nothing.
 - **LEVER_THRESH is wl-xcon's setting too** (PI, 2026-12-19, via wl-sync), on PD_THRESH's path, and
   follows the same rules: until a command arrives the hub uses the unit block's defaults (§5.6),
   flagged as default in sub-slot 24's bit 15; a received setting is kept across a tick gap and lost
@@ -832,7 +853,10 @@ the power being the fills (Task 15d).
 | Hub dead or data fiber pulled | nothing | all 9 −5.0 V (board hardware, ≤ 5 ms); PD edge fibers dark = no light |
 | Ambient sensor absent, failing, or stale | `0x8000` on ch 7, reason code | AMB ≤ −4.90 V |
 | Mic absent (phantom current low) | `0x8000` on that mic, reason code | that mic ≤ −4.90 V |
-| ADC fault or self-check failure | `0x8000` on affected channels | those channels ≤ −4.90 V |
+| ADC fault, stopped converter or self-check failure | `0x8000` on the ADC's channels (all but ch 7), reason 4 or 5; bit 8 set. The button is read from its pin and stays measured | those channels ≤ −4.90 V; the button as it is |
+| I²C line held low, or a part on it stuck | `0x8000` on ch 7, reason 2; the bus is freed when the line lets go. Thresholds already set stay; from power-up they are never set, and read `0x8000` in sub-slots 11–12 | AMB ≤ −4.90 V; no restart |
+| Threshold DAC silent or holding another value | nothing on the channels; `0x8000` in sub-slot 11 or 12 (§8.5); retried | the PD edges are not to be trusted; the waveforms are |
+| Bad ticks from the clock fiber | no frame for each tick refused; thresholds kept (§7) | lost ticks counted |
 | Shook unplugged | pull-down: 0 V | Shook 0 V = dead (its own contract, not "not measured") |
 | PD edge fiber dead or pulled | nothing (the waveform is still sent) | no onset (missing, never wrong); "edge line dead" from the board's cross-check (§5.4) |
 | One pack low or removed | continues on the other; warns | slow word; console warning |

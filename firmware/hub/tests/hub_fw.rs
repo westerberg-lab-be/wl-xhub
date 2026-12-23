@@ -16,6 +16,7 @@ use xhub_fw::pins;
 use xhub_fw::record::{self, Record};
 use xhub_fw::ring::{self, Count};
 use xhub_fw::selfcheck::{self, Fail, Seen};
+use xhub_link::slow::Threshold;
 use xhub_pio::{ADC_READ_CYCLES, ADC_RECORD_WORDS, SYS_CLK_HZ};
 
 /// A data word as `adc.pio` shifts it in: DOUTA's code on the even bits, DOUTB's on the odd, MSB
@@ -63,6 +64,8 @@ fn recs_at(k: u64, lv: impl Fn(u64) -> u32) -> Records {
 }
 
 const PH_OK: [u8; 2] = [48, 48];
+/// Every GPIO high: no button, no plug, no fault.
+const GPIO_OK: u32 = u32::MAX;
 const AMB: Sample = Sample::Value(100);
 
 #[test]
@@ -83,14 +86,20 @@ fn channels_take_their_inputs_from_the_pin_map() {
 
 #[test]
 fn booth_pins_are_active_low() {
+    const ALL: u32 = u32::MAX;
     // All high: button open, no plugs, no fault.
-    let b = record::booth(levels(true, true, true, true), Some(5));
+    let b = record::booth(levels(true, true, true, true), ALL, Some(5));
     assert!(!b.button_closed && b.present == [false, false] && b.supply_ok && b.lever_code == Some(5));
     // All low: button closed, both plugs in, the supply faulted.
-    let b = record::booth(levels(false, false, false, false), None);
+    let b = record::booth(levels(false, false, false, false), ALL, None);
     assert!(b.button_closed && b.present == [true, true] && !b.supply_ok && b.lever_code.is_none());
-    let b = record::booth(levels(true, false, true, true), None);
+    let b = record::booth(levels(true, false, true, true), ALL, None);
     assert!(!b.button_closed && b.present == [true, false] && b.supply_ok);
+    // Of the levels now, only the fault counts: it may have come since the sample instant.
+    let b = record::booth(levels(true, true, true, true), levels(false, false, false, true) << pins::ADC_DOUTA, None);
+    assert!(!b.button_closed && b.present == [false, false] && b.supply_ok);
+    let b = record::booth(levels(false, false, false, true), levels(false, false, false, false) << pins::ADC_DOUTA, Some(5));
+    assert!(b.button_closed && b.present == [true, true] && !b.supply_ok);
 }
 
 #[test]
@@ -100,7 +109,7 @@ fn the_booth_and_the_lever_are_the_ticks_own_conversion_never_a_later_one() {
     let k = 30;
     let lv = |c: u64| levels(c != k, false, false, true);
     let mut f = Front::new(true);
-    let s = f.on_tick(0, Some(&recs_at(k, lv)), PH_OK, AMB);
+    let s = f.on_tick(0, Some(&recs_at(k, lv)), GPIO_OK, PH_OK, AMB);
     assert!(s.booth.button_closed);
     // Channels 2-6 and the lever's code are conversion k's own inputs, from record k + 1.
     for ch in 2..7 {
@@ -117,7 +126,7 @@ fn the_mics_decimate_conversions_k_minus_2_to_k() {
     let k0 = 10u64;
     for n in 0..(SPAN as u64 / R as u64 + 3) {
         let k = k0 + n * R as u64;
-        let s = f.on_tick(n * FRAME_NS, Some(&recs_at(k, |_| 0)), PH_OK, AMB);
+        let s = f.on_tick(n * FRAME_NS, Some(&recs_at(k, |_| 0)), GPIO_OK, PH_OK, AMB);
         for (m, &ch) in MICS.iter().enumerate() {
             let want = reference[m].push([conv(k - 2)[ch], conv(k - 1)[ch], conv(k)[ch]]);
             // The run after tick n: its first conversion, then R a tick.
@@ -138,7 +147,7 @@ fn a_mic_is_stale_until_its_span_is_one_unbroken_run() {
     let mut tick = |f: &mut Front, dt: u64, present: bool| {
         t += dt;
         k += R as u64;
-        f.on_tick(t, present.then(|| recs_at(k, |_| 0)).as_ref(), PH_OK, AMB).samples[0]
+        f.on_tick(t, present.then(|| recs_at(k, |_| 0)).as_ref(), GPIO_OK, PH_OK, AMB).samples[0]
     };
     // The first tick's conversion counts once; each continuous tick adds R.
     let fresh_after = (SPAN - 1).div_ceil(R);
@@ -160,20 +169,23 @@ fn a_mic_is_stale_until_its_span_is_one_unbroken_run() {
 #[test]
 fn a_tick_without_its_records_is_reason_4_on_every_adc_channel() {
     let mut f = Front::new(true);
-    f.on_tick(0, Some(&recs_at(9, |_| levels(false, false, false, false))), PH_OK, AMB);
-    let s = f.on_tick(FRAME_NS, None, PH_OK, AMB);
+    f.on_tick(0, Some(&recs_at(9, |_| levels(false, false, false, false))), GPIO_OK, PH_OK, AMB);
+    let s = f.on_tick(FRAME_NS, None, GPIO_OK, PH_OK, AMB);
     for ch in 0..7 {
         assert_eq!(s.samples[ch], Sample::NotMeasured(Reason::AdcFault), "channel {ch}");
     }
     assert_eq!(s.samples[7], AMB);
-    // The booth keeps the last levels read; the lever has no code.
-    assert!(s.booth.button_closed && s.booth.lever_code.is_none());
+    // The booth is its pins now, never the last record's levels; the lever has no code.
+    assert!(!s.booth.button_closed && s.booth.present == [false; 2] && s.booth.supply_ok && s.booth.lever_code.is_none());
+    let pressed = levels(false, false, false, true) << pins::ADC_DOUTA;
+    let s = f.on_tick(2 * FRAME_NS, None, pressed, PH_OK, AMB);
+    assert!(s.booth.button_closed && s.booth.present == [true; 2] && s.booth.supply_ok && s.booth.lever_code.is_none());
 }
 
 #[test]
 fn a_failed_self_check_is_reason_5_on_every_adc_channel() {
     let mut f = Front::new(false);
-    let s = f.on_tick(0, Some(&recs_at(9, |_| 0)), PH_OK, AMB);
+    let s = f.on_tick(0, Some(&recs_at(9, |_| 0)), GPIO_OK, PH_OK, AMB);
     for ch in 0..7 {
         assert_eq!(s.samples[ch], Sample::NotMeasured(Reason::SelfCheck), "channel {ch}");
     }
@@ -184,7 +196,7 @@ fn a_failed_self_check_is_reason_5_on_every_adc_channel() {
 #[test]
 fn a_mic_without_a_working_phantom_current_is_not_measured() {
     let mut f = Front::new(true);
-    let s = f.on_tick(0, Some(&recs_at(9, |_| 0)), [0, 90], AMB);
+    let s = f.on_tick(0, Some(&recs_at(9, |_| 0)), GPIO_OK, [0, 90], AMB);
     assert_eq!(s.samples[0], Sample::NotMeasured(Reason::Absent));
     assert_eq!(s.samples[1], Sample::NotMeasured(Reason::Phantom));
 }
@@ -198,7 +210,7 @@ fn a_mic_at_a_rail_sets_its_clip_bit() {
     let mut c = conv(k);
     c[1] = i16::MIN;
     recs[2 * ADC_RECORD_WORDS..].copy_from_slice(&rec(0, &c));
-    let s = f.on_tick(0, Some(&recs), PH_OK, AMB);
+    let s = f.on_tick(0, Some(&recs), GPIO_OK, PH_OK, AMB);
     assert_eq!(s.clip_in, 1 << 1);
 }
 
@@ -273,7 +285,7 @@ fn ticks_through_the_ring_take_their_own_conversions() {
         let total = count.update(fill(need));
         let mut recs = [0u32; 3 * ADC_RECORD_WORDS];
         assert!(ring::copy(&ring, total, first, 8, &mut recs), "tick {n}");
-        let s = f.on_tick(n * FRAME_NS, Some(&recs), PH_OK, AMB);
+        let s = f.on_tick(n * FRAME_NS, Some(&recs), GPIO_OK, PH_OK, AMB);
         assert_eq!(s.booth.button_closed, k % 7 == 0, "tick {n}");
         assert_eq!(s.booth.lever_code, Some(conv(k)[7]), "tick {n}");
         assert_eq!(s.samples[2], Sample::Value(conv(k)[2]), "tick {n}");
@@ -400,6 +412,7 @@ fn shared() -> Shared {
         usb: true,
         ambient: Ok((7, 0xF_1234)),
         ambient_count: 200,
+        pd_in_force: [Threshold { code: 4095, default: false }, Threshold { code: 819, default: true }],
     }
 }
 
@@ -407,7 +420,7 @@ fn shared() -> Shared {
 fn shared_crosses_the_mailbox_whole() {
     for s in [shared(), Shared { ambient: Err(SensorError::NoAck), usb: false, ..shared() }, Shared { ambient: Err(SensorError::Fault), ..shared() }] {
         assert_eq!(Shared::from_words(&s.to_words()), s);
-        let m: Mailbox<5> = Mailbox::new();
+        let m: Mailbox<{ xhub_fw::mailbox::SHARED_WORDS }> = Mailbox::new();
         assert_eq!(m.read(), None);
         m.write(s.to_words());
         let (seq, w) = m.read().unwrap();
@@ -417,7 +430,7 @@ fn shared_crosses_the_mailbox_whole() {
 
 #[test]
 fn a_reader_never_takes_a_write_in_progress() {
-    let m: Mailbox<5> = Mailbox::new();
+    let m: Mailbox<{ xhub_fw::mailbox::SHARED_WORDS }> = Mailbox::new();
     m.write(shared().to_words());
     m.begin_write_for_test();
     assert_eq!(m.read(), None);
@@ -525,19 +538,30 @@ fn the_busy_pin_is_high_for_the_work_alone_twice_a_tick() {
 }
 
 #[test]
-fn core_0_works_a_tick_inside_the_busy_pin() {
-    // The pin's consumer is the image, which the host cannot run: its source must hold the one tick, the
-    // one wait in it, and the pin the runbook names.
+fn the_dac_holds_a_threshold_only_with_its_whole_register() {
+    // Channel A's input register, its EEPROM, channel B's: RDY and POR set, the channel, then what was sent.
+    let good = [0xC0, 0x83, 0x33, 0xC8, 0x80, 0x00, 0xD0, 0x8F, 0xFF];
+    assert_eq!(mcp4728::holds(&good, 819, 4095), [true; 2]);
+    assert_eq!(mcp4728::holds(&good, 4095, 819), [false; 2]);
+    // Another code; the supply as reference; gain 2; powered down; another channel's register.
+    for (at, byte, want) in [
+        (2, 0x34, [false, true]),
+        (1, 0x03, [false, true]),
+        (1, 0x93, [false, true]),
+        (7, 0xEF, [true, false]),
+        (6, 0xC0, [true, false]),
+    ] {
+        let mut b = good;
+        b[at] = byte;
+        assert_eq!(mcp4728::holds(&b, 819, 4095), want, "byte {at}");
+    }
+}
+
+#[test]
+fn the_busy_pin_is_the_one_the_runbook_names() {
+    // The host cannot run the image: its source must give the pin to `Busy`.
     let main = include_str!("../src/main.rs");
-    let core0 = &main[main.find("fn core0(").unwrap()..main.find("fn sensor_error").unwrap()];
-    let at = |s: &str| {
-        assert_eq!(core0.matches(s).count(), 1, "{s}");
-        core0.find(s).unwrap()
-    };
-    assert!(at("adc_words.update(ring_pos(DMA_ADC, adc_ring));\n            let now") < at("busy.tick("));
-    assert!(at("busy.tick(") < at("busy.wait("));
-    assert!(at("busy.wait(") < at("ring::copy(") && at("ring::copy(") < at("front.on_tick("));
-    assert!(at("front.on_tick(") < at("hub.on_tick(") && at("hub.on_tick(") < at("FRAMES.fetch_add("));
     assert!(main.contains("hub_gpio!(pins, EXP_SCLK).into_push_pull_output_in_state(PinState::Low)"));
+    assert!(main.contains("Core0::new(hub, adc_ok, Busy::new(busy_level))"));
     assert_eq!(pins::EXP_SCLK, 14, "J601 pin 3, as the runbook's step 2.10 says");
 }

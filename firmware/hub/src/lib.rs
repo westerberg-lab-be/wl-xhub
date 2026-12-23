@@ -4,14 +4,17 @@
 //! conversion among the ADC's records, builds the frame with `xhub_core::hub::Hub` and queues it
 //! to `link_tx`; core 1 does the slow work (I²C, the chip's own ADC, the threshold DAC) and guards
 //! core 0 with `Watch`. Everything that decides a value lives here, `no_std`, and is tested on the
-//! host in `tests/hub_fw.rs`:
+//! host in `tests/hub_fw.rs` and `tests/cores.rs`:
 //!
 //! - [`pins`]: every GPIO, from `hardware/hub/pinmap.toml` through `build.rs`;
 //! - [`record`]: the `adc` program's records: the eight inputs' codes, the booth's pins;
 //! - [`ring`]: a DMA ring's write position as a count of words that only grows;
 //! - [`front`]: a tick's conversion, the channels' samples, the mics' decimators;
 //! - [`selfcheck`]: the ADS8588S's start-up check (reason 5);
-//! - [`mailbox`]: what core 1 hands core 0, without a lock;
+//! - [`core0`], [`core1`]: each core's loop, a pass at a time, over a chip the tests simulate;
+//! - [`mailbox`]: what the cores hand each other, without a lock;
+//! - [`bus`]: the I²C bus, each transfer within a time limit, a stuck bus freed;
+//! - [`dac`]: the photodiodes' thresholds, in force once read back; [`light`]: the ambient sensor;
 //! - [`busy`]: the pin that is high while core 0 works, for the frame budget;
 //! - [`house`]: housekeeping: the bays, the phantom currents, the temperature, the OPT4001 and the
 //!   MCP4728.
@@ -21,9 +24,14 @@
 
 #![no_std]
 
+pub mod bus;
 pub mod busy;
+pub mod core0;
+pub mod core1;
+pub mod dac;
 pub mod front;
 pub mod house;
+pub mod light;
 pub mod mailbox;
 pub mod record;
 pub mod ring;
@@ -35,6 +43,13 @@ pub mod selfcheck;
 pub mod pins {
     include!(concat!(env!("OUT_DIR"), "/pins.rs"));
 }
+
+/// The ADC ring's words: 51 records, about 340 µs at 150 kS/s (ARITH); core 0 reads its position far
+/// more often.
+pub const ADC_N: usize = 256;
+
+/// The tick ring's words: 1.28 ms of ticks (ARITH).
+pub const TICK_N: usize = 64;
 
 /// The firmware's version as the slow word sends it (sub-slots 0-1): this crate's, 0.1.0.
 pub const FW: [u8; 3] = [0, 1, 0];

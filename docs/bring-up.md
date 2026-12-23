@@ -237,7 +237,7 @@ Still on the bench supply, 8.4 V and 0.5 A.
   | 6 | bay A in mV, within 3 % of the supply less its lead (the 3 % is parts.md's allowance [calc]) |
   | 8 | `0x0003`: bay A present and supplying; no USB. Low and critical clear at 8.4 V |
   | 10 | the chip's temperature in 0.1 °C, near the room's or some degrees above (XH-046) |
-  | 11, 12 | `0x8333`: threshold 819, the hub's default |
+  | 11, 12 | `0x8333`: threshold 819, the hub's default, as the DAC read it back. `0x8000`: the DAC has not confirmed one (XH-112) |
   | 14, 15 | the ambient sensor's reading; changes when you shade it (XH-046) |
   | 17 | `0x0032`: lockout 5.0 ms |
   | 22 | steady: no lost tick, no refused command |
@@ -276,6 +276,8 @@ Still on the bench supply, 8.4 V and 0.5 A.
   `python3 tools/standin.py send <port> PING`, then `... send <port> PD_THRESH 819 2048`. Run `slow.py`.
 - *Good:* sub-slot 13 shows opcode 2, then 1, each with result 0, and its count goes up by one each time. Sub-slots 11
   and 12 change to 819 (`0x0333`) and 2048 (`0x0800`), without the default flag. A4 (5.2) checks that the comparator follows.
+- *Also* (XH-112): with a multimeter against TP106, U501 pin 6 reads 0.41 V and pin 7 1.02 V, within 60 mV [calc: 0.5 mV a
+  code; the part's reference, gain and offset limits]. The two the other way round: the thresholds are swapped. Stop.
 - *If not:* the count does not move: the summary's `commands` must show 2. If it shows 0, the second terminal
   did not reach the port (two programs on one port was not tried: UNVERIFIED).
 
@@ -295,6 +297,29 @@ Still on the bench supply, 8.4 V and 0.5 A.
   `0x101FF000`, for example with the chip in USB boot mode: `picotool load -v unit-1.bin -t bin -o 0x101FF000` (not tried: UNVERIFIED).
 - *Good:* after a restart sub-slots 2 and 3 read 1 and 0, and sub-slot 4 your delay.
 - *If not:* `0xFFFF` in 2 and 3: the block is absent or refused. Read the 32 bytes back and compare them.
+
+**2.14 A restart with the clock already running** (XH-113).
+- *Do:* with the link up, short TP202 to TP106 for a moment, ten times, a few seconds apart. Scope TP402.
+- *Good:* frames come back every time and stay. No restart by itself.
+- *If not:* a hub that starts again and again: core 1 sees ticks core 0 has not answered. Pull the clock fiber: if it then stays up,
+  that is it.
+
+**2.15 The I²C bus, and a line held low** (XH-111).
+- *Do:* scope U501 pins 2 (SCL) and 3 (SDA). Then, live, start `python3 tools/standin.py record --test a4 <port> 30 bus.rec`, and join
+  R211's I2C_SDA end to TP106 for 5 s; let go for 5 s; the same with R212's I2C_SCL end. Run `slow.py`. Last, join SDA to TP106
+  and restart the hub (TP202).
+- *Good:* SCL high at least 0.6 µs and low at least 1.3 µs [sheet]; one transfer under 0.6 ms [target]. While a line is held:
+  frames go on unbroken, sub-slot 21's top digit is 2 (channel 7, a fault), 11 and 12 stay `0x8333`. After it: channel 7
+  measures again within a second (the second is the builder's call). Restarted on a held line: frames come, and 11 and 12 read
+  `0x8000`, never `0x8333`. Let go, and they read `0x8333`.
+- *If not:* a restart while a line is held: a transfer has no end. Any other channel lost: stop, and tell the firmware's builder.
+
+**2.16 A converter that stops** (XH-110).
+- *Do:* both booth plugs in. With the debugger, on the running hub, clear bit 0 of the register at `0x50300000` (PIO1 CTRL: the state
+  machine that reads the ADC). Press and release the button ten times while you record 20 s with `--test a6`.
+- *Good:* every channel of the ADC reads "not measured", reason 4, the lever too. **The button follows your hand** and is never
+  "not measured". Pull the button's plug: it is, at once.
+- *If not:* a button that stays where it was: stop. That is a made-up press or a lost one.
 
 ---
 
@@ -459,7 +484,7 @@ wl-sync's budget waits on it.
 - *Do:* 0, 2.5 and 5 V on J802 and J803; read whole frames with `python3 tools/standin.py record <port> 1 all.rec`. Unplug
   the ambient sensor, then plug it in again.
 - *Good:* channels 3 and 4 follow (no limit in the design; expect some mV). Without its sensor channel 7 reads "not measured",
-  reason 1, never 0 lux. A whole-frame recording always has a `lost` count: USB is too slow for it.
+  reason 1, never 0 lux. Plugged in again under room light, its first measured value is the room's, never 0 lux (XH-114). A whole-frame recording always has a `lost` count: USB is too slow for it.
 - *If not:* the I²C lines or the ambient cable (XH-046).
 
 **5.10 P2: a whole discharge, once for each pack type** (XH-010).

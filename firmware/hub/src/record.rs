@@ -7,7 +7,7 @@
 
 use crate::pins;
 use xhub_link::digital::BoothRaw;
-use xhub_pio::{ADC_RECORD_WORDS, adc_split};
+use xhub_pio::{ADC_LEVELS_COUNT, ADC_RECORD_WORDS, adc_split};
 
 /// One record.
 pub type Record = [u32; ADC_RECORD_WORDS];
@@ -38,13 +38,28 @@ fn high(levels: u32, gpio: u8) -> bool {
     (levels >> (gpio - pins::ADC_DOUTA)) & 1 == 1
 }
 
-/// The booth as the levels word saw it, with the lever's code from the same conversion. Every
-/// booth pin is active low (`pinmap.toml`): the button closed, a plug present, the supply faulted.
-pub fn booth(levels: u32, lever_code: Option<i16>) -> BoothRaw {
+/// A record's levels word from every GPIO's level (GPIO k in bit k): the booth's pins as they are
+/// now, for a tick that has no record.
+pub const fn levels(gpio: u32) -> u32 {
+    (gpio >> pins::ADC_DOUTA) & ((1 << ADC_LEVELS_COUNT) - 1)
+}
+
+/// Whether the booth's supply is good, from the levels word of the sample instant and from every GPIO as
+/// core 0 read them when it took the tick (`gpio`): bad at either is bad. **Every input that can say the
+/// supply is bad belongs here**, whatever GPIO it is on: a false marks the button and the lever not
+/// measured from this frame on (§8.8).
+fn supply_ok(at_sample: u32, gpio: u32) -> bool {
+    high(at_sample, pins::BOOTH_FAULT_N) && gpio >> pins::BOOTH_FAULT_N & 1 == 1
+}
+
+/// The booth from the levels word of the tick's sample instant, every GPIO as core 0 took the tick, and
+/// the lever's code from the tick's conversion. Every booth pin is active low (`pinmap.toml`): the button closed, a plug present,
+/// the supply faulted.
+pub fn booth(at_sample: u32, gpio: u32, lever_code: Option<i16>) -> BoothRaw {
     BoothRaw {
         lever_code,
-        button_closed: !high(levels, pins::BUTTON_N),
-        present: [!high(levels, pins::LEVER_PRESENT_N), !high(levels, pins::BUTTON_PRESENT_N)],
-        supply_ok: high(levels, pins::BOOTH_FAULT_N),
+        button_closed: !high(at_sample, pins::BUTTON_N),
+        present: [!high(at_sample, pins::LEVER_PRESENT_N), !high(at_sample, pins::BUTTON_PRESENT_N)],
+        supply_ok: supply_ok(at_sample, gpio),
     }
 }

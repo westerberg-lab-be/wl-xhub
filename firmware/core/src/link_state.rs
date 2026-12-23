@@ -183,7 +183,7 @@ const fn next_idle(due: u64, now_ns: u64) -> u64 {
 /// What core 1 does after asking `Watch` (the plan's Call 12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WatchAction {
-    /// Core 0 is framing (or no ticks come, so there is nothing to frame): feed the watchdog.
+    /// Core 0 is answering (or no ticks come, so there is nothing to frame): feed the watchdog.
     None,
     /// Core 0 has stopped framing while ticks come: send one idle byte now, as in `Down`, and do
     /// not feed the watchdog.
@@ -199,15 +199,17 @@ pub enum WatchAction {
 /// sees "idle and no frames", and stops feeding the watchdog so the hub resets. Once stalled it
 /// stays stalled: the cure is the reset.
 ///
-/// It counts ticks seen since the last frame queued, leaving out the first `START_TICKS` of each
+/// It counts ticks seen since the last one core 0 answered, leaving out the first `START_TICKS` of each
 /// run of ticks (a run starts after 5.5 frame periods without one), which the hub never frames;
-/// `STALL_TICKS` such ticks with no frame is a stall.
+/// `STALL_TICKS` such ticks with no answer is a stall. A tick the hub is right to refuse is an answer,
+/// so a bad clock line costs frames and never a restart. The caller shows it no tick from before the
+/// watch began.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Watch {
     last_tick: Option<u64>,
     /// Ticks in the present run, saturating.
     run: u8,
-    /// Ticks after the run's first `START_TICKS` with no frame queued since, saturating.
+    /// Ticks after the run's first `START_TICKS` unanswered since, saturating.
     unanswered: u8,
     stalled: bool,
     idle_due: u64,
@@ -232,8 +234,10 @@ impl Watch {
         }
     }
 
-    /// Core 0 queued a frame.
-    pub fn on_frame_queued(&mut self, _now_ns: u64) {
+    /// Core 0 answered a tick: it queued the tick's frame, or refused it by the link's rules (a
+    /// framing error, a doubled or out-of-step tick, a link not `Up`: `Hub::refused`). A tick whose
+    /// frame was built and not sent is not answered.
+    pub fn on_tick_answered(&mut self, _now_ns: u64) {
         self.unanswered = 0;
     }
 

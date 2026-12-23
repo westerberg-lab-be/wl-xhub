@@ -1,0 +1,441 @@
+//! Both cores' loops (`core0`, `core1`) against a simulated chip: the DMA's rings filled in time from a
+//! board's ticks and the ADC's conversions, the frame channel, the watchdog, and the I²C bus wire by wire
+//! with an MCP4728 and an OPT4001 on it. Each core has its own clock; the one that is behind runs next.
+//! Times are the simulation's: it proves logic, not speed.
+
+mod sim;
+
+use sim::{FRAME_NS, Sim, World, gpio};
+use xhub_core::hub::Hub;
+use xhub_core::unit::UnitBlock;
+use xhub_fw::bus::Lines;
+use xhub_fw::busy::Busy;
+use xhub_fw::core0::Core0;
+use xhub_fw::core1::Core1;
+use xhub_fw::mailbox::Cross;
+use xhub_fw::{FW, bus, dac, pins};
+use xhub_link::command::Command;
+use xhub_link::consts::{IDLE, NOT_MEASURED};
+use xhub_link::digital::{BUTTON, BUTTON_NM, LEVER_NM};
+use xhub_pio::FRAMING_ERROR;
+
+const MS: u64 = 1_000_000;
+
+/// The channels that are not the ambient sensor's.
+const OTHERS: [usize; 8] = [0, 1, 2, 3, 4, 5, 6, 8];
+
+// --- core 0 -----------------------------------------------------------------------------------------
+
+#[test]
+fn each_tick_gets_its_own_frame_from_the_buffer_just_built() {
+    let mut s = Sim::new(World::new(2_000));
+    s.run(40 * MS);
+    let frames = s.frames();
+    assert!(frames.len() >= 1_990, "{}", frames.len());
+    for w in frames.windows(2) {
+        assert_eq!(w[1].tick, w[0].tick + 1);
+        assert_eq!(w[1].data.counter, (w[0].data.counter + 1) & 63);
+        assert_ne!(w[1].at, w[0].at, "a frame is built in the buffer that is not going out");
+    }
+    for f in &frames {
+        assert_eq!(f.data.frame_lo, (f.tick & 3) as u8);
+        assert_eq!(f.data.channels[3], s.world.joystick(f.tick), "tick {}: its own conversion", f.tick);
+    }
+}
+
+#[test]
+fn the_busy_pin_is_high_twice_a_tick_the_wait_left_out() {
+    let mut w = World::new(200);
+    w.bad_stop = 100..103;
+    let mut s = Sim::new(w);
+    s.run(3 * MS);
+    let edges = s.busy.borrow().clone();
+    assert!(!edges[0].1, "low from the start");
+    let highs: Vec<_> = edges[1..].chunks(2).filter(|e| e.len() == 2).collect();
+    for e in &highs {
+        assert!(e[0].1 && !e[1].1);
+    }
+    // Ticks 0 to 148 have been taken, and each gives two, a refused one and a dark stop bit included.
+    let of = |k: usize| highs.iter().filter(|e| (e[0].0 / FRAME_NS) as usize == k + 1).count();
+    assert!((0..140).all(|k| of(k) == 2), "{:?}", (0..140).map(of).collect::<Vec<_>>());
+    // The gap between the two is the wait for the record, near 10 µs.
+    let gap = highs[121][0].0 - highs[120][1].0;
+    assert!((5_000..12_500).contains(&gap), "{gap} ns");
+}
+
+#[test]
+fn a_dark_stop_bit_gets_no_frame_and_never_a_restart() {
+    // Fifty ticks in a row with the link up: more than `Watch` allows a core 0 that has stopped, and
+    // two in every three after that.
+    let mut w = World::new(6_000);
+    w.bad_stop = 2_000..2_050;
+    w.bad_stop_every = Some((3_000..5_000, 3));
+    w.send(500, Command::PdThresh { pd1: 1000, pd2: 2000 });
+    let mut s = Sim::new(w);
+    s.run(120 * MS);
+    let bad: Vec<u64> = (0..6_000).filter(|&k| s.world.word(k) & FRAMING_ERROR != 0).collect();
+    assert!(bad.len() > 1_300);
+    assert!(s.frames().iter().all(|f| !bad.contains(&f.tick)), "a byte that is not trusted is not answered");
+    assert!(s.frames().iter().any(|f| f.tick > 5_900));
+    s.never_near_a_restart();
+    assert_eq!(s.last_slow(11, 118 * MS), 1000, "the threshold is kept");
+}
+
+#[test]
+fn a_stopped_adc_costs_its_channels_and_not_the_button() {
+    // The converter stops at tick 1000 with the button down (then up, then down), and at tick 1000 with
+    // it up (then down). Each frame's button is the pin's, never the last record's.
+    for (first, name) in [(true, "down"), (false, "up")] {
+        let mut w = World::new(4_000);
+        w.adc_stops_at = Some(1_000);
+        w.gpio = Box::new(move |t| gpio((t / FRAME_NS < 2_000) == first, [true; 2], true));
+        let mut s = Sim::new(w);
+        s.run(80 * MS);
+        let after: Vec<_> = s.frames().into_iter().filter(|f| f.tick > 1_001).collect();
+        assert!(after.len() > 2_900, "{name}");
+        for f in &after {
+            for ch in OTHERS {
+                assert_eq!(f.data.channels[ch], NOT_MEASURED, "stopped with it {name}: tick {}, channel {ch}", f.tick);
+            }
+            assert_ne!(f.data.channels[7], NOT_MEASURED);
+            assert_eq!(f.data.digital & (LEVER_NM | BUTTON_NM), LEVER_NM, "tick {}", f.tick);
+            // Read as core 0 takes the tick, so a change shows at most one tick late, and none early.
+            let want = (f.tick < 1_999) == first;
+            if !(1_998..=2_000).contains(&f.tick) {
+                assert_eq!(f.data.digital & BUTTON != 0, want, "stopped with it {name}: tick {}", f.tick);
+            }
+        }
+        assert_eq!(s.last_slow(20, 79 * MS), 0x4444, "reason 4");
+    }
+}
+
+#[test]
+fn a_failed_start_up_check_costs_the_adc_channels_and_not_the_button() {
+    let mut w = World::new(1_500);
+    w.adc_stops_at = Some(0);
+    w.gpio = Box::new(|t| gpio(t > 20 * MS, [true; 2], true));
+    let mut s = Sim::with_adc(w, false);
+    s.run(29 * MS);
+    let f = *s.frames().last().unwrap();
+    assert!(OTHERS.iter().all(|&ch| f.data.channels[ch] == NOT_MEASURED));
+    assert_eq!(f.data.digital, LEVER_NM | BUTTON);
+    assert_eq!((s.last_slow(20, 28 * MS), s.last_slow(27, 28 * MS)), (0x5555, 0x0005), "reason 5");
+}
+
+#[test]
+fn a_supply_fault_marks_both_inputs_from_the_frame_it_is_seen_in() {
+    // The button held, and the fault 0.2 µs after tick 1000's sample instant: that tick's record still
+    // says the supply is good; the pins as core 0 takes the tick, 0.2 µs later, do not.
+    let at = World::tick_ns(1_000) + 200;
+    let mut w = World::new(1_300);
+    w.gpio = Box::new(move |t| gpio(true, [true; 2], t < at));
+    let mut s = Sim::new(w);
+    s.run(24 * MS);
+    for f in s.frames().iter().filter(|f| f.tick >= 900) {
+        let bad = f.tick >= 1_000;
+        assert_eq!(f.data.digital & (BUTTON | BUTTON_NM), if bad { BUTTON_NM } else { BUTTON }, "tick {}", f.tick);
+        assert_eq!(f.data.channels[8] == NOT_MEASURED, bad, "tick {}", f.tick);
+    }
+}
+
+#[test]
+fn ticks_out_of_step_are_no_reason_to_restart() {
+    // 1,000 in a row, each refused by the link's rules and none framed.
+    let mut w = World::new(4_000);
+    w.out_of_step = 2_000..3_000;
+    w.send(500, Command::PdThresh { pd1: 1000, pd2: 2000 });
+    let mut s = Sim::new(w);
+    s.run(80 * MS);
+    assert!(!s.frames().iter().any(|f| (2_000..3_000).contains(&f.tick)));
+    assert!(s.frames().iter().filter(|f| f.tick >= 3_001).count() > 990);
+    s.never_near_a_restart();
+    assert_eq!(s.last_slow(12, 79 * MS), 2000, "the threshold is kept");
+}
+
+// --- core 1's guard ---------------------------------------------------------------------------------
+
+#[test]
+fn ticks_from_before_the_watch_began_never_stall_it() {
+    // The tick clock already running, and core 1 (and core 0) late by anything up to three rings.
+    for late in [0, 1, 7, 8, 9, 40, 63, 64, 65, 100, 192] {
+        let mut s = Sim::new(World::new(1_000));
+        s.start_both_at(World::tick_ns(late) + 5_000);
+        s.run(18 * MS);
+        s.never_near_a_restart();
+        assert!(s.frames().len() > 600, "late by {late} ticks");
+    }
+}
+
+#[test]
+fn a_core_0_that_stops_is_still_caught() {
+    let mut s = Sim::new(World::new(3_000));
+    s.run(20 * MS);
+    s.never_near_a_restart();
+    s.core0_runs = false;
+    s.run(25 * MS);
+    let last_fed = *s.fed.borrow().last().unwrap();
+    assert!(last_fed < 20 * MS + 10 * FRAME_NS, "fed until {last_fed}");
+    assert!(s.chip1.idles.len() >= 45, "idle bytes in its place: {}", s.chip1.idles.len());
+}
+
+#[test]
+fn a_frame_channel_that_never_comes_free_is_caught() {
+    let mut s = Sim::new(World::new(3_000));
+    s.chip0.channel_jams_at = 20 * MS;
+    s.run(30 * MS);
+    assert!(*s.fed.borrow().last().unwrap() < 21 * MS, "a frame built and not sent is no answer");
+}
+
+// --- the thresholds ---------------------------------------------------------------------------------
+
+#[test]
+fn each_threshold_reaches_its_own_comparator_and_is_reported_after() {
+    let mut w = World::new(4_000);
+    w.send(1_000, Command::PdThresh { pd1: 1000, pd2: 2000 });
+    let mut s = Sim::new(w);
+    // The defaults first: at the DAC, and reported as the hub's.
+    s.run(18 * MS);
+    assert_eq!(s.dac_codes(), [819, 819]);
+    assert_eq!((s.last_slow(11, 15 * MS), s.last_slow(12, 15 * MS)), (0x8333, 0x8333));
+    s.run(60 * MS);
+    assert_eq!(s.dac_codes(), [1000, 2000]);
+    assert_eq!((s.last_slow(11, 50 * MS), s.last_slow(12, 50 * MS)), (1000, 2000));
+    // No frame ever says a value the DAC did not hold by then.
+    let set = |ch: usize, code: u16| s.chip1.parts.dac.set_at.iter().find(|x| x.1 == ch && x.2 == code).unwrap().0;
+    for f in s.frames() {
+        if let ch @ (11 | 12) = f.data.counter as usize {
+            let (code, default) = (f.data.slow & 0xFFF, f.data.slow & 0x8000 != 0);
+            assert!([(0, true), (819, true), ([1000, 2000][ch - 11], false)].contains(&(code, default)));
+            if code != 0 {
+                assert!(set(ch - 11, code) < f.t, "sub-slot {ch} says {code} before the DAC has it");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_dac_that_does_not_answer_is_never_reported_in_force() {
+    let mut w = World::new(10_000);
+    w.send(500, Command::PdThresh { pd1: 1000, pd2: 2000 });
+    let mut s = Sim::new(w);
+    s.chip1.parts.dac.absent = true;
+    s.run(100 * MS);
+    let words: Vec<u16> = s.frames().iter().filter(|f| matches!(f.data.counter, 11 | 12)).map(|f| f.data.slow).collect();
+    assert!(words.len() > 100 && words.iter().all(|&w| w == 0x8000), "{words:x?}");
+    // Tried again, at its pace; nothing else is touched.
+    let tries = s.chip1.parts.dac.addressed as u64;
+    assert!((5..=100 * MS / dac::RETRY_NS + 1).contains(&tries), "{tries} tries");
+    s.never_near_a_restart();
+    assert!(s.frames().iter().filter(|f| f.tick > 1_500).all(|f| !f.data.channels[..9].contains(&NOT_MEASURED)));
+    // It answers at last.
+    s.chip1.parts.dac.absent = false;
+    s.run(150 * MS);
+    assert_eq!(s.dac_codes(), [1000, 2000]);
+    assert_eq!((s.last_slow(11, 140 * MS), s.last_slow(12, 140 * MS)), (1000, 2000));
+}
+
+#[test]
+fn a_dac_that_acknowledges_and_holds_something_else_is_not_in_force() {
+    // Channel B's register has a bit that does not take: every write is acknowledged.
+    let mut w = World::new(3_000);
+    w.send(500, Command::PdThresh { pd1: 1000, pd2: 2001 });
+    let mut s = Sim::new(w);
+    s.chip1.parts.dac.dead_bits = [0, 1];
+    s.run(50 * MS);
+    assert_eq!(s.dac_codes(), [1000, 2000]);
+    assert_eq!((s.last_slow(11, 40 * MS), s.last_slow(12, 40 * MS)), (1000, 0x8000));
+    // One that takes the write and cannot be read back: neither is known.
+    let mut s = Sim::new(World::new(3_000));
+    s.chip1.parts.dac.unreadable = true;
+    s.run(50 * MS);
+    assert_eq!(s.dac_codes(), [819, 819]);
+    assert_eq!((s.last_slow(11, 40 * MS), s.last_slow(12, 40 * MS)), (0x8000, 0x8000));
+}
+
+#[test]
+fn a_dac_that_loses_a_confirmed_setting_is_found_out_and_set_again() {
+    let mut s = Sim::new(World::new(30_000));
+    s.run(50 * MS);
+    let writes = s.chip1.parts.dac.addressed;
+    s.run(290 * MS);
+    assert_eq!(s.chip1.parts.dac.addressed, writes, "checked, and not written again");
+    s.chip1.parts.dac.power_cycle();
+    s.run(450 * MS);
+    assert_eq!((s.dac_codes(), s.last_slow(11, 450 * MS)), ([819, 819], 0x8333));
+    let lost = s.frames().iter().filter(|f| f.t > 290 * MS && f.data.counter == 11 && f.data.slow == 0x8000).count();
+    assert!(lost >= 1, "said so meanwhile");
+}
+
+// --- the bus ----------------------------------------------------------------------------------------
+
+/// While the bus is held: every channel but 7 measured in every frame, 7 not, and the watchdog fed.
+fn only_channel_7_is_lost(s: &Sim, from: u64, to: u64, what: &str) {
+    let held: Vec<_> = s.frames().into_iter().filter(|f| (from..to).contains(&f.t)).collect();
+    assert!(held.len() as u64 > (to - from) / FRAME_NS - 5, "{what}: frames lost");
+    for f in &held {
+        assert_eq!(f.data.channels[7], NOT_MEASURED, "{what}: tick {}", f.tick);
+        assert!(OTHERS.iter().all(|&ch| f.data.channels[ch] != NOT_MEASURED), "{what}: tick {}", f.tick);
+        assert_eq!(f.data.digital & (LEVER_NM | BUTTON_NM), 0, "{what}");
+    }
+    assert_eq!(s.last_slow(21, to) >> 12, 2, "{what}: channel 7's reason, a fault");
+    s.never_near_a_restart();
+}
+
+#[test]
+fn a_line_held_low_costs_channel_7_alone() {
+    for (sda, scl) in [(true, false), (false, true), (true, true)] {
+        let what = format!("SDA held {sda}, SCL held {scl}");
+        let mut s = Sim::new(World::new(15_000));
+        s.run(100 * MS);
+        assert_ne!(s.frames().last().unwrap().data.channels[7], NOT_MEASURED);
+        s.chip1.held = (sda, scl);
+        s.run(200 * MS);
+        only_channel_7_is_lost(&s, 110 * MS, 200 * MS, &what);
+        assert_eq!(s.last_slow(11, 200 * MS), 0x8333, "{what}: the DAC still holds its threshold");
+        s.chip1.held = (false, false);
+        s.run(250 * MS);
+        assert!(s.frames().iter().filter(|f| f.t > 220 * MS).all(|f| f.data.channels[7] != NOT_MEASURED), "{what}");
+        let longest = s.longest_pass;
+        assert!(longest <= bus::LIMIT_NS + 20_000, "{what}: a pass of {longest} ns");
+    }
+}
+
+#[test]
+fn a_line_held_low_from_power_up_costs_channel_7_and_the_thresholds() {
+    let mut s = Sim::new(World::new(10_000));
+    s.chip1.held = (false, true);
+    s.run(100 * MS);
+    only_channel_7_is_lost(&s, 20 * MS, 100 * MS, "from power-up");
+    assert_eq!(s.last_slow(11, 100 * MS), 0x8000, "never set, and never said to be");
+    s.chip1.held = (false, false);
+    s.run(150 * MS);
+    assert_eq!((s.dac_codes(), s.last_slow(11, 150 * MS)), ([819, 819], 0x8333));
+}
+
+#[test]
+fn a_part_left_in_the_middle_of_a_byte_is_freed() {
+    // The hub restarted while the sensor sent a byte of zeros, 1 to 8 bits of it still to go.
+    for left in 1..=8 {
+        let mut s = Sim::new(World::new(2_500));
+        s.chip1.leave_light_sending(left);
+        assert!(!s.chip1.sda_high() && s.chip1.scl_high(), "held by the sensor");
+        // Freed by the first transfer, not by a retry: the DAC holds its thresholds within 2 ms.
+        s.run(2 * MS);
+        assert_eq!(s.dac_codes(), [819, 819], "{left} bits left");
+        s.run(40 * MS);
+        assert_eq!(s.dac_codes(), [819, 819], "{left} bits left");
+        assert_ne!(s.frames().last().unwrap().data.channels[7], NOT_MEASURED, "{left} bits left");
+    }
+}
+
+#[test]
+fn a_transfer_cut_short_anywhere_is_put_right_within_two_tries() {
+    // SCL held from each microsecond of a read of the sensor, all zeros: the transfer ends as stuck,
+    // within its limit. With the line free again the next brings the whole result, or the one after it: cut in
+    // its own address's last bit, the sensor takes the freeing clocks for a read and starts to send.
+    let chip = || Sim::new(World::new(0)).chip1;
+    let (read, dark) = ([0u8], |c: &mut sim::Chip1| c.parts.light.lit = (0, 0));
+    let (mut b, mut c) = (bus::Bus::new(), chip());
+    b.write_read(&mut c, 0x44, &read, &mut [0; 4]).unwrap();
+    let whole = c.now_ns();
+    assert!((200_000..bus::LIMIT_NS).contains(&whole), "{whole} ns, simulated");
+    let mut twice = 0;
+    for from in (0..whole).step_by(1_000) {
+        let (mut b, mut c) = (bus::Bus::new(), chip());
+        dark(&mut c);
+        c.scl_held_from = from;
+        let got = b.write_read(&mut c, 0x44, &read, &mut [0; 4]);
+        assert!(c.now_ns() <= bus::LIMIT_NS + 5_000, "held from {from} ns");
+        if from < whole - 10_000 {
+            assert_eq!(got, Err(bus::BusError::Stuck), "held from {from} ns");
+        }
+        c.scl_held_from = u64::MAX;
+        let mut r = [0xFF; 4];
+        if b.write_read(&mut c, 0x44, &read, &mut r).is_err() {
+            twice += 1;
+            b.write_read(&mut c, 0x44, &read, &mut r).expect("the second try");
+        }
+        assert_eq!(r, [0; 4], "held from {from} ns");
+    }
+    assert!((1..=8).contains(&twice), "{twice} needed a second try");
+}
+
+#[test]
+fn a_refused_transfer_ends_with_a_stop() {
+    let mut c = Sim::new(World::new(0)).chip1;
+    c.parts.dac.absent = true;
+    let mut b = bus::Bus::new();
+    assert_eq!(b.write(&mut c, 0x60, &[0x40]), Err(bus::BusError::NoAck));
+    assert_eq!(c.stops, 2, "one frees the bus, one ends the transfer");
+}
+
+// --- the ambient sensor ------------------------------------------------------------------------------
+
+#[test]
+fn registers_still_at_zero_are_not_darkness() {
+    // The sensor's first conversion takes 40 ms here: until it ends its registers hold their reset value.
+    let mut s = Sim::new(World::new(10_000));
+    s.chip1.parts.light.first_after = 40 * MS;
+    s.run(190 * MS);
+    let first = s.frames().iter().position(|f| f.data.channels[7] != NOT_MEASURED).expect("it reads at last");
+    assert!(s.frames()[first].t > 40 * MS, "measured at {} ns", s.frames()[first].t);
+    assert!(s.frames()[first..].iter().all(|f| f.data.channels[7] > 0), "never 0 lux: the light is on");
+}
+
+#[test]
+fn real_darkness_is_measured_throughout() {
+    let mut s = Sim::new(World::new(20_000));
+    s.chip1.parts.light.lit = (0, 0);
+    s.run(390 * MS);
+    // Three turns of the counter: the result that is all zeros comes round and costs nothing.
+    assert!(s.frames().iter().filter(|f| f.t > 40 * MS).all(|f| f.data.channels[7] == 0));
+}
+
+#[test]
+fn a_sensor_that_lost_its_power_is_woken_and_never_reads_dark() {
+    let mut s = Sim::new(World::new(15_000));
+    s.run(100 * MS);
+    s.chip1.parts.light.power_cycle();
+    s.run(290 * MS);
+    assert!(s.frames().iter().filter(|f| f.t > 40 * MS).all(|f| f.data.channels[7] != 0), "a false 0 lux");
+    assert!(s.frames().iter().any(|f| f.t > 100 * MS && f.data.channels[7] == NOT_MEASURED), "it goes stale");
+    assert_ne!(s.frames().last().unwrap().data.channels[7], NOT_MEASURED, "it reads again");
+}
+
+#[test]
+fn an_unplugged_sensor_is_absent_and_a_tripped_supply_a_fault() {
+    let mut s = Sim::new(World::new(12_000));
+    s.chip1.parts.light.absent = true;
+    s.run(50 * MS);
+    only_channel_7_is_not_measured(&s, 1);
+    s.chip1.parts.light.absent = false;
+    s.run(100 * MS);
+    assert_ne!(s.frames().last().unwrap().data.channels[7], NOT_MEASURED);
+    s.chip1.ambient_fault = true;
+    s.run(150 * MS);
+    only_channel_7_is_not_measured(&s, 2);
+}
+
+fn only_channel_7_is_not_measured(s: &Sim, reason: u16) {
+    assert_eq!(s.frames().last().unwrap().data.channels[7], NOT_MEASURED);
+    assert_eq!(s.last_slow(21, u64::MAX) >> 12, reason);
+}
+
+#[test]
+fn the_link_idles_until_ticks_come() {
+    let mut s = Sim::new(World::new(0));
+    s.run(5 * MS);
+    assert!(s.frames().is_empty());
+    // One every 100 µs, the first at once.
+    assert!((50..=51).contains(&s.chip0.bytes.len()), "{}", s.chip0.bytes.len());
+    assert!(s.chip0.bytes.iter().all(|&b| b == IDLE));
+    s.never_near_a_restart();
+}
+
+#[test]
+fn the_cores_start_agreed() {
+    let hub = Hub::new(UnitBlock::DEFAULT, FW);
+    assert_eq!(Cross::new().thresholds(), hub.thresholds());
+    let _ = (Core0::new(hub, true, Busy::new(|_| ())), Core1::new(&Sim::new(World::new(0)).chip1, &Cross::new()));
+    assert_eq!(pins::BUTTON_N, 18);
+}

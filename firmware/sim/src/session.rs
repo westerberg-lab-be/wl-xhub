@@ -23,7 +23,7 @@ use std::collections::{HashSet, VecDeque};
 
 use xhub_core::battery::{Battery, BatteryReport, PROVISIONAL};
 use xhub_core::fir::{Decimator, R};
-use xhub_core::hub::{Housekeeping, Hub, PD_THRESH_DEFAULT};
+use xhub_core::hub::{Housekeeping, Hub, PD_NOT_IN_FORCE, PD_THRESH_DEFAULT};
 use xhub_core::link_state::{LinkState, Watch, WatchAction};
 use xhub_core::sample::{Reason, Sample, to_wire};
 use xhub_core::unit::UnitBlock;
@@ -82,6 +82,8 @@ impl TickInput {
                 battery: BatteryReport { bay_mv: [7400, 0], charge_pct: [0xFF, 0xFF], bits: 0b0011 },
                 temp_decic: 250,
                 ambient: (3, 0x1_2345, 4),
+                // The rig's DAC writes over this (`SimDac`); a `Hub` fed directly reports it.
+                pd_in_force: [PD_NOT_IN_FORCE; 2],
                 phantom_100ua: [48, 48],
                 usb: false,
             },
@@ -135,11 +137,46 @@ impl Period {
     }
 }
 
+/// The threshold DAC and core 1's part of it, as the hub sees them: what is set comes into force
+/// `delay` ticks after it is set, if the DAC answers.
+#[derive(Clone, Copy, Debug)]
+pub struct SimDac {
+    pub answers: bool,
+    pub delay: u64,
+    in_force: [Threshold; 2],
+    /// The setting on its way, and the ticks left.
+    coming: Option<([Threshold; 2], u64)>,
+}
+
+impl SimDac {
+    fn new() -> Self {
+        SimDac { answers: true, delay: 0, in_force: [PD_NOT_IN_FORCE; 2], coming: None }
+    }
+
+    /// Core 0's setting after a tick.
+    fn set(&mut self, wanted: [Threshold; 2]) {
+        if wanted == self.in_force {
+            return;
+        }
+        let left = match self.coming {
+            Some((w, left)) if w == wanted => left,
+            _ => self.delay,
+        };
+        if left > 0 {
+            self.coming = Some((wanted, left - 1));
+            return;
+        }
+        self.coming = None;
+        self.in_force = if self.answers { wanted } else { [PD_NOT_IN_FORCE; 2] };
+    }
+}
+
 /// The hub, its guard and a board, joined by a line (see the module's description).
 pub struct Rig {
     pub hub: Hub,
     pub board: SimBoard,
     pub watch: Watch,
+    pub dac: SimDac,
     /// Core 0 has stopped: the hub's `on_tick` and `on_timer` are no longer called. Ticks still
     /// reach `Watch`.
     pub core0_stalled: bool,
@@ -162,6 +199,7 @@ impl Rig {
             hub: Hub::new(unit, SIM_FW),
             board,
             watch: Watch::new(),
+            dac: SimDac::new(),
             core0_stalled: false,
             line: VecDeque::new(),
             line_free: 0,
@@ -186,6 +224,7 @@ impl Rig {
     pub fn restart_hub(&mut self, unit: UnitBlock) {
         self.hub = Hub::new(unit, SIM_FW);
         self.watch = Watch::new();
+        self.dac = SimDac { answers: self.dac.answers, delay: self.dac.delay, ..SimDac::new() };
         self.core0_stalled = false;
         self.last_framed = None;
     }
@@ -259,10 +298,12 @@ impl Rig {
         if self.core0_stalled {
             return d;
         }
-        let i = input(tick, t);
+        let mut i = input(tick, t);
+        i.hk.pd_in_force = self.dac.in_force;
         let before = self.hub.ack().accepted;
         let mut out = [0u8; FRAME_MAX];
         let len = self.hub.on_tick(t, byte, &i.samples, i.clip_in, &i.booth, &i.hk, &mut out);
+        self.dac.set(self.hub.thresholds());
         d.input = Some(i);
         d.ack = self.hub.ack();
         d.thresholds = self.hub.thresholds();
@@ -271,8 +312,10 @@ impl Rig {
         if d.ack.accepted != before {
             d.accepted_from = self.last_framed;
         }
+        if len > 0 || self.hub.refused() {
+            self.watch.on_tick_answered(t);
+        }
         if len > 0 {
-            self.watch.on_frame_queued(t);
             d.frame = Some(decode_frame(&out[..len]));
             self.put(t + BUILD_NS, &out[..len]);
             period.frames_sent += 1;
@@ -592,6 +635,7 @@ impl Sensors {
         }
         let report = self.battery.update([Some(7_400), Some(7_350)], [true, false], false);
         i.hk = Housekeeping {
+            pd_in_force: [PD_NOT_IN_FORCE; 2],
             battery: report,
             temp_decic: 251,
             ambient: (3, 0x1_2345, 4),
