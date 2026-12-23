@@ -206,8 +206,9 @@ case at one point, and the openings are small (§5). Being stock or custom chang
   of about 1.5 degrees, 3 mm at the rear edge), top cover off, before the panel; or the upper support
   frame goes on after it. Try both on the received case and a real XLR before the panel is cut (XH-084).
 
-  The booth connector is a 9-position EN3 (Switchcraft makes no 8-position female panel part); pin 9 is
-  unused. Hardware review 2's N-4 asked for a locking, high-cycle face connector: the board's JST GH
+  The booth connector is a 9-position EN3 (Switchcraft makes no 8-position female panel part); pin 5 is
+  spare since the booth pass (2026-12-23; the pin-out is in `docs/hardware/parts.md`, and a cable made to the old
+  8-pin one must not be used). Hardware review 2's N-4 asked for a locking, high-cycle face connector: the board's JST GH
   header, which stood 1.25 mm behind the edge, could not serve through a 2.4 mm panel.
 - **Outside face:** silkscreen labels, one per connector, in the names the console uses; no light
   sources.

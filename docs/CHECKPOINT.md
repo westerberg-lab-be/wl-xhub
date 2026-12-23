@@ -3,14 +3,15 @@
 One page, rewritten in place at the end of every session. What moved is in `git log`.
 
 ## Where the build is (2026-12-23)
-The design and the plan are approved (2026-12-19). The build is on branch `build-1`, and the last board pass before the order
-on `board-booth-sense`. **Nothing is ordered, no board
-exists, and the firmware has never run on a chip.** Nothing has been measured on hardware.
+The design and the plan are approved (2026-12-19). The build is on branch `build-1`, which now holds the last board pass before the order
+(`board-booth-sense`, joined 2026-12-23). **Nothing is ordered, no board exists, and the firmware has never run on a chip.** Nothing has been
+measured on hardware.
 
 - **Done:** Tasks 1 to 16 with 5b and 15b to 15j, Task 17, the whole-build review, and the board pass that answers its finding 1:
   the lever's and button's circuit now flags every cable fault (design §5.6, `docs/hardware/parts.md`, "The booth's inputs").
-- **The firmware does not read the button's new fault line yet (XH-101).** On this board a shorted button cable reads as a press until it
-  does. No booth cable before that.
+- **The firmware holds the booth's three-record rule** (design §5.6): each input is not measured if its own fault line was low in the record
+  before, at or after its sample, or if one is missing. Tested on the host only. Firmware built before this must not run with a booth cable.
+- **Old 8-pin booth cables must not be used:** J901 has 9 pins and a new pin-out (parts.md, "The booth connector").
 - **Boards:** the hub (258 × 115 mm, six layers), the ambient sensor's board and the stand-in's adapter are routed and
   DRC-clean. Their files for PCBWay are in `hardware/{hub,amb,standin}/fab/`.
 - **Firmware:** `firmware/link` (the link's format), `core` (the hub's logic), `pio`, `sim`, `hub` and `standin`. It builds for
@@ -41,15 +42,16 @@ From the root, in one chain before every commit, with rustup's `cargo` on `PATH`
 After any change of a board or a part, run `gen_fab.py` and `assembly_drawing.py` in `hardware/gen/` again.
 
 ## What is next
-1. The firmware's three-record rule for the booth's fault lines, and A6's script with it (XH-101). Then join the two branches, and the
-   merge ask, with the fab package, to the PI.
-2. Before Task 21: the scripts for P2 and L1 cannot take a full-length recording (XH-091). Before Task 18: decide how core 0's time
-   is measured (XH-092).
+1. The merge ask to the PI, with the fab package.
+2. Before the order: stock (XH-100), the booth's panel connector (XH-104, XH-116), the battery cable's joints (XH-117) and when the front
+   panel is ordered (XH-118).
 3. At the first push: CI's ngspice version and TI's model downloads (XH-033, XH-034).
 4. Register the package once the GitHub repository exists (XH-001).
 5. Tasks 18 to 23 wait for the boards the PI orders. Task 22 also waits for wl-sync's rev B board.
 
 ## Open with the PI
+- **The booth's connector:** the drawn part is not sold singly and takes 14 weeks (XH-104). One plug for both inputs, or a split cable (XH-116)?
+- **The lever's sensor** is not chosen; it must be ratiometric (XH-103).
 - **Batteries.** The hub may take a pack down to 5.11 V, which some cells' makers allow and others do not. A stopped hub
   still drains its pack. So: only packs with stated over-discharge protection, stop at "critical", take the pack out
   after a stop (XH-010, XH-090). Which pack to buy is his choice.

@@ -959,7 +959,7 @@ N-12).
 | 8 | lever return | `AGND` |
 | 9 | lever position | `LEVER_POS` |
 
-The hub has one booth socket, so one plug carries both inputs, or one of them. The button's cable joins pin 1 to pin 3 at the switch. The lever's pins 4 and 7 run to the sensor and join pins 8 and 6 there. The order (Task
+The hub has one booth socket, so one plug carries both inputs, or one of them (XH-116). The button's cable joins pin 1 to pin 3 at the switch. The lever's pins 4 and 7 run to the sensor and join pins 8 and 6 there. The order (Task
 15e, review I-5): the digital pins at the header's right end (pin 1 is rightmost as it stands, turned
 180 degrees, on the front edge), the analog pins at its left, the spare between them; the ground split
 runs under the spare, so no line of either side crosses it at the front. The header's two solder tabs
