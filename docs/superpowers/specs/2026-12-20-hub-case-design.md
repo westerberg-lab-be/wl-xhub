@@ -27,7 +27,7 @@ check or a bench test can verify.
 | # | Part | Decided | Alternatives weighed |
 |---|---|---|---|
 | 1 | Where | **Stacked on the eye box, insulated** | On the screen's VESA mount (the PI's first pick, then: "I am worried the VESA mount might not be best. Perhaps it should stack with teh eye box."); beside the eye box on its own bracket; outside the booth |
-| 2 | Enclosure | **Stock extruded aluminum, the same family for the hub and the eye box** | Stock for the hub only; custom sheet metal for both |
+| 2 | Enclosure | **Stock extruded aluminum, the same family for the hub and the eye box**; amended 2026-12-21 ("Keep board, wider case"): a stock case of extruded side profiles and flat covers, not a tube (§5) | Stock for the hub only; custom sheet metal for both; a 186 mm-class tube with the connectors split over two panels |
 | 3 | Front panel | **A circuit-board panel** | Aluminum with insulated-body BNCs; aluminum with insulating shoulder washers |
 | 4 | Batteries | **Two slide-on NP-F plates on the outside** | Inside behind a door; a separate holder on a short cable |
 | 5 | The sync box | The PI asked for circuit-board panels there too ("same for sync as well if possible"); wl-sync's owner approved them for the sync box on 2026-12-20, in its own Task 17 | — |
@@ -57,52 +57,83 @@ case at one point, and the openings are small (§5). Being stock or custom chang
 
 ## 5. The enclosure
 
-- **One extruded-aluminum family** for the hub and the eye box [call: the family is chosen from a
-  maker's catalog in the plan, Hammond- or Takachi-style, by these rules]: the same cross-section,
-  different lengths, so both sit on one bracket with matching fixings.
-- **The hub's board** (258 × 115 mm, six layers since Task 15c; 245 mm wide until Task 15f gave the booth's
-  panel connector its room on the front edge) slides into the extrusion's rails. The
-  cross-section clears the tallest part (the XLR receptacles) with margin; the length is the board plus
-  the panels.
-- **The family is not yet chosen: no stock tube extrusion surveyed takes the board (Task 15g, hardware
-  review 3's IM-1; the PI's decision, asked).** The board slides along the extrusion, so its front edge,
-  258 mm of connectors, must fit the extrusion's inside width between the rails. The widest found:
-
-  | Maker, series | Widest inside (board) width | Source, date read |
-  |---|---|---|
-  | Takachi EXP | 177 mm inside ("a"), 244 mm outside | Takachi extruded aluminium enclosures catalog (2021), takachi-enclosure.com, read 2026-12-21 |
-  | Takachi EX | 177 mm inside | the same catalog |
-  | Takachi AWN21 | 186.5 mm inside | the same catalog |
-  | Hammond 1455U / 1457U | 186.48 mm, the widest PCB | UNVERIFIED: a search engine's extract of hammfg.com; Hammond's site refused the fetch (HTTP 403, 2026-12-21) |
-  | Bopla Alu-Topline | 233 mm outside | UNVERIFIED: not read from Bopla's own catalog |
-
-  The front edge holds about 252 mm of connectors side by side (two XLRs at 26 mm, five BNCs at
-  15.7 mm, the booth's 28 mm room, the RJ45 at 19.6 mm, two Versatile Link ports at 12.2 mm, two ST
-  ports at 13.7 mm, 2 mm between; the board's courtyards, ARITH), so no narrower board carries them
-  all on one panel. The ways open: **(a)** a board about 180 mm wide in a 186 mm-class extrusion
-  (Takachi AWN21 or Hammond 1455U), the analog connectors (XLRs, BNCs, booth, about 172 mm) on the
-  front panel and the digital ones (RJ45, the four fiber ports, about 79 mm) on the rear, which re-lays
-  the board and changes §6's one-panel front; **(b)** a wide instrument case built from extruded side
-  profiles and flat covers instead of a tube, which keeps the board as it is but is not the "stock
-  extruded tube" of decision 2. Until the PI rules, the board stays 258 × 115 mm.
-- **Rail clearance, whichever family:** a rail slot takes the board's edge some 1 to 2 mm deep
-  (UNVERIFIED until the family's drawing is read), so nothing may stand nearer the side edges than the
-  slot's depth plus its lip. On the board routed in Task 15g the nearest parts' courtyards stand
-  J701 2.0 mm from the left edge (the review's 1.96 mm is its body), and at the right edge J101
-  1.55 mm, TP104 1.75 mm and U504 2.14 mm; the measured list is in the Task 15g report. The board's
-  side edges keep a part-free strip as deep as the chosen family's rail when the family is chosen.
+- **The PI's ruling (2026-12-21, on hardware review 3's IM-1): "Keep board, wider case".** No stock
+  tube extrusion takes the board's 258 mm front edge (Task 15g's survey: Takachi EXP and EX 177 mm
+  inside, AWN21 186.5 mm; Hammond 1455U 186.48 mm, UNVERIFIED), so the board stays 258 × 115 mm with
+  every connector on the one front panel, in a stock case built from extruded side profiles and flat
+  covers. The eye box uses the same family (§8).
+- **The family [call, Task 15h]: Takachi AUPE, "EMC shielded enclosure with detachable panels"**, for
+  the hub **AUPE66-36-16** (H 66, W 360, D 160 mm). Its product number is AUPE, H-W-D, then feet (R
+  rubber, A aluminum), screws (P Phillips, H hexagon socket) and color (SS silver, SB black corners),
+  for example AUPE66-36-16RP-SS. Sources, all read 2026-12-21 from takachi-enclosure.com: the AUPE
+  catalog pages (catalog pp. 255-260, the file dated 2025-12-02) and the drawing AUPE66-36-16 (7
+  sheets: assembly 2023-11-16, sections 2023-11-24, side frame 2023-11-27, panel support frame
+  2022-11-16, panel H66-W360 2025-04-25, top cover 2023-12-13, bottom cover 2023-12-14); for
+  comparison, AUPE66-36-20, AUPE66-30-20 and AUPE88-36-20.
+  - **Construction** (the drawing's parts list): four die-cast ADC12 corner blocks and two extruded
+    A6063S-T5 side frames and four panel support frames, each "Painted (Unfinished inside)"; the two
+    panels and the top and bottom covers A1100P aluminum, "Painted (Conductive inside)"; 16 EMC
+    shielding gaskets of conductive fiber (UL94V-0); the panels held by eight captive M2.5 screws.
+  - **Inside (sheet 2):** 353 mm wide, 59 mm high, 146 mm deep between the panels; 313 × 113 mm clear
+    between the corner blocks. The panel support frames run along each panel's top and bottom edges.
+  - **The stock panel (sheet 5):** 309.5 × 53 mm, 2 mm thick, standing 3.5 mm off the frames on four
+    metal sleeves for its M2.5 screws, at 286 × 45.5 mm. Its usable face, "Max dim. 302 ± 0.5 × 32.6
+    ± 0.3", is centered on it, and is the opening between the two frames: each frame's upright arm ends
+    6.5 mm past its screw holes (sheet 4), so 45.5 − 2 × 6.5 = 32.5 mm (ARITH).
+  - **The covers (sheets 6 and 7):** 349.4 × 149.4 mm, 2 mm; the bottom cover's four M4 foot holes at
+    301.4 × 101.4 mm; usable inside "Max. 313 × 113".
+  - **Why not the others:** W300 (AUPE66-30-20) leaves 253 mm between the corner blocks and a
+    242 mm usable panel, less than the board. D200 (inside 186 mm) only lengthens the reach to the
+    rear panel. H88 (AUPE88-36-20, its panel usable 302 × 54.6 mm) is the step up if a taller part
+    is ever added. Takachi HY (anodized heat-sink sides, flanged 3 mm panels: hy_catalog, 2026-07-29)
+    fails rule 1 below as bought; Fischer's SGP side profiles with guide slots stop at 250.6 mm wide
+    (Fischer's catalog page, read 2026-12-21); Metcase and Schroff were seen only in search extracts
+    (UNVERIFIED) and not chosen.
+- **The front panel in the case:** §6's 2.4 mm circuit board takes the stock front panel's place
+  (309.5 × 53 mm), screwed to the panel support frames through 3.5 mm sleeves as the stock panel is.
+  Every connector body must pass the 302 × 32.6 mm opening. The tallest is the XLR receptacle: its axis
+  3.6 mm above the board's face, 12.5 mm above and below it (Neutrik drawing ST-NC3FAAH2 index B,
+  17.11.08, read 2026-12-21), 25 mm in all. The opening's center is the case's, 29.5 mm above the
+  bottom cover's inside, so it runs from 13.2 to 45.8 mm (ARITH). On 25 mm standoffs [call] the 1.6 mm
+  board's top face stands at 26.6 mm and the XLRs span 17.7 to 42.7 mm: **4.5 mm clear below and 3.1 mm
+  above** (ARITH). CG, the tallest other part (16 mm), ends 16.4 mm under the top cover (ARITH). The
+  board, 258 mm, sits centered in the 302 mm, 22 mm to spare at each end (ARITH). If 3.1 mm proves
+  tight, AUPE88-36-16 has the same plan and an opening of 54.6 mm (the H88 panel, sheet 5 of
+  AUPE88-36-20); its own drawing was not read.
+- **How the board is held [call]:** no rails: the AUPE has no PCB slot, so the board stands on four
+  standoffs from the bottom cover and its front edge on the panel, through the connectors' nuts and
+  screws. H301, the case stud (142.85, 79), is the one metal standoff and the one plated hole: the
+  star point's bond to the case (design §11, rule 2). H1 (5, 104), H2 (219.5, 110.5) and H3 (253.5,
+  83.5) are unplated M3 holes on nylon standoffs, each with no copper within 3.2 mm of its center on
+  the outer layers (`gen_pcb.MOUNTS`; `tests/test_layout.py::test_mounting_holes_fit_the_case`). All
+  four stand inside the bottom cover's usable 313 × 113 mm (ARITH, the board centered and its front
+  edge at the panel). The bottom cover is drilled for them (XH-084).
+- **The side edges:** centered in the 353 mm, the board's side edges stand 47.5 mm from the side
+  frames and 27.5 mm from the corner blocks (ARITH), and nothing of the case runs along them, so they
+  need no part-free strip: the parts Task 15g measured nearest them (J701's courtyard 2.0 mm from the
+  left edge; J101 1.55 mm, TP104 1.75 mm, U504 2.14 mm from the right) stay where they are, measured
+  again on Task 15h's board in its report.
+- **The rear:** the board's rear edge stands 31 mm in front of the rear panel (146 - 115, ARITH), so
+  the USB-C port and the status light reach the rear panel by a short cable and a light pipe
+  (XH-081, XH-084).
 - **Quiet, by construction [call, each checked]:**
   1. Every panel meets the body all round. Anodizing insulates, so the contact faces are bare or
      chromate-treated, or a conductive gasket is fitted; screws at about 25 mm pitch along the panel's
-     edge (Sync's figure for its panels, 2026-12-20).
-  2. The board's ground meets the case at exactly one point, the star point (design §11), through the
-     case stud's internal side.
+     edge (Sync's figure for its panels, 2026-12-20). **In the AUPE:** the
+     frames' and corner blocks' inside faces are unfinished and the panels' and covers' inside faces
+     conductive, with conductive-fiber gaskets between them (the drawing's parts list). The frames are
+     tapped for extra M2.5 screws at about 24 mm pitch (286 mm between the stock holes, in twelve steps
+     of 23.8 mm, ARITH), each with a 3.5 mm metal sleeve (XH-084). The panel's 53 mm ends have no frame
+     to tap: they keep the corner screws, 45.5 mm apart (a deviation from the 25 mm call, checked by
+     test 4's bond measurement, XH-085).
+  2. The board's ground meets the case at exactly one point, the star point (design §11), through
+     H301's metal standoff and the case stud's internal side.
   3. Openings are the connectors and small fiber holes only. No vents (fanless, design §10).
   4. **An assembly test** measures the panel-to-body bond (below about 10 mΩ [call]) and AGND-to-case
      isolation with the star strap lifted (open circuit), so a cut bond or a stray contact cannot pass
      unseen (XH-071).
-- **The rear panel** is plain aluminum: the case stud (open by default), the status light (rear,
-  switchable off, design §10) and the covered USB-C port for firmware.
+- **The rear panel** is the stock aluminum panel: the case stud (open by default), the status light
+  (rear, switchable off, design §10) and the covered USB-C port for firmware.
 
 ## 6. The front panel: a circuit board
 
@@ -110,7 +141,8 @@ case at one point, and the openings are small (§5). Being stock or custom chang
   limit], made in the same order as the hub's boards.
 - **Inside face:** solid copper, bonded to the case all round through plated, mask-free edge lands
   under the panel screws, with washers or plated lands under each screw (FR4 creeps under constant
-  clamp load).
+  clamp load). Its outline is the AUPE's stock panel's, 309.5 × 53 mm, screwed at about 24 mm pitch
+  to the panel support frames (§5).
 - **Every connector shell sits in a copper-free ring** on both faces: the five BNCs, the two XLRs, the
   two locking sensor connectors and the four fiber ports. So no shell touches the panel's copper, and
   each shell's ground reaches the board only through the connector's own pins, as the schematic draws
@@ -149,21 +181,23 @@ case at one point, and the openings are small (§5). Being stock or custom chang
 
 ## 8. What other repositories must do
 
-- **wl-xeyes, the eye box:** adopt the same extrusion family and a matching fixing pattern for the
-  shared bracket, and keep its DC feed-through at the end the hub does not sit over (XH-074, an ask; its
-  enclosure was left to its builder, eye-box design §16). **Which family (Task 15g):** none is chosen
-  yet; the eye box adopts the one the PI picks for the hub (§5: a 186 mm-class tube, Takachi AWN21 or
-  Hammond 1455U, if the hub's connectors split over two panels; otherwise a side-profile case), and
-  waits for that choice before its own enclosure drawing.
+- **wl-xeyes, the eye box:** adopt the same family, Takachi AUPE, at the hub's width (W 360) with
+  its own height and depth, so both share one bracket and one fixing pattern: the hub stands on four
+  insulating standoffs (§4) from its bottom cover's M4 foot holes, 301.4 × 101.4 mm on the D 160 case
+  (AUPE66-36-16, sheet 7), to the same pattern drilled in the eye box's top cover (usable 313 mm wide
+  and, at D 160 or more, at least 113 mm deep). Keep its DC feed-through at the end the hub does not
+  sit over (XH-074, an ask; its enclosure was left to its builder, eye-box design §16).
 - **wl-sync:** nothing; its circuit-board panels are its own (approved 2026-12-20).
 
 ## 9. Left to the builder
 
-The catalog family and length; the bracket's drawing once the booth frame is known; standoff parts;
-gasket or bare-face finish; the panel's screw pattern; the plates' part numbers.
+The bracket's drawing once the booth frame is known; the standoffs' parts (25 mm, one metal under
+H301, three nylon); the case's drilling and tapping (XH-084); the plates' part numbers. The family
+and its size are chosen (§5, Task 15h).
 
 ## 10. Backlog
 
 XH-070 (the photodiode cable simulation), XH-071 (the assembly bond and isolation test), XH-072 (the
-panel generator and its checks), XH-073 (the battery plates and cable), XH-074 (the ask to wl-xeyes).
+panel generator and its checks), XH-073 (the battery plates and cable), XH-074 (the ask to wl-xeyes),
+XH-084 (the case's drawing for the hub), XH-085 (the case's figures to check on the first one).
 XH-040 closes when the panel is built; XH-005 is replaced by §4 and §5.

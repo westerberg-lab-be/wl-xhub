@@ -37,6 +37,6 @@
       "MIC2_PHI_OUT"
     ]
   ],
-  "placed_sha256": "0b81bb6ec023e1bd4ce2c86947e3e9bae3e18b0aa95ddc885777acb45dd2bda1",
+  "placed_sha256": "e22573204d609f730e38b0c650857834327cbe7375d481b7678b16a2a4fe46a6",
   "zones_filled_by": "kicad-cli pcb drc --refill-zones --save-board"
 }

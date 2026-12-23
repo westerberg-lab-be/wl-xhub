@@ -41,3 +41,9 @@ Raspberry Pi Pico 2 on an adapter board of ours, so the hub talks over fiber on 
 
 ## Copyright, 2026-12-19
 The copyright line names the PI, like the sibling repositories: "My name, like siblings".
+
+## The hub's case, 2026-12-21
+No stock tube extrusion takes the board's 258 mm front edge (hardware review 3's IM-1). Asked whether to
+re-lay the board for a tube, with its connectors on two panels, or to keep it: "Keep board, wider case". The board stays
+258 × 115 mm with one front panel, in a stock case of extruded side profiles and flat covers; the eye box
+uses the same kind ([case design §5](superpowers/specs/2026-12-20-hub-case-design.md)).

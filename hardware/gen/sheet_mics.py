@@ -1,7 +1,7 @@
 """Sheet "mics": the two XLR inputs, their P12 phantom feed with a current sense each, the THAT 1512
 preamps at x34 and the mics' anti-alias filter in front of the ADC (design sections 5.1 and 6).
 
-    +12V_PH -> 10 ohm (MICn_PH_I's shunt, INA181A1 across it) -> MICn_PH -> 680 ohm to pin 2, 680 ohm to pin 3
+    +12V_PH -> 10 ohm (MICn_PH_I's shunt, INA181A1 across it) -> MICn_PH -> 2 x 340 ohm to pin 2, 2 x 340 ohm to pin 3
     XLR pin 2 (+) / pin 3 (-) -> 22 uF -> 10 ohm -> THAT 1512 +In / -In  (THAT 600031 Rev 09, Figure 5)
     THAT 1512 Out (x 33.8) -> unity-gain Sallen-Key, 49.9 kHz, Q 0.74 -> ADC_MICn
 
@@ -35,11 +35,16 @@ ELEC = "Capacitor_SMD:CP_Elec_6.3x7.7"
 # CG: a bipolar electrolytic on its own radial land (review 3, BL-1: Panasonic SU, 10 x 16 mm, 5.0 mm)
 CG_FP = "Capacitor_THT:C_Radial_D10.0mm_H16.0mm_P5.00mm"
 DO41 = "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal"
+FEED_PROPS = {"Tolerance": "0.1%", "Power": "1W", "Note": "P12 feed, half a leg; value UNVERIFIED (XH-004)"}
 
 # The values tools/frontend_response.py and tools/a1_noise_budget.py compute from, and that
 # tests/test_schematic.py finds again in KiCad's netlist.
 RG = "150"  # THAT 1512: AV = 0.5 + 5 kOhm / RG = 33.83 (600031 Rev 09 p.3, "Gain Equation")
-FEED = "680"  # P12 feed resistor per leg (IEC 61938 per design section 5.1; UNVERIFIED, XH-004)
+FEED = "680"  # P12 feed resistance per leg (IEC 61938 per design section 5.1; UNVERIFIED, XH-004)
+# Each leg's 680 ohm is two 340 ohm 1 W resistors in series (Task 15h): a pin driven to -15 V puts
+# 27 V across the leg and its shunt, 1.04 W in the leg for as long as the fault lasts; split, 0.52 W
+# each (parts.md, "The phantom feed and its sense").
+FEED_HALF = "340"
 SHUNT = "10"  # phantom current sense: 4.8 mA -> 48 mV -> x20 -> 0.96 V -> halved, 0.48 V at the MCU's ADC
 SK_R = "2.15k"  # Sallen-Key: both resistors
 SK_C1 = "2.2n"  # from the middle node to the output (C0G)
@@ -65,9 +70,10 @@ def _mic(s: Sheet, n: int, opamp_pins: tuple[str, str, str]) -> dict[str, str]:
     # Phantom: P12 through matched feed resistors (0.1 %); the shunt and its sense amplifier.
     s.r(SHUNT, "+12V_PH", f"{m}_PH", props={"Tolerance": "1%"})
     s.c("10u 25V", f"{m}_PH", "AGND", C1206)
-    # 1206 thin film, 1/4 W (review 3, BL-1): a pin shorted to ground dissipates 12 V^2 / 680 = 0.21 W.
-    s.r(FEED, f"{m}_PH", hot, R1206, {"Tolerance": "0.1%", "Power": "0.25W", "Note": "P12 feed, value UNVERIFIED (XH-004)"})
-    s.r(FEED, f"{m}_PH", cold, R1206, {"Tolerance": "0.1%", "Power": "0.25W", "Note": "P12 feed, value UNVERIFIED (XH-004)"})
+    # Each leg's first half (Task 15h): 1206 thin film, 1 W; the second halves are added last in build()
+    # so that no reference moves.
+    s.r(FEED_HALF, f"{m}_PH", f"{hot}_FEED", R1206, FEED_PROPS)
+    s.r(FEED_HALF, f"{m}_PH", f"{cold}_FEED", R1206, FEED_PROPS)
     # The sense amplifier stands at the jack on the analog side (Task 15e, review I-4), so it runs
     # from the ADC's +5V_A against AGND; its output reaches the MCU halved (below), the MCU's ADC
     # pins taking no more than 3.3 V.
@@ -131,3 +137,7 @@ def build(s: Sheet) -> None:
     # +5V_A supply on a short, stays within the ADC pin's 3.3 V: 0.1 V per mA there.
     for m in ("MIC1", "MIC2"):
         s.r("10k", f"{m}_PH_I", "GND")
+    # Task 15h, last so no reference moves: each feed leg's second 340 ohm, from its first to the pin.
+    for m in ("MIC1", "MIC2"):
+        for pin in ("HOT", "COLD"):
+            s.r(FEED_HALF, f"{m}_{pin}_FEED", f"{m}_{pin}", R1206, FEED_PROPS)

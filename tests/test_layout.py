@@ -388,7 +388,7 @@ def test_ground_nets_meet_once():
 # ADC's inputs and reference pins (the spec of board_rules.py's ANALOG class, written out again here so
 # the class cannot drift from it unseen).
 ANALOG_SIGNAL = re.compile(
-    r"^(MIC[12]_(CG|COLD|COLD_C|HOT|HOT_C|INM|INP|PRE|RF|RG1|RG2|SKN|SKP|TB)|PD[12]_(IN|SJ|SKN|SKP|TIA)"
+    r"^(MIC[12]_(CG|COLD|COLD_C|COLD_FEED|HOT|HOT_C|HOT_FEED|INM|INP|PRE|RF|RG1|RG2|SKN|SKP|TB)|PD[12]_(IN|SJ|SKN|SKP|TIA)"
     r"|JOY[XY]_(IN|BUF_IN)|LEVER_(POS|BUF_IN)|SHOOK_(IN|BUF_IN|BUF)"
     r"|ADC_(MIC[12]|PD[12]|JOYX|JOYY|LEVER|SHOOK|REFCAP|REFIO|REGCAP[12]))$")
 ANALOG_SUPPLIES = {"+12V_A", "-12V_A", "+5V_A", "+12V_PH", "MIC1_PH", "MIC2_PH"}
@@ -1412,6 +1412,49 @@ CONNECTOR_LAND = {
 
 def _plain(s: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", s.upper())
+
+
+# The case (case design section 5, Takachi AUPE, Task 15h): the board stands on standoffs from the
+# bottom cover. H301, the case stud, is the one plated hole, on CASE: its metal standoff is the star
+# point's one bond to the case (design section 11). Every other mounting hole is unplated, on a nylon
+# standoff, with no copper of any net within MOUNT_CLEAR of its center on either outer layer: an M3
+# standoff's 5.5 mm hex measures 6.35 mm across its corners (ARITH), inside 6.4 mm.
+MOUNT_CLEAR = 3.2
+
+
+def test_mounting_holes_fit_the_case():
+    b = board("hub")
+    holes = {r: fp for r, fp in b["fps"].items() if fp["lib_id"].startswith("MountingHole:")}
+    plated = sorted(r for r, fp in holes.items() if any(p["type"] != "np_thru_hole" for p in fp["pads"]))
+    assert plated == ["H301"], f"plated mounting holes: {plated}"
+    assert {p["net"] for p in holes["H301"]["pads"]} == {"CASE"}
+    free = sorted(set(holes) - {"H301"})
+    assert len(free) >= 3, f"unplated mounting holes: {free}"
+    x0, y0, x1, y1 = b["outline"]
+    bad = []
+    for r in free:
+        fp = holes[r]
+        c = (fp["x"], fp["y"])
+        if not fp["board_only"] or not fp["pads"] or any(p["net"] for p in fp["pads"]):
+            bad.append(f"{r}: not a board-only hole without a net")
+        if min(c[0] - x0, x1 - c[0], c[1] - y0, y1 - c[1]) < MOUNT_CLEAR:
+            bad.append(f"{r}: its standoff overhangs the board's edge")
+        for net, layer, w, a, b_ in b["tracks"]:
+            if layer in ("F.Cu", "B.Cu") and _on_seg(c, a, b_, MOUNT_CLEAR + w / 2):
+                bad.append(f"{r}: {net} track on {layer}")
+        for v in b["vias"]:
+            if math.dist(c, (v["x"], v["y"])) < MOUNT_CLEAR + v["d"] / 2:
+                bad.append(f"{r}: {v['net']} via")
+        for ref, other in b["fps"].items():
+            for p in other["pads"]:
+                if ref != r and p["net"] and math.dist(c, (p["x"], p["y"])) < MOUNT_CLEAR + max(p["w"], p["h"]) / 2:
+                    bad.append(f"{r}: {ref} pad {p['num']}")
+        for z in b["zones"]:
+            for layer, poly in z["fill"]:
+                if layer in ("F.Cu", "B.Cu") and len(poly) and \
+                        (np.hypot(poly[:, 0] - c[0], poly[:, 1] - c[1]) < MOUNT_CLEAR).any():
+                    bad.append(f"{r}: {z['net']} fill on {layer}")
+    assert not bad, "\n".join(bad)
 
 
 def test_lands_fit_the_parts_ordered():

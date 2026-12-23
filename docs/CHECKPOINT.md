@@ -2,10 +2,10 @@
 
 Rewritten in place at the end of every session; what moved is in `git log`.
 
-## Where the build is (2026-12-21)
+## Where the build is (2026-12-23)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 16, 5b, 15b, 15c, 15d, 15e, 15f and 15g of 24 are done, all three boards routed and DRC-clean (the hub on six layers, its power on fills), Task 16's firmware
-built for the RP2354A but never run (no board exists). Nothing is ordered. The hub's enclosure is open with the PI: no stock tube extrusion takes the 258 mm board (Task 15g, IM-1; case spec §5).** The link is format **v1.2** (design §8, agreed with
+to 16, 5b, 15b, 15c, 15d, 15e, 15f, 15g and 15h of 24 are done, all three boards routed and DRC-clean (the hub on six layers, its power on fills), Task 16's firmware
+built for the RP2354A but never run (no board exists). Nothing is ordered. The hub's case is chosen (Task 15h, on the PI's "Keep board, wider case" of 2026-12-21): Takachi AUPE66-36-16, a side-profile case, the 258 mm board on standoffs (case spec §5).** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
 LEVER_THRESH (opcode 3) and slow-word sub-slots 17 and 24-28 (design §5.6, §8.3-§8.5, §8.8). **The code
@@ -312,6 +312,18 @@ written yet, and its rev B board is still being laid out.
   open, then a pre-routed join); **the committed hub: DRC no error, no open connection, parity,
   every layout check passing;** the ambient and stand-in boards re-routed (their fields changed).
   Report: `.superpowers/sdd/2026-12-19-wl-xhub/task-15g-report.md` (ignored).
+- **(Task 15h) the case, the feed resistors, the BNC.** The case: Takachi AUPE66-36-16 (inside 353 x 59
+  x 146 mm, its drawing read 2026-12-21; case spec §5 rewritten, §8's ask to wl-xeyes names it); the
+  board on four standoffs, H301 the one plated and metal, three new unplated M3 holes H1-H3
+  (`gen_pcb.MOUNTS`, `test_mounting_holes_fit_the_case`); no side-edge strip needed (47.5 mm to the
+  side frames). The P12 feed: each leg two Susumu HRG3216P-3400-B-T1 (340 ohm, 0.1 %, 1 W) in series,
+  R727-R730 new, since the -15 V fault (1.04 W a leg, sustained: +12V_PH is always on) exceeded the
+  1/4 W RG3216P's 5 s overload rating (parts.md). The BNC B6252HB-NPP3G-50: not at DigiKey, other
+  distributors unreadable, Amphenol RF 31-5431 named as the drawn equivalent on the same land
+  (parts.md). XH-083 to XH-085 filed. The XLRs clear the case's 32.6 mm front opening by 3.1 mm above
+  and 4.5 mm below on 25 mm standoffs (ARITH). Routed again: CASE's and PD1_CMP's split crossings are
+  pre-laid, and `route_pcb._trim_stub` cuts a pre-laid track's loose end; DRC no error, no open
+  connection, parity. Report: `.superpowers/sdd/2026-12-19-wl-xhub/task-15h-report.md` (ignored).
 - **(Task 16) the hub's firmware, `firmware/hub` (`xhub-fw`).** Built for `thumbv8m.main-none-eabihf`,
   **never run.** `build.rs` takes every pin from `hardware/hub/pinmap.toml` (a missing net, the booth's
   four included, or a pin a PIO program cannot read fails the build). The library (`no_std`, host-tested
@@ -349,21 +361,15 @@ written yet, and its rev B board is still being laid out.
   default member).
 
 ## What is next
-1. The PI's choice of enclosure (IM-1, case spec §5: re-lay the board about 180 mm wide with the
-   digital connectors on the rear panel, or a side-profile case for the 258 mm board), then review 4
-   of the hub, then Task 17 on `build-1`. Before the hub's fab output: XH-075 to XH-078 (layout
-   minors deferred from review 3) and XH-050, XH-064 to XH-068 if the PI wants them first. The hardware tasks wait for boards the PI orders, and Task 18 runs Task 16's firmware for
-   the first time (XH-043 to XH-046 are its checks).
+1. Review 4 of the hub (it measures the board itself), then Task 17 on `build-1`. Before the hub's
+   fab output: XH-075 to XH-078 (layout minors deferred from review 3), XH-084 (the case's drawing)
+   and XH-050, XH-064 to XH-068 if the PI wants them first. The hardware tasks wait for boards the PI
+   orders, and Task 18 runs Task 16's firmware for the first time (XH-043 to XH-046 are its checks).
 2. At the first push, read CI's ngspice version and whether TI's site serves its model fetches
    (XH-033, XH-034).
 3. XH-001: register the package in wl-orchestrator once the GitHub repository exists.
 
 ## Open with the PI
-**The hub's enclosure (Task 15g, hardware review 3's IM-1):** no stock tube extrusion found takes the
-258 mm board (Takachi's widest 186.5 mm inside, Hammond 1455U 186.48 mm UNVERIFIED); case spec §5 sets
-out (a) a board about 180 mm wide with the analog connectors on the front and the digital ones on the
-rear panel, in a 186 mm-class tube, or (b) a side-profile instrument case for the board as it is.
-Asked through Task 15g's report; the eye box (XH-074) waits on the same choice.
 **Freerouting is GPL-3.0** (its repository's `LICENSE`, read 2026-12-20): asked with Task 15b's report whether it may route a committed board; until then it runs as a trial only (`docs/dependencies.md`). LTspice (closed) is used at his direction, by hand only.
 ngspice's license was approved by the PI on 2026-12-19 ("Approve"; `docs/decisions.md`). **XH-020 is decided** (the PI,
 2026-12-19): the mics stay on ±5 V and the FIR equalizes the ADC's filter per hub from A2 (Task 14 built

@@ -193,6 +193,43 @@ def _bridge_via(text: str, uuid: str) -> str | None:
     return text[:start] + add + text[start:]
 
 
+def _trim_stub(text: str, uuid: str) -> str | None:
+    """`text` with the track `uuid` cut back from its loose end to the nearest place where another track
+    of its net and layer ends on its center line, or a via of its net stands (within 0.05 mm); None if
+    `uuid` is no straight track, or neither end is loose, or nothing joins it part way. For a track the
+    connection runs through, but not to its end (Task 15h: the router joined I2C_SDA's fan-out lane
+    0.27 mm short of the lane's end)."""
+    seg = re.compile(r'\t\(segment\s+\(start ([-\d.]+) ([-\d.]+)\)\s+\(end ([-\d.]+) ([-\d.]+)\)\s+\(width [\d.]+\)'
+                     r'(?:\s+\(locked yes\))?\s+\(layer "([^"]+)"\)\s+\(net ("[^"]*"|\d+)\)\s+\(uuid "([^"]+)"\)')
+    segs = list(seg.finditer(text))
+    me = next((s for s in segs if s.group(7) == uuid), None)
+    if me is None:
+        return None
+    ends = [(float(me.group(1)), float(me.group(2))), (float(me.group(3)), float(me.group(4)))]
+    layer, net = me.group(5), me.group(6)
+    joins = [(float(s.group(i)), float(s.group(i + 1))) for s in segs for i in (1, 3)
+             if s is not me and s.group(5) == layer and s.group(6) == net]
+    for v in re.finditer(r"^\t\(via\b.*?^\t\)", text, re.M | re.S):
+        if f"(net {net})" in v.group(0):
+            x, y = re.search(r"\(at ([-\d.]+) ([-\d.]+)\)", v.group(0)).groups()
+            joins.append((float(x), float(y)))
+    length = math.dist(*ends)
+    for loose, kept in (ends, ends[::-1]):
+        along = []  # each join's distance from the loose end, if it lies on the track
+        for x, y in joins:
+            s = ((x - loose[0]) * (kept[0] - loose[0]) + (y - loose[1]) * (kept[1] - loose[1])) / length
+            off = abs((x - loose[0]) * (kept[1] - loose[1]) - (y - loose[1]) * (kept[0] - loose[0])) / length
+            if off <= 0.05 and -0.05 <= s <= length + 0.05:
+                along.append(s)
+        if along and 0.05 < min(along) < length - 0.05:
+            f = min(along) / length
+            x, y = (round(loose[i] + f * (kept[i] - loose[i]), 4) for i in (0, 1))
+            which = ("start", loose) if loose == ends[0] else ("end", loose)
+            i = {"start": 1, "end": 3}[which[0]]
+            return text[:me.start(i)] + f"{x:.10g} {y:.10g}" + text[me.end(i + 1):]
+    return None
+
+
 def prune_dangling(board_file: Path, work: Path) -> int:
     """Delete the router's dangling vias and track stubs (Task 15e, review M-4: they act as antennas,
     and a stub on the crystal's line loads it), as DRC finds them, until none is left; then refill.
@@ -224,8 +261,9 @@ def prune_dangling(board_file: Path, work: Path) -> int:
                 board_file.write_text(text)
                 if len(_drc(board_file, rpt)["unconnected_items"]) > held:
                     # a via the connection runs through on one layer only: its tracks bridged under it
+                    # or a track it runs through but not to the end: its loose end cut back
                     bridged = _bridge_via(keep, uuid)
-                    text = _drop_items(bridged, {uuid})[0] if bridged else None
+                    text = _drop_items(bridged, {uuid})[0] if bridged else _trim_stub(keep, uuid)
                     if text:
                         board_file.write_text(text)
                     if not text or len(_drc(board_file, rpt)["unconnected_items"]) > held:

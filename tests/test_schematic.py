@@ -616,9 +616,15 @@ def test_phantom_feed_matches_parts_md(netlists):
     for j in net.refs_of("XLR3_Ground"):
         nodes = set()
         for pin in ("2", "3"):
+            # Each leg is two equal resistors in series (Task 15h), meeting at a node nothing else joins.
             fr = [(v, far) for _, v, far in _resistors(net, net.net_of(j, pin)) if v < 1e3]
-            assert len(fr) == 1 and fr[0][0] == feed, f"{j} pin {pin}: {fr}"
-            nodes.add(fr[0][1])
+            assert len(fr) == 1, f"{j} pin {pin}: {fr}"
+            half, mid = fr[0]
+            on_mid = _resistors(net, mid)
+            assert len(on_mid) == 2 and len(net.nets[mid]) == 2, f"{j} pin {pin}: {mid} {net.nets[mid]}"
+            rest = [(v, far) for _, v, far in on_mid if far != net.net_of(j, pin)]
+            assert len(rest) == 1 and rest[0][0] == half and half + rest[0][0] == feed, f"{j} pin {pin}: {fr} {rest}"
+            nodes.add(rest[0][1])
         assert len(nodes) == 1, f"{j}: the legs are fed from {nodes}"
         node = nodes.pop()
         sh = [v for _, v, far in _resistors(net, node) if far == "+12V_PH"]

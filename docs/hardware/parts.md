@@ -70,8 +70,18 @@ phantom feed and its sense" and "THAT 1512"); J101 JST B4B-XH-A (Active), J201 J
 (Active), J202 GCT USB4105-GF-A, J601 Wurth 61301221121 (Active), SW201 C&K KMR211NG LFS (Active),
 SW601 Nidec CHS-01TB (Active; on KiCad's Copal CHS-01B gull-wing land, the Nidec CHS catalog read
 2026-12-21); the diodes 1N4004GP-E3/54 (Vishay, "Not For New Designs" but stocked), 1N4148W-7-F and
-BAT54S-7-F (Diodes Incorporated); the BNC B6252HB-NPP3G-50 is not at DigiKey but listed by RS and
-Farnell (stock UNVERIFIED). Read
+BAT54S-7-F (Diodes Incorporated); the BNC B6252HB-NPP3G-50 is not at DigiKey (no result for the
+number, 2026-12-21), and Mouser, Farnell, Newark, RS and Arrow, the other distributors PCBWay names
+("Digi-key Electronics, Mouser Electronics, Farnell element14, Arrow Electronics, Avnet", its
+components page, read 2026-12-21), refused or timed out every fetch that day, so its stock is
+**UNVERIFIED** (Task 15h). The equivalent drawn part, if it cannot be had: Amphenol RF 31-5431, a 50
+ohm right-angle bulkhead jack (DigiKey, Active, 2,095 in stock, 2026-12-21), whose customer outline
+drawing 31-5431 rev L (2012-10-02) gives the same land, two Ø2 mm posts 10.16 mm apart and two Ø0.9
+mm pins 2.54 mm apart 5.08 mm behind them (the footprint's 2.01 and 0.89 mm drills), 1/2-28
+UNEF thread 8.9 mm long, the panel cut-out Ø12.83 mm with a flat at 11.7 mm, the axis 8.18 mm above
+the board; its body's face stands 7.37 mm in front of the posts, 0.25 mm behind the board's edge
+where the footprint sets the B6252HB's (ARITH; the drawing's 7.37 is +-0.3 mm), so the panel would
+meet it through a 0.25 mm shim or with the five BNCs set 0.25 mm forward. The footprint stays. Read
 since (Task 15e, 2026-12-20): the XLR's drawing, Neutrik ST-NC3FAAH2 index B (17.11.08), whose
 "PCB-Layout (component side)" puts pin 2 7.62 mm across and 0.635 mm behind pin 1, pin 3 3.81 across
 and 4.45 behind, G 4.44 the other way and 5.72 forward, the two 1.6 mm posts at 8.89 and 3.81 mm
@@ -582,16 +592,31 @@ PD at the NI, 10 kHz: hub +0.10 + board -0.66 = -0.56 dB worst (-0.77 at -10 % A
 ### The phantom feed and its sense
 
 - **P12 feed: 680 ohm per leg from +12V_PH** (0.1 %, so matched legs keep the common mode out of the
-  differential signal): a mic pin shorted to ground takes 12 V / 680 = 17.6 mA, 0.21 W; a pin driven
-  to -15 V, 27 V across it, 1.07 W, briefly (ARITH). The part (Task 15g, hardware review 3's BL-1):
-  Susumu RG3216P-6800-B-T5, thin film, 1206, 680 ohm +-0.1 %, +-25 ppm/K, 1/4 W, 200 V (Susumu RG
-  series catalog, read 2026-12-21; DigiKey's listing, Active, 4,618 in stock, read 2026-12-21). The
-  short to ground (0.21 W) is inside its 1/4 W; the -15 V fault (1.07 W) is four times it, and its
-  short-time overload rating was not read (UNVERIFIED): such a fault is a miswired cable, not a use.
-  The 1206 parts rated higher were not to be had (Vishay TNPW1206680RBEEA, 0.52 W: 23 weeks' lead;
-  Panasonic ERA-8AEB681V: 2 in stock; DigiKey, 2026-12-21); the 2512 drawn before Task 15g had no
-  orderable number. 680 ohm is design section 5.1's figure for IEC 61938 P12, **UNVERIFIED**: the standard was
-  not readable here (its preview pages returned no text, 2026-12-19), so XH-004 stays open.
+  differential signal), each leg two 340 ohm resistors in series (Task 15h). **The worst case, from
+  the schematic (ARITH):** +12V_PH is always on (the TPS7A4901 has no enable the firmware drives), so a
+  fault lasts as long as its cause. A mic pin shorted to AGND or the shell (a crushed cable, a
+  miswired adapter) takes 12 V / (680 + 10) = 17.4 mA, 0.21 W in the leg, until it is found. Power-up
+  charges the 22 uF blocking capacitor through the leg (tau = 680 ohm x 22 uF = 15 ms), never more
+  than that short's 0.21 W. A pin driven to +15 V leaves 3 V across the leg (13 mW); a P48 source on
+  the cable, 6.81 kOhm away, about 16 mW. The worst is design section 5's call that every analog input
+  takes -15 V: 27 V across 690 ohm, 39.1 mA, 1.04 W in the leg, again for as long as it is applied.
+  Review 3's single Susumu RG3216P-6800-B-T5 (1206, 1/4 W) took that only for its short-time
+  overload, "2.5 x rated voltage, 5 seconds" (32.6 V for 680 ohm), flat to 85 C and derated to zero
+  at 155 C (Susumu RG series catalog, partition 01, pp. 17-18, dated 2026-01-08, read 2026-12-21): a
+  1.04 W fault four times its rating, held longer than 5 s, was outside it. **The part (Task 15h):**
+  Susumu HRG3216P-3400-B-T1, thin film with a wide bottom terminal, 1206, 340 ohm +-0.1 %, +-25
+  ppm/K, **1.0 W** flat to 70 C and derated to zero at 155 C, 200 V (Susumu HRG series catalog,
+  partition 24, pp. 31-32, dated 2026-01-08, read 2026-12-21; DigiKey's listing, Active, 750 in
+  stock, read 2026-12-21). Two in series give 680.0 ohm, and the -15 V fault puts 0.52 W in each (52 %
+  of its rating, ARITH); a short to ground, 0.10 W. A single 680 ohm HRG3216P (1 W, out of stock at
+  DigiKey on 2026-12-21) would carry the whole 1.04 W, above its rating; the 2512 parts rated 2 W
+  (Susumu PRG6432, partition 04; Vishay PHP 2512, document 60076, 2026-05-19) had no 680 ohm or
+  681 ohm 0.1 % part stocked at DigiKey on 2026-12-21. The land is KiCad's R_1206_3216Metric: its pads
+  (1.125 mm long, inner edges 1.8 mm apart) cover 0.7 mm of each 1.10 mm bottom terminal (ARITH);
+  Susumu publishes no HRG land, so the 1 W rating's own test land is **UNVERIFIED** (XH-083). Four
+  parts a mic, eight on the board. 680 ohm is design section 5.1's figure for IEC 61938 P12,
+  **UNVERIFIED**: the standard was not readable here (its preview pages returned no text,
+  2026-12-19), so XH-004 stays open.
 - **phantom current sense: 10 ohm shunt** from +12V_PH to the feed's node, an INA181A1 across it
   (gain 20 V/V, "INA181A1 ... 20", p.3): 0.2 V per mA at its output, halved by 10 kOhm / 10 kOhm to
   0.1 V per mA at GPIO28 or 29 (ADC2, ADC3), with 100 nF there (318 Hz, ARITH): 4.8 mA (P12 per the

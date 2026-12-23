@@ -183,7 +183,7 @@ MAKERS = (
     ("LQM", "Murata Electronics"), ("C0603C", "KEMET"), ("KAM05", "KYOCERA AVX"), ("RC0", "YAGEO"),
     ("RC2010", "YAGEO"), ("ERA-", "Panasonic Electronic Components"),
     ("EEE-", "Panasonic Electronic Components"), ("EEU-", "Panasonic Electronic Components"),
-    ("ECE-", "Panasonic Electronic Components"), ("RG3216", "Susumu"),
+    ("ECE-", "Panasonic Electronic Components"), ("HRG3216", "Susumu"),
     ("ADS8588S", "Texas Instruments"), ("TPS", "Texas Instruments"), ("INA181", "Texas Instruments"),
     ("OPA2197", "Texas Instruments"), ("TLV3502", "Texas Instruments"), ("ESD2CAN24", "Texas Instruments"),
     ("LM74700", "Texas Instruments"), ("OPT4001", "Texas Instruments"), ("1512S08", "THAT Corporation"),
@@ -220,10 +220,11 @@ _YAGEO = {"Resistor_SMD:R_0603_1608Metric": "RC0603FR-07{}L", "Resistor_SMD:R_04
 _PRECISE = {("10.2k", "Resistor_SMD:R_0603_1608Metric"): "ERA-3AEB1022V",
             ("14.7k", "Resistor_SMD:R_0603_1608Metric"): "ERA-3AEB1472V",
             ("150", "Resistor_SMD:R_0603_1608Metric"): "ERA-3AEB151V",
-            # Review 3, BL-1: Susumu RG3216P (thin film, 0.1 %, 1/4 W, 200 V; Susumu RG series data sheet,
-            # read 2026-12-21), DigiKey "Active", 4,618 in stock on 2026-12-21. A mic pin shorted to ground
-            # puts 12 V across it, 0.21 W (ARITH), inside its 1/4 W.
-            ("680", "Resistor_SMD:R_1206_3216Metric"): "RG3216P-6800-B-T5"}
+            # The P12 feed, two in series a leg (Task 15h): Susumu HRG3216P (thin film, 0.1 %, 1.0 W to
+            # 70 C, 200 V; Susumu HRG series catalog pp. 31-32, read 2026-12-21), DigiKey "Active", 750 in
+            # stock on 2026-12-21. A pin driven to -15 V puts 0.52 W in each (ARITH);
+            # review 3's 1/4 W RG3216P took that leg's 1.04 W only for its 5 s overload rating.
+            ("340", "Resistor_SMD:R_1206_3216Metric"): "HRG3216P-3400-B-T1"}
 _OTHER_R = {("43", "Resistor_SMD:R_2010_5025Metric"): "RC2010FK-0743RL"}
 _CAPS = {
     ("100n", "Capacitor_SMD:C_0603_1608Metric"): "GCM188R71H104KA57D",

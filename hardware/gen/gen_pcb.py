@@ -335,9 +335,12 @@ def write_board(name: str, comps: dict[str, Comp], at: dict, width: float, heigh
             assert "(duplicate_pad_numbers_are_jumpers no)" in t
             b.footprints_text[i] = t.replace("(duplicate_pad_numbers_are_jumpers no)",
                                              "(duplicate_pad_numbers_are_jumpers yes)", 1)
-    for ref in sorted(set(at) - set(comps), key=_refkey):  # the board's own marks (fiducials): no symbol
-        assert ref.startswith("FID"), f"{ref}: placed, but not in the schematic"
-        b.place(*FIDUCIAL, ref, FIDUCIAL[1], *at[ref], board_only=True)
+    for ref in sorted(set(at) - set(comps), key=_refkey):  # the board's own marks and holes: no symbol
+        if ref.startswith("FID"):
+            b.place(*FIDUCIAL, ref, FIDUCIAL[1], *at[ref], board_only=True)
+        else:
+            assert re.fullmatch(r"H\d", ref), f"{ref}: placed, but not in the schematic"
+            b.place(*MOUNT, ref, MOUNT[1], *at[ref], board_only=True)
     # References go on the fabrication layer: on a board this dense, silkscreen references would
     # overlap one another and the pads (the PI: no overlapping text on anything shown).
     b.footprints_text = [t.replace('(layer "F.SilkS")\n\t\t\t(uuid', '(layer "F.Fab")\n\t\t\t(uuid', 1)
@@ -633,6 +636,20 @@ def FIDUCIALS(W, H):  # noqa: N802 (a table, computed from the board's size)
     return {"FID1": (3.5, H - 3.5), "FID2": (W - 3.5, 62.0), "FID3": (3.5, 24.0)}
 
 
+# The board's mounting holes (Task 15h; the case design's section 5, Takachi AUPE): the board stands on
+# standoffs from the case's bottom cover, its front edge held by the panel's connectors. H301, the
+# case stud, is the one plated hole and the one metal standoff (the star point's bond to the case,
+# design section 11); these three are unplated M3 holes on nylon standoffs, no copper of any net
+# within MOUNT_KEEP of their centers on the outer layers, so a nylon screw's head (5.5 mm) and its
+# standoff touch none. Placed where Task 15g's routed board had no part, track or via within 3.6 mm.
+MOUNT = ("MountingHole", "MountingHole_3.2mm_M3")
+MOUNT_KEEP = 3.6
+
+
+def MOUNTS(W, H):  # noqa: N802 (a table, computed from the board's size)
+    return {"H1": (5.0, H - 11.0), "H2": (219.5, H - 4.5), "H3": (W - 4.5, 83.5)}
+
+
 # The ADC's reference and regulator capacitors (review I-2), relative to the ADC's centre (rotation
 # 90: its north pins, 33 to 48, at y -5.675, their tips at -6.45, its courtyard at -6.7): each just
 # outside the courtyard, its pin's pad straight below it, joined by ADC_TRACKS on F.Cu, no via
@@ -781,6 +798,8 @@ def hub_plan(comps):
     e = board_rules.EDGE
     for ref, (fx, fy) in FIDUCIALS(W, H).items():  # board-only marks: nothing else stands on them
         p.block((fx - FIDUCIAL_KEEP, fy - FIDUCIAL_KEEP, fx + FIDUCIAL_KEEP, fy + FIDUCIAL_KEEP))
+    for ref, (mx, my) in MOUNTS(W, H).items():  # and the unplated mounting holes, their keep-out round
+        p.block((mx - MOUNT_KEEP, my - MOUNT_KEEP, mx + MOUNT_KEEP, my + MOUNT_KEEP))
 
     # The ADC at the analog half's right edge, inputs (pins 49-63) to the left, its digital pins
     # (9-15 on its rear face, 24-25 on its right) toward the star point; the star point on the split
@@ -1097,7 +1116,7 @@ def hub_plan(comps):
     p.place_free({r: v for r, v in regions.items() if r not in p.at})
     missing = set(comps) - set(p.at)
     assert not missing, f"not placed: {sorted(missing)}"
-    for ref, (fx, fy) in FIDUCIALS(W, H).items():
+    for ref, (fx, fy) in (FIDUCIALS(W, H) | MOUNTS(W, H)).items():
         p.at[ref] = (fx, fy, 0)
 
     # The planes and fills (design section 11; Task 15c, six layers, the PI's ruling of 2026-12-19):
@@ -1153,6 +1172,13 @@ def hub_plan(comps):
         assert rot in (0, 180)
         zones.append((KEEPOUT, ALL_COPPER, [(x - 1.0, y - 1.0), (x + 1.0, y - 1.0), (x + 1.0, y + 1.0), (x - 1.0, y + 1.0)],
                       f"{ref} bridge", 0))
+    # The unplated mounting holes' keep-out (MOUNTS): no track or via on the outer layers, and no fill.
+    for ref, (mx, my) in MOUNTS(W, H).items():
+        k = MOUNT_KEEP
+        zones.append((KEEPOUT, ("F.Cu", "B.Cu"), [(mx - k, my - k), (mx + k, my - k), (mx + k, my + k), (mx - k, my + k)],
+                      f"{ref} mount", 0))
+        zones.append((NO_POUR, ("F.Cu", "B.Cu"), [(mx - k, my - k), (mx + k, my - k), (mx + k, my + k), (mx - k, my + k)],
+                      f"{ref} mount no-pour", 0))
     # No ground under the core regulator's switching node on In1.Cu (RP2350 data sheet section 6.3.8.1
     # and its Figure 27; fanout.CORE_LX_KEEPOUT).
     zones.append((NO_POUR, ("In1.Cu",), [(mcu[0] + dx, mcu[1] + dy) for dx, dy in fanout.CORE_LX_KEEPOUT],
@@ -1271,7 +1297,47 @@ def hub_plan(comps):
 
     join("MCU_RUN", [pad["C219", "1"], pad["R203", "2"]], board_rules.TRACK["hub"])
     join("CASE", [pad["NT302", "2"], pad["H301", "1"]], board_rules.CLASSES["hub"]["GROUND"][0])
+    # CASE's crossing of the split, from NT302's CASE pad to the digital side, where the connector
+    # shells' half of CASE begins (Task 15h: the first trial, its placement moved by four more feed
+    # resistors and the mounting holes, left the two halves apart; this is the way Task 15g's router
+    # found, on F.Cu to a via, along In2.Cu through the star point's corridor, to a via east of it).
+    gw = board_rules.CLASSES["hub"]["GROUND"][0]
+    nt = pad["NT302", "2"]
+    v0, v1 = (nt[0] + 0.95, star[1] + 3.4), (split + 7.1, star[1] + 3.55)
+    case_path = [("F.Cu", [nt, (nt[0], v0[1]), v0]),
+                 ("In2.Cu", [v0, (v0[0] + 2.05, v0[1]), (v0[0] + 4.0, star[1] + 1.45),
+                             (v1[0] - 1.6, star[1] + 1.45), (v1[0], star[1] + 3.05), v1])]
+    for x, y in (v0, v1):
+        assert cu.via_ok("CASE", x, y, board_rules.VIA, board_rules.VIA_DRILL), f"CASE via at {(x, y)}"
+        cu.add_via("CASE", x, y, board_rules.VIA, board_rules.VIA_DRILL)
+    for layer, pts in case_path:
+        for s0, s1 in zip(pts, pts[1:]):
+            if math.dist(s0, s1) > 1e-6:
+                assert cu.seg_ok("CASE", layer, gw, s0, s1), f"CASE on {layer} from {s0} to {s1}"
+                cu.add_seg("CASE", layer, gw, s0, s1)
     join("+5V0", [pad["C1001", "1"], pad["U1001", "1"]], wide)
+    # PD1's comparator input (PD1_CMP), from its divider's top resistor R502 at the corridor's north
+    # mouth to U502's pin 1 across the split (Task 15h's second trial: +14V, routed first, took the
+    # mouth and left it open): the way Task 15g's router found, via In2.Cu through the corridor.
+    assert comps["R502"].pads["2"] == comps["U502"].pads["1"] == "PD1_CMP"
+    r5, u5 = pad["R502", "2"], pad["U502", "1"]
+    sv, sd = board_rules.SIGNAL_VIA["hub"]
+    tw = board_rules.TRACK["hub"]
+    va, vb = (r5[0], r5[1] + 1.0), (u5[0] - 0.025, u5[1] + 1.262)
+    y_x = r5[1] + 2.775  # where it crosses the split, inside the corridor
+    assert lo <= y_x <= hi, "PD1_CMP's crossing must stay in the corridor"
+    cmp_path = [("F.Cu", [r5, va]),
+                ("In2.Cu", [va, (va[0], y_x - 0.6), (va[0] + 0.6, y_x), (vb[0] - 1.6, y_x), (vb[0] - 0.8, y_x - 0.8),
+                            (vb[0] - 0.8, vb[1] + 0.8), vb]),
+                ("F.Cu", [vb, (vb[0], u5[1] + 0.062), u5])]
+    for x, y in (va, vb):
+        assert cu.via_ok("PD1_CMP", x, y, sv, sd), f"PD1_CMP via at {(x, y)}"
+        cu.add_via("PD1_CMP", x, y, sv, sd)
+    for layer, pts in cmp_path:
+        for s0, s1 in zip(pts, pts[1:]):
+            if math.dist(s0, s1) > 1e-6:
+                assert cu.seg_ok("PD1_CMP", layer, tw, s0, s1), f"PD1_CMP on {layer} from {s0} to {s1}"
+                cu.add_seg("PD1_CMP", layer, tw, s0, s1)
     # MIC2's phantom sense output's divider (R716 to R726) and filter capacitor (C719), side by side
     # and stacked (Task 15g's trials left one or the other join open three times in four)
     assert comps["C719"].pads["1"] == comps["R726"].pads["1"] == comps["R716"].pads["2"] == "MIC2_PH_I"

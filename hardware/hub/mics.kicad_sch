@@ -2152,7 +2152,7 @@
 			(at 451.61199999999997 50.8 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Value" "680"
+		(property "Value" "340"
 			(at 451.61199999999997 53.339999999999996 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -2164,7 +2164,7 @@
 			(at 449.58 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RG3216P-6800-B-T5"
+		(property "MPN" "HRG3216P-3400-B-T1"
 			(at 449.58 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2172,11 +2172,11 @@
 			(at 449.58 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Power" "0.25W"
+		(property "Power" "1W"
 			(at 449.58 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Note" "P12 feed, value UNVERIFIED (XH-004)"
+		(property "Note" "P12 feed, half a leg; value UNVERIFIED (XH-004)"
 			(at 449.58 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2204,7 +2204,7 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "MIC1_HOT"
+	(global_label "MIC1_HOT_FEED"
 		(shape bidirectional)
 		(at 449.58 54.61 0)
 		(effects (font (size 1.27 1.27)) (justify left))
@@ -2227,7 +2227,7 @@
 			(at 507.49199999999996 50.8 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Value" "680"
+		(property "Value" "340"
 			(at 507.49199999999996 53.339999999999996 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -2239,7 +2239,7 @@
 			(at 505.46 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RG3216P-6800-B-T5"
+		(property "MPN" "HRG3216P-3400-B-T1"
 			(at 505.46 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2247,11 +2247,11 @@
 			(at 505.46 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Power" "0.25W"
+		(property "Power" "1W"
 			(at 505.46 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Note" "P12 feed, value UNVERIFIED (XH-004)"
+		(property "Note" "P12 feed, half a leg; value UNVERIFIED (XH-004)"
 			(at 505.46 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2279,7 +2279,7 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "MIC1_COLD"
+	(global_label "MIC1_COLD_FEED"
 		(shape bidirectional)
 		(at 505.46 54.61 0)
 		(effects (font (size 1.27 1.27)) (justify left))
@@ -4568,7 +4568,7 @@
 			(at 451.61199999999997 223.52 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Value" "680"
+		(property "Value" "340"
 			(at 451.61199999999997 226.06 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -4580,7 +4580,7 @@
 			(at 449.58 223.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RG3216P-6800-B-T5"
+		(property "MPN" "HRG3216P-3400-B-T1"
 			(at 449.58 223.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -4588,11 +4588,11 @@
 			(at 449.58 223.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Power" "0.25W"
+		(property "Power" "1W"
 			(at 449.58 223.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Note" "P12 feed, value UNVERIFIED (XH-004)"
+		(property "Note" "P12 feed, half a leg; value UNVERIFIED (XH-004)"
 			(at 449.58 223.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -4620,7 +4620,7 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "MIC2_HOT"
+	(global_label "MIC2_HOT_FEED"
 		(shape bidirectional)
 		(at 449.58 227.33 0)
 		(effects (font (size 1.27 1.27)) (justify left))
@@ -4643,7 +4643,7 @@
 			(at 507.49199999999996 223.52 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Value" "680"
+		(property "Value" "340"
 			(at 507.49199999999996 226.06 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -4655,7 +4655,7 @@
 			(at 505.46 223.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RG3216P-6800-B-T5"
+		(property "MPN" "HRG3216P-3400-B-T1"
 			(at 505.46 223.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -4663,11 +4663,11 @@
 			(at 505.46 223.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Power" "0.25W"
+		(property "Power" "1W"
 			(at 505.46 223.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Note" "P12 feed, value UNVERIFIED (XH-004)"
+		(property "Note" "P12 feed, half a leg; value UNVERIFIED (XH-004)"
 			(at 505.46 223.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -4695,7 +4695,7 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "MIC2_COLD"
+	(global_label "MIC2_COLD_FEED"
 		(shape bidirectional)
 		(at 505.46 227.33 0)
 		(effects (font (size 1.27 1.27)) (justify left))
@@ -6941,6 +6941,306 @@
 		(uuid "94391d76-0c42-5602-bc9a-7ffeabe62585")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 83.82 461.01 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 139.7 457.2 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "45a65f1d-c1b2-548f-bde4-c48c0c07a32c")
+		(property "Reference" "R727"
+			(at 141.732 457.2 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "340"
+			(at 141.732 459.74 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_1206_3216Metric"
+			(at 139.7 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 139.7 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "HRG3216P-3400-B-T1"
+			(at 139.7 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Tolerance" "0.1%"
+			(at 139.7 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Power" "1W"
+			(at 139.7 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Note" "P12 feed, half a leg; value UNVERIFIED (XH-004)"
+			(at 139.7 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Susumu"
+			(at 139.7 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "5b5e1306-3fe5-5f4a-9e70-a89ccae42651"))
+		(pin "2" (uuid "2cf9e59c-eda3-574a-8bf4-2e39fa463149"))
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be/3e617c52-6d64-58d3-8e75-8f69d3572a3e"
+					(reference "R727") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "MIC1_HOT_FEED"
+		(shape bidirectional)
+		(at 139.7 453.39 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "f75f2716-83ac-5d6c-ae21-8d34c1a1e912")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 139.7 453.39 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "MIC1_HOT"
+		(shape bidirectional)
+		(at 139.7 461.01 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "f9723427-401a-5005-bfa7-7e6cc7fae76d")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 139.7 461.01 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 195.58 457.2 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "d969ba1c-9bd7-524f-b45f-700cb10615b3")
+		(property "Reference" "R728"
+			(at 197.61200000000002 457.2 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "340"
+			(at 197.61200000000002 459.74 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_1206_3216Metric"
+			(at 195.58 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 195.58 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "HRG3216P-3400-B-T1"
+			(at 195.58 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Tolerance" "0.1%"
+			(at 195.58 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Power" "1W"
+			(at 195.58 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Note" "P12 feed, half a leg; value UNVERIFIED (XH-004)"
+			(at 195.58 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Susumu"
+			(at 195.58 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "cdd831b6-a5a0-5c65-b635-6c33bdea9bce"))
+		(pin "2" (uuid "638d7dd9-3af9-520c-8827-9a94f6414ded"))
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be/3e617c52-6d64-58d3-8e75-8f69d3572a3e"
+					(reference "R728") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "MIC1_COLD_FEED"
+		(shape bidirectional)
+		(at 195.58 453.39 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "f522857c-8e03-54d5-8edc-215438188e60")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 195.58 453.39 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "MIC1_COLD"
+		(shape bidirectional)
+		(at 195.58 461.01 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "1f3109e0-705e-54d6-b09f-28ea0176e028")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 195.58 461.01 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 251.46 457.2 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "60e54e4b-f065-5ebb-bc0f-7d59dfa2df9f")
+		(property "Reference" "R729"
+			(at 253.49200000000002 457.2 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "340"
+			(at 253.49200000000002 459.74 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_1206_3216Metric"
+			(at 251.46 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 251.46 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "HRG3216P-3400-B-T1"
+			(at 251.46 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Tolerance" "0.1%"
+			(at 251.46 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Power" "1W"
+			(at 251.46 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Note" "P12 feed, half a leg; value UNVERIFIED (XH-004)"
+			(at 251.46 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Susumu"
+			(at 251.46 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "b40691e4-fc89-5bf5-89f6-175211ba1e14"))
+		(pin "2" (uuid "6bce6462-238f-5b6f-914d-cf9c7c7cf9cd"))
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be/3e617c52-6d64-58d3-8e75-8f69d3572a3e"
+					(reference "R729") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "MIC2_HOT_FEED"
+		(shape bidirectional)
+		(at 251.46 453.39 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "870cac25-fb68-50b4-a794-20780306c19c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 251.46 453.39 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "MIC2_HOT"
+		(shape bidirectional)
+		(at 251.46 461.01 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "6bf2ba72-df2b-5bf8-91ba-820f4e3165af")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 251.46 461.01 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 307.34 457.2 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "89177fae-6124-5e98-b8ff-2ec1fc24f604")
+		(property "Reference" "R730"
+			(at 309.37199999999996 457.2 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "340"
+			(at 309.37199999999996 459.74 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_1206_3216Metric"
+			(at 307.34 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 307.34 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "MPN" "HRG3216P-3400-B-T1"
+			(at 307.34 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Tolerance" "0.1%"
+			(at 307.34 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Power" "1W"
+			(at 307.34 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Note" "P12 feed, half a leg; value UNVERIFIED (XH-004)"
+			(at 307.34 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Manufacturer" "Susumu"
+			(at 307.34 457.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "d0cec651-f98b-5dd9-bc69-d70e80edd4f6"))
+		(pin "2" (uuid "63acb17d-d6aa-5d7d-aa21-8e2b36e9935b"))
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be/3e617c52-6d64-58d3-8e75-8f69d3572a3e"
+					(reference "R730") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "MIC2_COLD_FEED"
+		(shape bidirectional)
+		(at 307.34 453.39 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "aecce427-522c-5fca-95fe-7a69e3b25ee2")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 307.34 453.39 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "MIC2_COLD"
+		(shape bidirectional)
+		(at 307.34 461.01 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "0b674ba1-9e0a-5169-9797-79337df06e51")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 307.34 461.01 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)

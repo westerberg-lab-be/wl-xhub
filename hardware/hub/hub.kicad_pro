@@ -332,11 +332,19 @@
       },
       {
         "netclass": "ANALOG",
+        "pattern": "MIC1_COLD_FEED"
+      },
+      {
+        "netclass": "ANALOG",
         "pattern": "MIC1_HOT"
       },
       {
         "netclass": "ANALOG",
         "pattern": "MIC1_HOT_C"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_HOT_FEED"
       },
       {
         "netclass": "ANALOG",
@@ -388,11 +396,19 @@
       },
       {
         "netclass": "ANALOG",
+        "pattern": "MIC2_COLD_FEED"
+      },
+      {
+        "netclass": "ANALOG",
         "pattern": "MIC2_HOT"
       },
       {
         "netclass": "ANALOG",
         "pattern": "MIC2_HOT_C"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_HOT_FEED"
       },
       {
         "netclass": "ANALOG",
