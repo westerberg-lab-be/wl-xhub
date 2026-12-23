@@ -27,7 +27,7 @@ The lab's standard order. On PCBWay's quote form:
 | Surface finish | Immersion gold (ENIG) |
 | Via process | Tenting vias |
 | Special options | **None. Never choose "Via in pad" together with "All vias filled with resin and capped"**: the form makes them exclusive. This board needs neither: no routed via stands in a pad (`tests/test_layout.py`) |
-| Unique parts; SMD, through-hole | 9 lines; 11 SMD parts (5 lines), 5 through-hole (4 lines) |
+| Unique parts; SMD, through-hole | 9 lines; 11 SMD parts (5 lines), 6 through-hole (4 lines) |
 
 **Assembly notes for the order:** U101 is a Raspberry Pi Pico 2 that the lab plugs in. **Solder two 1 x 20
 sockets (PPTC201LFBN-RC) in its place**; the module itself (SC1631, with a 1 x 20 pin header, 2.54 mm, soldered to each

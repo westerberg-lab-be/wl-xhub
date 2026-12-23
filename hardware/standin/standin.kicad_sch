@@ -1039,7 +1039,7 @@
 		)
 		(embedded_fonts no)
 	)
-(symbol "wl-xhub:AFBR-1624Z"
+(symbol "wl-xmultitap:AFBR-1624Z"
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -1799,7 +1799,7 @@
 		)
 		(embedded_fonts no)
 	)
-(symbol "wl-xhub:AFBR-2624Z"
+(symbol "wl-xmultitap:AFBR-2624Z"
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -1971,7 +1971,7 @@
 		)
 		(embedded_fonts no)
 	)
-(symbol "wl-xhub:HFBR-2412TZ"
+(symbol "wl-xmultitap:HFBR-2412TZ"
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -1991,7 +1991,7 @@
 				)
 			)
 		)
-		(property "Footprint" "wl-xhub:HFBR_ST"
+		(property "Footprint" "wl-xmultitap:HFBR_ST"
 			(at 0 -13.97 0)
 			(hide yes)
 			(effects
@@ -2504,7 +2504,7 @@
 		)
 	)
 	(symbol
-		(lib_id "wl-xhub:AFBR-1624Z")
+		(lib_id "wl-xmultitap:AFBR-1624Z")
 		(at 45.72 152.4 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -2901,7 +2901,7 @@
 		)
 	)
 	(symbol
-		(lib_id "wl-xhub:AFBR-2624Z")
+		(lib_id "wl-xmultitap:AFBR-2624Z")
 		(at 416.56 152.4 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -3241,7 +3241,7 @@
 		)
 	)
 	(symbol
-		(lib_id "wl-xhub:HFBR-2412TZ")
+		(lib_id "wl-xmultitap:HFBR-2412TZ")
 		(at 40.64 193.04 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -3257,7 +3257,7 @@
 			(at 42.672 195.57999999999998 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "wl-xhub:HFBR_ST"
+		(property "Footprint" "wl-xmultitap:HFBR_ST"
 			(at 40.64 193.04 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -3472,7 +3472,7 @@
 		)
 	)
 	(symbol
-		(lib_id "wl-xhub:HFBR-2412TZ")
+		(lib_id "wl-xmultitap:HFBR-2412TZ")
 		(at 233.68 193.04 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -3488,7 +3488,7 @@
 			(at 235.71200000000002 195.57999999999998 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "wl-xhub:HFBR_ST"
+		(property "Footprint" "wl-xmultitap:HFBR_ST"
 			(at 233.68 193.04 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)

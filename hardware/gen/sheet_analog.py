@@ -1,9 +1,10 @@
-"""Sheet "analog": Shook, joystick X and Y, the lever's position and the two photodiodes, each from its
+"""Sheet "analog": Tilt (the Shook), joystick X and Y, the lever's position and the two photodiodes, each from its
 connector to its ADC input (design sections 5.2-5.4 and 5.6).
 
-    Shook    BNC -> 1 MOhm to AGND, ESD -> 10 kOhm -> OPA2197 follower -> 1 kOhm / 150 nF (1.06 kHz) -> ADC_SHOOK
+    Tilt     BNC -> 1 MOhm to AGND, ESD -> 10 kOhm -> OPA2197 follower -> 1 kOhm / 150 nF (1.06 kHz) -> ADC_TILT
     JOYX/Y   BNC -> 1 MOhm to AGND, ESD -> 10 kOhm -> OPA2197 follower -> ADC_JOYX, ADC_JOYY
-    lever    booth connector pin 8 (sheet "booth") -> the joystick's front end, unchanged -> ADC_LEVER
+    lever    booth connector pin 9 (sheet "booth") -> the joystick's front end, its pull-down 6.8 kOhm, so a
+             broken wire falls out of the lever's window in microseconds (design 5.6) -> ADC_LEVER
     PD1/2    BNC (cathode on the centre) -> ESD -> 2.2 kOhm -> OPA2197 TIA, 180 kOhm || 10 pF (trim position
              unfitted) -> PDn_TIA -> Sallen-Key 22.9 kHz, Q 0.91 -> ADC_PDn
              PDn_TIA also feeds the edge comparator on sheet "edges", before the filter
@@ -23,6 +24,7 @@ Every BNC shell is AGND, the star point's net (design section 11).
 from __future__ import annotations
 
 from hub_common import Sheet
+from sheet_booth import LEVER_PULLDOWN
 from sheet_power import test_point
 
 TITLE = "analog"
@@ -34,7 +36,7 @@ C0G = {"Dielectric": "C0G", "Tolerance": "5%"}
 BNC = "Connector_Coaxial:BNC_Amphenol_B6252HB-NPP3G-50_Horizontal"
 
 # The values tools/frontend_response.py computes from (tests/test_schematic.py finds them again).
-PULLDOWN = "1M"  # Shook's pull-down (wl-shook), and the joystick's and lever's input resistance
+PULLDOWN = "1M"  # Shook's pull-down (wl-shook), and the joystick's input resistance
 SERIES = "10k"  # into each follower: the +-15 V current limit
 SHOOK_R, SHOOK_C = "1k", "150n"  # first order, 1.06 kHz
 TIA_RS = "2.2k"  # into each TIA
@@ -46,19 +48,20 @@ def _bnc(s: Sheet, net: str, function: str) -> None:
     s.part("Connector", "Conn_Coaxial", function, {"1": net, "2": "AGND"}, BNC, "J",
            {"MPN": "B6252HB-NPP3G-50", "Function": function,
             "Note": "its own drawing unread; its 75 ohm sibling's read (XH-031)"})
-    s.part("wl-xhub", "ESD2CAN24", "ESD2CAN24", {"1": net, "2": None, "3": "AGND"},
+    s.part("wl-xmultitap", "ESD2CAN24", "ESD2CAN24", {"1": net, "2": None, "3": "AGND"},
            "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24DBZRQ1"})
 
 
-def follower_input(s: Sheet, inp: str, buf_in: str) -> None:
-    """The joystick's (and the lever's) input: 1 MOhm to AGND and 10 kOhm into a follower."""
-    s.r(PULLDOWN, inp, "AGND", props={"Tolerance": "1%"})
+def follower_input(s: Sheet, inp: str, buf_in: str, pulldown: str = PULLDOWN) -> None:
+    """The joystick's (and the lever's) input: 1 MOhm (the lever's 6.8 kOhm) to AGND and 10 kOhm into a
+    follower."""
+    s.r(pulldown, inp, "AGND", props={"Tolerance": "1%"})
     s.r(SERIES, inp, buf_in, props={"Tolerance": "1%"})
 
 
 def _opamp(s: Sheet, nets: dict[str, str | None]) -> None:
     nets = {"8": "+12V_A", "4": "-12V_A", **nets}
-    s.part("wl-xhub", "OPA2197", "OPA2197", nets, "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "U",
+    s.part("wl-xmultitap", "OPA2197", "OPA2197", nets, "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "U",
            {"MPN": "OPA2197IDR"})
     s.c("100n", "+12V_A", "AGND", C0603)
     s.c("100n", "-12V_A", "AGND", C0603)
@@ -86,18 +89,19 @@ def _pins(a: dict[str, str], b: dict[str, str]) -> dict[str, str | None]:
 
 def build(s: Sheet) -> None:
     # Shook and joystick X share one OPA2197; joystick Y and the lever the next.
-    _bnc(s, "SHOOK_IN", "Shook")
-    follower_input(s, "SHOOK_IN", "SHOOK_BUF_IN")
-    s.r(SHOOK_R, "SHOOK_BUF", "ADC_SHOOK", props={"Tolerance": "1%"})
-    s.c(SHOOK_C, "ADC_SHOOK", "AGND", C1206, C0G)
+    _bnc(s, "TILT_IN", "Tilt")
+    follower_input(s, "TILT_IN", "TILT_BUF_IN")
+    s.r(SHOOK_R, "TILT_BUF", "ADC_TILT", props={"Tolerance": "1%"})
+    s.c(SHOOK_C, "ADC_TILT", "AGND", C1206, C0G)
     _bnc(s, "JOYX_IN", "joystick X")
     follower_input(s, "JOYX_IN", "JOYX_BUF_IN")
-    _opamp(s, _pins({"+": "SHOOK_BUF_IN", "-": "SHOOK_BUF", "o": "SHOOK_BUF"},
+    _opamp(s, _pins({"+": "TILT_BUF_IN", "-": "TILT_BUF", "o": "TILT_BUF"},
                     {"+": "JOYX_BUF_IN", "-": "ADC_JOYX", "o": "ADC_JOYX"}))
     s.newline()
     _bnc(s, "JOYY_IN", "joystick Y")
     follower_input(s, "JOYY_IN", "JOYY_BUF_IN")
-    follower_input(s, "LEVER_POS", "LEVER_BUF_IN")  # the connector and its ESD are on sheet "booth"
+    # the lever's connector, its ESD and its windows are on sheet "booth"
+    follower_input(s, "LEVER_POS", "LEVER_BUF_IN", LEVER_PULLDOWN)
     _opamp(s, _pins({"+": "JOYY_BUF_IN", "-": "ADC_JOYY", "o": "ADC_JOYY"},
                     {"+": "LEVER_BUF_IN", "-": "ADC_LEVER", "o": "ADC_LEVER"}))
     s.newline()

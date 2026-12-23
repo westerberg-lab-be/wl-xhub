@@ -27,7 +27,7 @@ footprint's pads, so a symbol, a footprint and this page cannot disagree silentl
 | N-FET x4 | Infineon | IRLML0030TRPBF | PD-96278B, 02/29/12 | power, edges |
 | Buck | Texas Instruments | TPS62913RPUR | SLVSFP4B, August 2020, revised March 2021 | power |
 | Boost and inverter | Texas Instruments | TPS65131RGER | SLVS493E, March 2004, revised April 2022 | power |
-| Positive LDO x3 | Texas Instruments | TPS7A4901DGNR | SBVS121E, August 2010, revised May 2015 | power |
+| Positive LDO x4 | Texas Instruments | TPS7A4901DGNR | SBVS121E, August 2010, revised May 2015 | power, booth |
 | Negative LDO | Texas Instruments | TPS7A3001DGNR | SBVS125D, August 2010, revised June 2015 | power |
 | 3.3 V LDO | Texas Instruments | TPS7A2033PDBVR | SBVS338H, March 2020, revised July 2024 | power |
 | Threshold DAC | Microchip | MCP4728-E/UN | DS22187E (2010) | edges |
@@ -37,7 +37,8 @@ footprint's pads, so a symbol, a footprint and this page cannot disagree silentl
 | Mic preamp x2 | THAT Corporation | 1512S08-U | document 600031 Rev 09 (2017) | mics |
 | Op amp x6 | Texas Instruments | OPA2197IDR | SBOS737C, January 2016, revised March 2018 | mics, analog |
 | Phantom current sense x2 | Texas Instruments | INA181A1IDBVR | SBOS793H, April 2017, revised November 2023 | mics |
-| Current-limited switch x2 | Texas Instruments | TPS2553DBVR | SLVS841G, November 2008, revised October 2026 | booth, ambient |
+| Current-limited switch | Texas Instruments | TPS2553DBVR | SLVS841G, November 2008, revised October 2026 | ambient |
+| Quad comparator x2 | Texas Instruments | TLV9024PWR | SNOSDA3H, June 2020, revised November 2025 | booth |
 | ESD diode (every connector) | Texas Instruments | ESD2CAN24DBZRQ1 | SLVSFW5D, April 2022, revised March 2026 | mics, analog, booth, ambient, amb |
 | Differential I2C buffer x2 | NXP | PCA9615DPZ | PCA9615 Product data sheet Rev. 2, 16 September 2021 | ambient, amb |
 | Ambient light sensor | Texas Instruments | OPT4001DTSR | SBOS993A, December 2021, revised December 2022 | amb |
@@ -46,7 +47,7 @@ footprint's pads, so a symbol, a footprint and this page cannot disagree silentl
 Read in Task 15f (2026-12-20; hardware review 2's B-1, N-21): the inductors' own data sheets and land
 patterns. TDK's B82462G4 (L102, L103; data sheet of June 2026, p.3, "Dimensional drawing and layout
 recommendation": body 6.3 x 6.3 mm max, pads 1.5 x 2.4 mm with outer edges 7 mm apart), on its own
-footprint `wl-xhub:L_TDK_B82462G4`; Bourns' SRP3212A (L101, below); Abracon's AOTA-B201610S3R3-101-T
+footprint `wl-xmultitap:L_TDK_B82462G4`; Bourns' SRP3212A (L101, below); Abracon's AOTA-B201610S3R3-101-T
 (L201; rev A, 2024-09-13, p.4: 2.0 x 1.6 mm; its recommended land 1.0 x 1.6 mm pads 1.0 mm apart),
 on Raspberry Pi's own land for it (0.7 x 1.7 mm at +-0.7 mm, their RP2350A minimal design R4), which
 covers each terminal, as the RP2350 data sheet's section 6.3.8 asks that layout be followed; Murata's
@@ -55,10 +56,10 @@ LQM21PN1R0MC0D (L401, L402; JELF243B_0014R-01, p.2 and section 12.1: 2.0 x 1.25 
 3.0 overall, 1.2 tall); and KYOCERA AVX's KAM05CR71A105KH (C303, C304, the ADC's REGCAP 1 uF; data
 sheet 2023-12-19: 0402, X7R, 10 V, 1.0 x 0.5 mm). `tests/test_layout.py`
 (`test_lands_fit_the_parts_ordered`) holds each inductor's courtyard to its body, and each connector's
-part number to its footprint. Not read, and UNVERIFIED until they are (XH-023): the other passives'
-own data sheets (the capacitors' bias derating, XH-058; the TPS65131's rectifiers are the 40 V DFLS140, read below, not
-SLVS493E Table 8-2's MBRM120), the stock footprints' land patterns against each package drawing, and
-the connectors' drawings (XH-022, XH-031). Every fitted passive on the hub carries a part number
+part number to its footprint. The stock footprints were read against the makers' drawings on 2026-12-23
+("The land patterns", below). (The TPS65131's rectifiers are the 40 V DFLS140, read below, not
+SLVS493E Table 8-2's MBRM120.) Not read, and UNVERIFIED until they are: the lands XH-102 lists, and
+the holders' and some connectors' drawings (XH-022, XH-031). Every fitted passive on the hub carries a part number
 (Task 15e, the review's M-10; `hardware/gen/hub_common.py`, from DigiKey's records of 2026-12-20,
 each "Active"). Since Task 15g (hardware review 3's BL-1) every fitted part of the hub and the
 ambient board has one part number in its MPN field, its maker in a Manufacturer field and any note
@@ -102,8 +103,42 @@ PANEL THICKNESS=3.2mm", so the 2.4 mm panel fits, with 8.7 mm of 1/2-28 UNEF thr
 Ø12.83 mm with a flat at 11.7 mm. That holds for the -50 part only if its body is the same, which
 its own drawing would show: UNVERIFIED until it is read (XH-031). Task 13's unread
 parts (XH-031): the BNC (its own drawing) and RJ45 receptacles, the booth face connector's nut and
-its harness, and the 1N4004GP, 1N4148W and BAT54S diodes. The P12 feed
+its harness. (The 1N4004GP, 1N4148W and BAT54S data sheets were read on 2026-12-23: the pin order and
+the lands are KiCad's.) The P12 feed
 resistors' value is IEC 61938's, which was not read (XH-004).
+
+## The land patterns
+
+Each stock footprint against its maker's own drawing, read 2026-12-23 (closes XH-023). Millimeters; c-c is center to center.
+None fails. "Covers" means the pad reaches past the part's terminal on every side, where the maker draws the part and no land.
+
+| Footprint | Part and drawing | Maker | KiCad | Verdict |
+|---|---|---|---|---|
+| R 0402, 0603, 1206, 2010 | YAGEO, chip resistor mounting V.10, Table 1 | its table | IPC lands | within it |
+| C 0402 to 1210 | Murata GCM/GRM, reflow land table | its ranges | up to 0.2 larger | good: a larger fillet |
+| L 0805 | Murata LQM21PN, JELF243B_0014R-01 | 1.0 wide, 1.2 apart | 1.25 apart | good |
+| SOD-123 | 1N4148W-7-F, DS30086 Rev. 32 p.4; MBR0520L, 98ASB42927B | 0.91 x 1.22 at 3.27 c-c | 0.9 x 1.2 at 3.3 | good |
+| PowerDI-123 | DFLS140, DS30446 Rev. 9-2 p.4 | 2.40 and 1.05 x 1.5, gap 0.65, overall 4.10 | the same | identical |
+| SMB | Vishay SMB outline | its land | 2.5 x 2.3 at 4.3 c-c | good |
+| DO-204AL, axial | 1N4004GP | lead 0.71 to 0.86 | hole 1.1 | good |
+| SOT-23 | BAT54S, IRLML0030; ESD2CAN24 (TI DBZ0003A) | 1.3 x 0.6 at 2.1 c-c | 1.475 x 0.6 at 1.88 | good: longer toward the body |
+| SOT-23-5, -6 | TI DBV; USBLC6-2SC6 | 1.1 x 0.6 at 2.6 c-c | 1.325 x 0.6 at 2.27 | good |
+| SOT-23-8 | TLV3502, 4211034/C | 1.1 x 0.45 at 2.6 c-c, pitch 0.65 | 1.325 x 0.5 at 2.27 | good |
+| SOIC-8, TSSOP-14, LQFP-64, VQFN-HR-10 | TI D0008A, PW0014A, PM0064A, RPU0010A | their examples | the same within 0.1 | good |
+| MSOP-10 | MCP4728, C04-2021A (DS22187E p.61) | 1.4 x 0.30 at 4.40 c-c, 5.8 overall | 1.5 x 0.35 at 4.2, 5.7 overall | good; 0.15 between pads, the board's rule |
+| TSSOP-10, 3 x 3 | PCA9615, SOT552-1 | gap 3.1, overall 5.0 | gap 2.85, overall 5.75 | good: covers |
+| LED 0603 | Kingbright APT1608EC | its land | 0.875 x 0.95 | good |
+| Crystal 3225 | Abracon ABM8-272, 456603 rev. B p.4 (no land given) | terminals 0.9 x 0.8, 1.2 and 0.7 apart | 1.4 x 1.2 at 2.2 and 1.7 c-c | covers |
+| USB-C | GCT USB4105 | pads, posts and slots | the same | identical |
+| JST GH, 9 pins, vertical | JST GH p.2 | 0.6 wide, 1.25 pitch, tabs 1.0 x 2.8, 5.6 overall | the same | good |
+| JST SH, 3 pins, side entry | JST SH p.1 | 0.6 wide, 1.0 pitch, tabs 1.2 x 1.8, 5.55 overall | the same | good |
+| JST XH, 4 pins | JST XH p.2 | hole 0.9 (+0.1), pitch 2.5 | hole 0.95 | good |
+| Slide switch | Nidec CHS p.10, one bit, type B | 1.27 x 1.0 at 7.62 c-c | 1.6 x 0.76 at 7.62 | good: the 0.4 lead is covered |
+| Push switch | C&K KMR2, 24 Aug 21, p.B-18, no ground pin | 0.9 x 1.0, 5.0 x 2.6 overall | the same | identical |
+| Versatile Link | Broadcom AV02-4369EN p.3 | pins 2.54 apart, rows 7.7 | the same | good |
+
+UNVERIFIED (XH-102): the RJHSE5380, the B6252HB-NPP3G-50, the Susumu HRG3216P, the Wurth 61301221121, the electrolytics' drawings, and the
+HFBR's land, whose footprint is drawn from the data sheet's pin positions. No maker's drawing was refetched after a refusal.
 
 ## ADC: TI ADS8588S
 
@@ -160,6 +195,17 @@ tPH_CN 25 ns: 1.67 ns of margin before the pin's and the trace's edges take some
 the scope check). At 12.5 MBd `tick_rx` holds it 53.3 ns. Low between pulses: at least 3000/R - 4
 cycles, microseconds against 25 ns.
 
+**Series resistors at the MCU (XH-061, closed).** CONVST and ADC_SCLK each leave the RP2354A through 33 ohm (R213, R214, 0402),
+within 8 mm of its pin, and run on to the ADC as ADC_CONVST and ADC_SCLK_A. The value (ARITH): the traces are 0.15 mm wide over
+0.12 mm of prepreg, about 55 ohm (`tools/usb_impedance.py`'s microstrip formula, UNVERIFIED), 100 mm long, so a trip
+takes about 0.6 ns and back 1.2 ns, near the edge's own time. A source of the trace's impedance is what stops the ringing; the
+RP2350 data sheet gives the pin's strength as a current (2 to 12 mA) and no impedance, so the driver is taken as 20 to 40 ohm
+(UNVERIFIED) and 33 ohm in series brings it to 53 to 73. The ADC's input is 5 pF (SBAS642A), so the resistor adds
+0.33 to 0.6 ns to each edge alike: CONVST's 26.67 ns high stays as wide, and ADC_SCLK's 38 ns of set-up gives up the
+same delay. Test L2 looks at both on the scope (XH-029). **The expansion header has its own CONVST**, EXP_CONVST on
+GPIO25: a cable or a module plugged there can no longer load or short the ADC's. The firmware holds it low until a
+module needs it; a second timed output is a PIO program's work then.
+
 **R = 3** (the builder's choice, design section 6; ARITH): conversions 20 us / 3 = 6.667 us apart,
 1000 PIO cycles.
 - tCYC with the read during conversion is 5 us: 6.667 us leaves 1.667 us.
@@ -177,8 +223,8 @@ cycles, microseconds against 25 ns.
   (tD_CKDO), so 38 ns of set-up at 53.3 ns.
 - **The readout as built** (Task 16, `firmware/pio/adc.pio`; interpreter cycles, ARITH): one
   record of five words per conversion. As BUSY rises the machine reads GPIO 7-21 into word 0, the
-  booth's four pins among them, so the button, the plugs and the supply fault are read at the
-  sample instant; CS falls 3 cycles later and the four data words follow, 8 cycles a SCLK (SCLK
+  booth's five pins (GPIO 17-21) among them, so the button, the plugs and the two fault lines are read
+  at the sample instant; CS falls 3 cycles later and the four data words follow, 8 cycles a SCLK (SCLK
   idles high; data taken on its rising edge), CS rising 523 cycles after BUSY is seen. Each record's
   data are the previous conversion's. Against the data sheet in `tests/test_pio.py` (both corners of
   tCONV, both edge timings): tDZ_CNCS 33-60 ns against 10; tDZ_CSBSY 200-402 ns against 40;
@@ -239,7 +285,7 @@ filter in its response, and the EQ case above is the budget that decision implie
   centre pad, "GND", is pin 61.
 - **5 V tolerance** (Table 1673, printed p.1331): FT pins "tolerate voltages up to 5.5 V, provided
   IOVDD is powered to 3.3 V", and "very little current flows into the pin whilst it is below 3.63 V
-  and IOVDD is 0 V". USB_PRESENT (GPIO16, FT) sees 3.0 V. GPIO26-29 are "Digital IO / Analogue",
+  and IOVDD is 0 V". USB_PRESENT (GPIO23, FT) sees 3.0 V. GPIO26-29 are "Digital IO / Analogue",
   not FT: the bay dividers keep them at 2.36 V at 8.4 V (1M/390k, ARITH).
 - **Watchdog**: the chip's own (section 12.9, printed p.1105), started by firmware (design section 8).
 - **External parts** ("Hardware design with RP2350"): VREG "C6, C7, and C9 - 4.7uF"; "L1 - Abracon
@@ -278,23 +324,23 @@ filter in its response, and the EQ case above is the budget that decision implie
 | 24 | SWCLK | SWCLK |
 | 25 | SWDIO | SWDIO |
 | 26 | RUN | MCU_RUN |
-| 27 | GPIO16 | USB_PRESENT |
-| 28 | GPIO17 | STATUS_LED |
-| 29 | GPIO18 | unconnected |
+| 27 | GPIO16 | (spare) |
+| 28 | GPIO17 | BUTTON_FAULT_N |
+| 29 | GPIO18 | BUTTON_N |
 | 30 | IOVDD | +3V3 |
-| 31 | GPIO19 | unconnected |
-| 32 | GPIO20 | unconnected |
-| 33 | GPIO21 | unconnected |
-| 34 | GPIO22 | unconnected |
-| 35 | GPIO23 | unconnected |
-| 36 | GPIO24 | unconnected |
-| 37 | GPIO25 | unconnected |
+| 31 | GPIO19 | LEVER_PRESENT_N |
+| 32 | GPIO20 | BUTTON_PRESENT_N |
+| 33 | GPIO21 | BOOTH_FAULT_N |
+| 34 | GPIO22 | AMB_FAULT_N |
+| 35 | GPIO23 | USB_PRESENT |
+| 36 | GPIO24 | STATUS_LED |
+| 37 | GPIO25 | EXP_CONVST |
 | 38 | IOVDD | +3V3 |
 | 39 | DVDD | +1V1 |
 | 40 | GPIO26_ADC0 | BAY_A_SENSE |
 | 41 | GPIO27_ADC1 | BAY_B_SENSE |
-| 42 | GPIO28_ADC2 | unconnected |
-| 43 | GPIO29_ADC3 | unconnected |
+| 42 | GPIO28_ADC2 | MIC1_PH_I |
+| 43 | GPIO29_ADC3 | MIC2_PH_I |
 | 44 | ADC_AVDD | +3V3 |
 | 45 | IOVDD | +3V3 |
 | 46 | VREG_AVDD | MCU_VREG_AVDD |
@@ -463,6 +509,7 @@ rating GATE to ANODE 15 V". EN tied to ANODE: always on.
 | -14V | TPS65131 inverter | -1.213 V x 1.21M/105k | -13.98 V |
 | +12V_A, +12V_PH | TPS7A4901 | 1.194 V x (1 + 90.9k/10k) | 12.05 V |
 | +5V_A | TPS7A4901 | 1.194 V x (1 + 32.4k/10k) | 5.06 V |
+| BOOTH_5V, the lever's own | TPS7A4901, from +12V_A through 390 ohm | 1.194 V x (1 + 31.6k/10k) | 4.97 V |
 | -12V_A | TPS7A3001 | Table 2: 93.1k / 10k | -12 V |
 | +3V3 | TPS7A2033 | fixed | 3.3 V |
 
@@ -475,7 +522,7 @@ rating GATE to ANODE 15 V". EN tied to ANODE: always on.
 
   | | Typical | Worst case |
   |---|---|---|
-  | Pack that still carries the greatest load, 5.96 W through 0.79 ohm | 6.19 V | 6.37 V |
+  | Pack that still carries the greatest load, 5.96 W through 0.79 ohm (5.68 W since the booth's own switch went) | 6.19 V | 6.37 V |
   | The pack when "critical" shows (6.60 V read, the reading 3 % high at worst) | 6.60 V | 6.41 V |
   | Lowest pack a running hub draws its load from, at next to no load | 5.30 V, 2.65 V a cell | 5.11 V, 2.55 V a cell |
   | What a stopped hub still draws from its pack, at 5.3 V | 175 uA, 4.2 mAh a day | 295 uA, 7.1 mAh a day |
@@ -497,21 +544,25 @@ rating GATE to ANODE 15 V". EN tied to ANODE: always on.
   Table 7-1, p.18). EN/SYNC from VBUS is the hub's undervoltage lockout (below). Not synchronized to the frame rate (design section 9, "if the builder can"):
   the MCU that would clock EN/SYNC is powered by this converter (XH-024). Output capacitance
   (Task 15e, the hardware review's I-6): "minimum effective output capacitance 40 uF" (section 6.3;
-  8.2.2.2.3, p.25, three 22 uF in its example), so three 22 uF 25 V X7R 1210 (C110, C111, C148), the
+  8.2.2.2.3, p.25, three 22 uF in its example), so three 22 uF 10 V X7R 1210 (C110, C111, C148), the
   first against VOS and PGND (section 10.1); a 100 nF 0402 (C109) straight across VIN (6) and PGND
   (4), the input loop's smallest (Task 15f, review 2's N-15; section 10.1, "placed as close as possible
-  to the VIN and PGND pins"). Their capacitance at 5 V bias is UNVERIFIED (XH-058): the
-  maker's derating curve was not read. Three hold 40 uF if each keeps 61 % at 5 V (ARITH). L101 is
+  to the VIN and PGND pins"). **They are Murata GCM32ER71A226KE12L since XH-058 was read** (its product sheet, 2018-04-09, p.2,
+  whose curves name this part): about 21.1 uF at 5 V of bias, and 19.4 of 22.7 uF at 125 C. With -10 %
+  tolerance and that temperature, three keep about 48 uF (ARITH: 3 x 21.1 x 0.9 x 0.85), against 40. The part before,
+  GRM32ER71E226KE15L, has no curve in the sheet a distributor holds (2013-03-28); its X5R sibling on the same body loses
+  18 % at 5 V and 24 % at a small ripple, which leaves three about 37 uF at the worst: short. The 10 V part holds more
+  because its layers are made for this voltage; 5 V is half its rating. L101 is
   Bourns SRP3212A-2R2M (review M-10: 2 A saturation or more). Bourns' data sheet (REV. 10/26, p.1):
   2.2 uH +-20 %, DCR 61 mOhm typical and 73 max, Irms 4.0 A, Isat 4.8 A; p.2, body 3.2 x 2.5 mm and
   a "Recommended Layout" 3.7 mm overall and 2.8 mm tall with 0.7 to 1.7 mm between the pads. Task
-  15f (review 2's N-21) drew `wl-xhub:L_Bourns_SRP3212A` to it, 1.2 mm between pads: the stock 1210
+  15f (review 2's N-21) drew `wl-xmultitap:L_Bourns_SRP3212A` to it, 1.2 mm between pads: the stock 1210
   land it stood on left a quarter of each terminal off its pad. **Saturation, accepted** (Task 15g,
   hardware review 3's M-18): L101's 4.8 A Isat sits under the TPS62913's peak switch current limit
   (up to 5.1 A, SLVSFP4B Table 6.5, as the review reads it), and L102/L103's 1.8 A Isat,min under the
   TPS65131's 2.2 A current limit (SLVS493E, the review's figure). Both matter only in an overload or
   a short, where the inductors saturate before the converters limit; the +5V0 load is about 1 A at
-  most (the review's ARITH, both TPS2553s at their 150 mA limit), far inside both. TI lists the
+  most (the review's ARITH, with two TPS2553s at their 150 mA limit; one since), far inside both. TI lists the
   B82462G4 for the TPS65131 (SLVS493E Table 8-3, the review's citation). Kept, so the stages' land
   and layout (Task 15f) stand; a fault test on the first unit (P-series) shows the overload.
 - **TPS65131** (SLVS493E): "Application input voltage range ... 2.7 5.5 V" (p.4); VPOS "The maximum
@@ -745,7 +796,7 @@ p.7, "ILEAK is less than 1 nA at -55 C and 25 C").
 
 1 MOhm to AGND (at least 100 kOhm, design section 5.3), ESD, 10 kOhm into an OPA2197 follower whose
 output is the ADC's input; the lever's position, from the booth connector, has the same front end
-into input 8. **No second filter: the ADC's own low-pass is their anti-alias** (the builder's call,
+into input 8, but for its load: 6.8 kOhm to AGND, so a broken wire falls to zero at once ("The booth's inputs", below). **No second filter: the ADC's own low-pass is their anti-alias** (the builder's call,
 Task 13). Why: the ADC's third-order Butterworth is in every channel's path and cannot be bypassed, and
 it alone is 19.9 us of group delay (19 us typical, SBAS642A p.9). Design section 5.3 asked for a
 second-order filter of at most 20 us; a 20 us second-order Butterworth (11.3 kHz) is -25.6 dB at 49
@@ -781,30 +832,116 @@ over design section 5.3's 20 us, with no part on the hub to trim; test L4 measur
 
 - Pins (Table 5-1, p.4, DBV): 1 IN, 2 GND, 3 EN ("logic high turns on power switch", TPS2553), 4 FAULT,
   5 ILIM, 6 OUT.
-- **booth switch: RILIM 210 kOhm**: "IOS ... RILIM = 210kOhm 110 130 150 mA" (p.7). The ambient
-  cable's switch is the same.
+- **RILIM 210 kOhm**: "IOS ... RILIM = 210kOhm 110 130 150 mA" (p.7). It feeds the ambient cable. The booth's own
+  switch is gone: its FAULT waits 3 to 11 ms (next line), and what hung from its output read a fault as a press.
 - "FAULT deglitch ... FAULT assertion or de-assertion due to overcurrent condition 3 7.5 11 ms" (p.7);
   "The FAULT open-drain output is asserted (active low) during an overcurrent, overtemperature, or
   reverse-voltage condition" (p.15). 10 kOhm to +3V3; "Continuous FAULT sink current ... 10 mA" (p.5).
-- EN from +3V3: "VIH High-level input voltage on EN ... 1.1 V" (p.5), so BOOTH_5V exists only while
+- EN from +3V3: "VIH High-level input voltage on EN ... 1.1 V" (p.5), so AMB_5V exists only while
   the MCU's IOVDD does (the RP2350's fault-tolerant pins take 5 V only "provided IOVDD is powered to
   3.3 V", RP2350 datasheet, pin types table). IN: "connect a 0.1uF or greater ceramic capacitor from
   IN to GND" (p.4).
 
-### The booth connector (design section 5.6)
+### The booth's inputs (design section 5.6)
+
+**The rule**: a failure reads "not measured", never a press, a release or a position (design section 2). The first drawing
+broke it: the button's pull-up and clamps hung from BOOTH_5V, so a shorted or dead supply read as a press for the 3 to 11 ms
+the TPS2553's FAULT waits (the final review's finding 1). Two ways out were weighed:
+
+- **A. Keep the pull-ups on BOOTH_5V and watch it with a fast comparator.** Few parts, but it sees the supply alone. A shorted
+  button wire still reads as a press and a broken one as a release, for good; a broken position or return wire still
+  reads as a position. Rejected.
+- **B. Take every input off the rail the cable can reach, and watch each wire for a level no working sensor makes.** Chosen:
+  two TLV9024 and one regulator more, and it covers every fault in the table below.
+
+**The button** (U901, on +3V3): 2.2 kOhm 1206 from +3V3; **in the button's plug: 732 ohm in series, 5.9 kOhm across the contact**, both 1 %.
+Pressed is 0.25 of +3V3, released 0.75. BUTTON_N is low below a half (pressed). BUTTON_FAULT_N is low above 7/8 (open wire, open
+return, no plug) or below 1/8 (shorted). No latency is added to a press: BUTTON_N is a comparator's output (100 ns typical, SNOSDA3H p.10).
+
+**The lever** (U902, U903, on AGND): +12V_A through 390 ohm 2010 into a TPS7A4901 set to 4.97 V (1.194 V x (1 + 31.6k/10k)). A
+shorted cable takes 31 mA, 0.37 W in the resistor (ARITH), and +12V_A, a 150 mA regulator, does not move. **The sensor is
+ratiometric, and its supply comes back on its own wire** (BOOTH_5V_SENSE): the window is 7 % to 93 % of that, and the supply itself must lie
+between 4.44 and 5.45 V (ARITH) on the ADC's own +5V_A. BOOTH_FAULT_N is low outside that, and as soon as the
+regulator's input falls to about 6 V, before its output moves. It is also low while the position is outside its window or
+the sensor's ground is 0.41 V up (its wire broken). The supply is now the analog side's own, quiet and referred to
+AGND, which closes XH-060.
+
+**The fault lines** (10 kOhm to +3V3, 2.2 nF): a comparator pulls one low in under a microsecond; it stays low about 20 us after the fault goes, so at
+least the next two records (6.67 us apart) see it.
+
+| Fault | Flag | Fault to flag | A wrong level in a sample the hub uses |
+|---|---|---|---|
+| supply shorted to its return, at the sensor / at the hub | BOOTH_FAULT_N | 0.31 / 0.43 us | none |
+| supply dead (its feed cut) | BOOTH_FAULT_N | 6.4 ms, before the output sags | none; lever within 0.4 mV |
+| supply wire open | BOOTH_FAULT_N | 9.7 us | none |
+| sense wire open | BOOTH_FAULT_N | 1.5 us | none |
+| lever's return open | BOOTH_FAULT_N | 9.2 us | none |
+| position wire open, at 50 % / 90 % | BOOTH_FAULT_N | 7.7 / 9.9 us | none; lever within 3.5 mV |
+| position shorted to its return / to its supply | BOOTH_FAULT_N | 0.84 / 0.82 us | none |
+| lever's plug pulled, or half seated | BOOTH_FAULT_N, and the presence pin | 1.3 us | none; lever within 4.1 mV |
+| button shorted to ground | BUTTON_FAULT_N | 0.90 us | none |
+| button wire open / its return open | BUTTON_FAULT_N | 2.8 / 4.4 us | none |
+| button wire on the lever's 5 V | BUTTON_FAULT_N | 0.55 us | none; +3V3 not moved |
+
+SIMULATION (`booth.cir`, with TI's TPS7A4901 model, and stand-ins for the comparators at 200 ns, the cable at 1 ohm and 500 pF
+a wire, and the sensor). "Uses" is the firmware's rule: a record counts only if the fault line reads high in the record before it, in it and in
+the one after it, all already in hand when the frame is built. `tests/test_spice.py` holds every row. A press changes BUTTON_N in 0.7 to 1.1 us and
+moves no fault line.
+
+**What the hub asks of the lever's sensor and the harness** (the booth's owner builds both):
+- a ratiometric output, 10 to 90 % of its supply, that drives 6.8 kOhm, and leaves that range if its ground breaks;
+- 10 mA of supply at the most, and at most 100 nF across it with at least 5 mA of load (more capacitance, or less load, makes a broken
+  supply wire slower to show);
+- the sense wire joined to the supply wire, and the presence wire to the return, at the sensor and not in the plug;
+- the button's two resistors at the switch, behind the whole cable;
+- at most about 500 pF from any wire to the shield (5 m of an ordinary cable, UNVERIFIED).
+
+**What is left.** A leak of about 314 ohm to 2.2 kOhm across the button's cable looks like a press, and no circuit on two wires can tell
+it. A supply off by less than 10 % is not flagged, and does not need to be: the position is read as a
+voltage, so it is off by the same part. BOOTH_5V joins the lever's return through nothing: a wrong wire at a level inside a window is not seen.
+
+**+-15 V on a wire** (ARITH): the button's 2.2 kOhm takes 8.3 mA, 152 mW of its 250; the other comparator inputs and the MCU's pins stand
+behind 10 kOhm, the sense divider behind 1.4 kOhm (10.5 mA, 0.15 W, a 1206), each with a BAT54S to its own chip's rails (DS11005 Rev. 35). A +15 V on the supply wire raises
+BOOTH_VIN through D908, a MBR0520L, past the regulator's body diode.
+
+#### Pins: TLV9024
+
+| Pin | Name | Net (U901 / U903) |
+|---|---|---|
+| 1 | OUT2 | BUTTON_FAULT_N / BOOTH_FAULT_N |
+| 2 | OUT1 | BUTTON_N / BOOTH_FAULT_N |
+| 3 | V+ | +3V3 / +5V_A |
+| 4 | IN1- | BUTTON_V12 / LEVER_LEVEL |
+| 5 | IN1+ | BUTTON_LEVEL / LEVER_V93 |
+| 6 | IN2- | BUTTON_LEVEL / LEVER_V07 |
+| 7 | IN2+ | BUTTON_V78 / LEVER_LEVEL |
+| 8 | IN3- | BUTTON_V18 / SUPPLY_VMIN |
+| 9 | IN3+ | BUTTON_LEVEL / LEVER_V50 |
+| 10 | IN4- | LEVER_PRESENT_N / LEVER_V50 |
+| 11 | IN4+ | BUTTON_V18 / SUPPLY_VMAX |
+| 12 | V- | GND / AGND |
+| 13 | OUT4 | BOOTH_FAULT_N / BOOTH_FAULT_N |
+| 14 | OUT3 | BUTTON_FAULT_N / BOOTH_FAULT_N |
+
+SNOSDA3H: supply 1.65 to 5.5 V and inputs to 5.7 V whatever the supply (p.6), so U903 stands a lever wire above its own rail; offset 2 mV at most, 35 uA a
+comparator at most, output 125 mV at 4 mA (p.9); delay 100 ns falling, 150 ns rising, typical, no maximum given (p.10).
+
+### The booth connector
 
 On the face (Task 15f, review 2's N-4, an engineering call): a Switchcraft EN3P9F26X, a 9-position
 female EN3 panel receptacle with solder cups, bayonet-locking, "Minimum 600 insertion / withdrawal
 cycles" (Switchcraft EN3 new product bulletin 602, 2023-03-23); its panel cut-out Ø15.5 mm with a flat
 at 14.8 mm and a panel up to 0.188 in (4.8 mm), so the case's 2.4 mm circuit-board panel takes it
-(case spec §6). The mating cord plug is an EN3C9M (male, 26 AWG). Switchcraft makes no 8-position
-female panel part, so pin 9 is unused. On the board, a vertical JST GH 8-pin header, J901
-(BM08B-GHS-TBT, JST's GH drawing not read, UNVERIFIED, XH-031), behind a room on the front edge kept
+(case spec §6). The mating cord plug is an EN3C9M (male, 26 AWG). **Neither was in stock at DigiKey on 2026-12-23: priced at 100 pieces only, 14 weeks**
+(XH-104). The board carries only J901, so another panel connector needs no new board: eight wires are used, none over 31 mA (a
+shorted supply), and any 9-pin connector carries them, sense wire included. All nine pins now have a place; pin 5 is spare. On
+the board, a vertical JST GH 9-pin header, J901 (BM09B-GHS-TBT; its land read, "The land patterns"
+below), behind a room on the front edge kept
 free for the receptacle (`gen_pcb.BOOTH_ROOM` 28 mm wide, `BOOTH_DEPTH` 13 mm deep; the nut's size is
 not in the bulletin, UNVERIFIED); a short harness joins the receptacle's cups to J901, pin n to pin
-n. Each plug shorts its presence pin to its return inside its shell. The receptacle's shell is
+n. The receptacle's shell is
 thermoplastic (the bulletin: "Panel connector shells & locking disk: Thermoplastic UL94V-0"), so no
-shell is grounded at the panel. Pins 4 (GND) and 7 (AGND) must never be joined in the cable or the
+shell is grounded at the panel. Pins 3 (GND) and 8 (AGND) must never be joined in the cable or the
 device it serves: that would bond the two grounds a second time, outside the star point (review 2's
 N-12).
 
@@ -812,26 +949,26 @@ N-12).
 
 | Pin | Signal | Net |
 |---|---|---|
-| 1 | lever supply | `BOOTH_5V` |
-| 2 | lever presence | `BOOTH_LEVER_PRES` |
-| 3 | button contact | `BOOTH_BUTTON` |
-| 4 | button return | `GND` |
-| 5 | button presence | `BOOTH_BUTTON_PRES` |
-| 6 | spare | - |
-| 7 | lever return | `AGND` |
-| 8 | lever position | `LEVER_POS` |
+| 1 | button presence | `BOOTH_BUTTON_PRES` |
+| 2 | button contact | `BOOTH_BUTTON` |
+| 3 | button return | `GND` |
+| 4 | lever presence | `BOOTH_LEVER_PRES` |
+| 5 | spare | - |
+| 6 | lever supply | `BOOTH_5V` |
+| 7 | lever supply sense | `BOOTH_5V_SENSE` |
+| 8 | lever return | `AGND` |
+| 9 | lever position | `LEVER_POS` |
 
-The lever returns to AGND, its position being an analog channel; the button to GND. The order (Task
+The hub has one booth socket, so one plug carries both inputs, or one of them. The button's cable joins pin 1 to pin 3 at the switch. The lever's pins 4 and 7 run to the sensor and join pins 8 and 6 there. The order (Task
 15e, review I-5): the digital pins at the header's right end (pin 1 is rightmost as it stands, turned
 180 degrees, on the front edge), the analog pins at its left, the spare between them; the ground split
 runs under the spare, so no line of either side crosses it at the front. The header's two solder tabs
-are on no net, one over each ground. The receptacle's pins 1 to 8 are wired to J901's 1 to 8 by the
-harness, whose drawing waits on the receptacle's nut and the case (XH-031).
+are on no net, one over each ground. **This pin-out replaces the 8-pin one: a cable made to the old one must not be used.**
 
 **The harness's parts** (Task 15g, hardware review 3's M-16; bought with the case, not by PCBWay,
 whose BOM is the board's): the Switchcraft EN3P9F26X receptacle (bulletin 602 above); JST's GH
-housing GHR-08V-S and eight crimp contacts SSHL-002T-P0.2 for 26 to 30 AWG, or eight pre-crimped
-GH leads (JST's GH table, not read here: UNVERIFIED, XH-079); 26 AWG stranded wire, eight
+housing GHR-09V-S and nine crimp contacts SSHL-002T-P0.2 for 26 to 30 AWG (JST's GH sheet, p.2 and p.3), or nine pre-crimped
+GH leads; 26 AWG stranded wire, nine
 conductors, about 60 mm from the panel to J901 (the booth room's 13 mm depth plus the header's
 offset, ARITH, to be drawn with the harness); heat-shrink over each solder cup. The room behind
 the panel is 13 mm deep against the receptacle's 11.8 mm body behind it (review 3's figure) plus
@@ -839,14 +976,11 @@ the shrunk cups, so the harness leaves the cups sideways. The nut's size, and so
 clearance round it, is UNVERIFIED (XH-079).
 
 **Why both grounds stay on the plug** (review 3's M-20, kept): the lever is read against AGND
-(pin 7), its position an analog channel, while the button returns to GND (pin 4); dropping either
+(pin 8), its position an analog channel, while the button returns to GND (pin 3); dropping either
 would send one device's return through the other ground and the star point's strap. The rule that
-keeps them apart is the cable's: no device or cable may join pins 4 and 7 (review 2's N-12), and the
+keeps them apart is the cable's: no device or cable may join pins 3 and 8 (review 2's N-12), and the
 booth cable's drawing marks it. A keyed split (two connectors) costs a second panel hole and was not
-taken. Each of pins 2, 3 and 5: an ESD2CAN24 to GND at the connector, 10 kOhm to BOOTH_5V, 10 kOhm in series to the MCU (GPIO18
-BUTTON_N, GPIO19 LEVER_PRESENT_N, GPIO20 BUTTON_PRESENT_N), and a BAT54S at the MCU side to GND and to
-BOOTH_5V (UNVERIFIED, XH-031): a cable at +-15 V drives 1.5 mA at most, the pin held within 0.3 V of
-the clamps (typical Schottky drop, not read). The switch's FAULT is GPIO21, BOOTH_FAULT_N.
+taken.
 
 ### ESD2CAN24-Q1 (SLVSFW5D)
 
@@ -977,8 +1111,8 @@ the clamps (typical Schottky drop, not read). The switch's FAULT is GPIO21, BOOT
 | 6 | PAR/SER/BYTE SEL | +3V3 |
 | 7 | STBY | +3V3 |
 | 8 | RANGE | AGND |
-| 9 | CONVSTA | CONVST |
-| 10 | CONVSTB | CONVST |
+| 9 | CONVSTA | ADC_CONVST |
+| 10 | CONVSTB | ADC_CONVST |
 | 11 | RESET | ADC_RESET |
 | 12 | RD/SCLK | ADC_SCLK |
 | 13 | CS | ADC_CS |
@@ -1021,7 +1155,7 @@ the clamps (typical Schottky drop, not read). The switch's FAULT is GPIO21, BOOT
 | 50 | AIN_1GND | AGND |
 | 51 | AIN_2P | ADC_MIC2 (1) |
 | 52 | AIN_2GND | AGND |
-| 53 | AIN_3P | ADC_SHOOK (2) |
+| 53 | AIN_3P | ADC_TILT (2) |
 | 54 | AIN_3GND | AGND |
 | 55 | AIN_4P | ADC_JOYX (3) |
 | 56 | AIN_4GND | AGND |
@@ -1046,7 +1180,7 @@ for one strap to the booth's grounding scheme, is on the case, not the board, an
 test B2 decides.
 
 Two ways a cable can bond the grounds a second time, outside the star point (hardware review 2's N-12
-and N-13, Task 15f): a booth device or cable that joins the booth connector's pins 4 (GND) and 7
+and N-13, Task 15f): a booth device or cable that joins the booth connector's pins 3 (GND) and 8
 (AGND); and a mic cable whose pin 1 (AGND) is tied to its plug's shell, which meets the XLR's G
 contact on CASE. Neither is drawn here; the lab's booth cables and mic cables must keep each pair
 apart (the mic cable's shell open from pin 1).
@@ -1087,15 +1221,18 @@ its limit. A hub's own figures come from the bench tests (A2, A4, P1).
 - **A sudden -15 V on every mic pin** (`mic_fault.cir`, Task 15j): -12V_A to -15.5 V and -14V to -15.3 V
   ("The phantom feed and its sense", above).
 - **The pack swap** (`swap_a.cir`, `swap_b.cir`; sheet power whole, at the full estimated load,
-  `gen_benches.LOADS`: every part at its data sheet's maximum, both booth switches at their current
-  limits, 0.71 A from an 8.4 V pack, 5.96 W): the supplying pack pulled, the other at 7.2 V, the bus
-  falls to 6.609 V and the buck's EN to 1.122 V; at XH-010's 6.6 V, 5.943 V and 1.009 V, against EN's
+  `gen_benches.LOADS`: every part at its data sheet's maximum, the ambient switch at its current
+  limits, 0.72 A from an 8.4 V pack, 5.68 W on the bus): the supplying pack pulled, the other at 7.2 V, the bus
+  falls to 6.628 V and the buck's EN to 1.125 V; at XH-010's 6.6 V, 5.965 V and 1.012 V, against EN's
   0.93 V maximum falling threshold (SLVSFP4B p.5; Task 15j's divider, before it 0.954 V). No rail moves by 1 %:
   +5V0 4.984 V (the TPS7A2033 needs 3.445 V, the TPS65131 2.7 V), +3V3 3.300 V (the RP2350's VREG_AVDD
   needs 3.135 V), +14V 13.945 V and -14V -13.978 V (the LDOs need 12.65 V and -12.76 V with their
-  600 mV dropouts), +12V_A 12.028 V, +12V_PH 12.028 V, +5V_A 5.056 V, -12V_A -12.156 V. Each pack 0.2
+  600 mV dropouts), +12V_A 12.027 V, +12V_PH 12.028 V, +5V_A 5.056 V, -12V_A -12.156 V. Each pack 0.2
   ohm inside and 0.44 ohm of fuse and resistor in its cable (case design section 7; without them the bus
   fell to 7.011 and 6.393 V), and the converters' stand-ins hold their outputs while they have headroom (XH-035).
+- **The booth's faults** (`booth.cir`; sheet booth whole, each cable fault in turn 50 us in, the cable
+  at 1 ohm and 500 pF a wire): the times and levels are the table in "The booth's inputs", and no used sample holds a wrong level. The BAT54S and
+  the TLV9024 are stand-ins drawn from their data sheets' limits (`standins.lib`), so each time is a prediction for test A6.
 
 
 ### LTspice cross-check (Task 15b)
@@ -1148,7 +1285,7 @@ The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets
 | B6252HB-NPP3G-50 | Amphenol RF | No | no listing (the alternate below) |
 | B82462G4472M000 | TDK Electronics | No | Active, 34,731 |
 | BAT54S-7-F | Diodes Incorporated | No | Active, no stock figure |
-| BM08B-GHS-TBT | JST | No | Active, 37,410 |
+| BM09B-GHS-TBT | JST | No | Active, 4,892 to 10,306 by region (search extracts, 2026-12-23) |
 | C0603C100J5GACTU | KEMET | Yes | Active, 243,383 |
 | C0603C470J5GACTU | KEMET | Yes | Active, 194,312 |
 | C0603C689D5GACTU | KEMET | Yes | Active, 4,324 |
@@ -1173,6 +1310,7 @@ The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets
 | GCM188R71H472KA37D | Murata Electronics | Yes | Active, 308,760 |
 | GCM21BR71H105KA03L | Murata Electronics | Yes | Active, 109,691 |
 | GCM31CR71E475KA55K | Murata Electronics | Yes | Active, 28,770 |
+| GCM32ER71A226KE12L | Murata Electronics | No | not read; LCSC and RS list stock, Future says Active (search extracts, 2026-12-23: UNVERIFIED) |
 | GRM1555C1H150JA01D | Murata Electronics | Yes | Active, 53,245 |
 | GRM155R71C104KA88D | Murata Electronics | Yes | Active, 10,910,223 |
 | GRM188R71H224KAC4D | Murata Electronics | Yes | Active, 60,518 |
@@ -1180,7 +1318,6 @@ The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets
 | GRM21BZ71C106KE15L | Murata Electronics | Yes | Active, 16,353 |
 | GRM31C5C1H154JE02L | Murata Electronics | Yes | Active, 8,425 |
 | GRM31CR71E106KA12L | Murata Electronics | Yes | Active, 58,048 |
-| GRM32ER71E226KE15L | Murata Electronics | No | Active, 29,820 |
 | HFBR-1414TZ | Broadcom | No | Active, 3,020 |
 | HFBR-2412TZ | Broadcom | No | Active, 1,998 |
 | HRG3216P-3400-B-T1 | Susumu | No | Active, 750 |
@@ -1207,6 +1344,8 @@ The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets
 | RC0603FR-0710RL | YAGEO | Yes | Active, 30,930 |
 | RC0603FR-07120RL | YAGEO | Yes | Active, 586,212 |
 | RC0603FR-07180KL | YAGEO | Yes | Active, 96,094 |
+| RC0603FR-071K24L | YAGEO | Yes | not read: UNVERIFIED |
+| RC0603FR-071K4L | YAGEO | Yes | not read: UNVERIFIED |
 | RC0603FR-071KL | YAGEO | Yes | Active, 915,000 |
 | RC0603FR-071M21L | YAGEO | Yes | Active, 198,172 |
 | RC0603FR-071ML | YAGEO | Yes | Active, 1,082,860 |
@@ -1216,20 +1355,30 @@ The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets
 | RC0603FR-072K15L | YAGEO | Yes | Active, 2,134 |
 | RC0603FR-072K2L | YAGEO | Yes | Active, no stock figure |
 | RC0603FR-072ML | YAGEO | Yes | Active, 66,432 |
+| RC0603FR-0731K6L | YAGEO | Yes | not read: UNVERIFIED |
 | RC0603FR-0732K4L | YAGEO | Yes | Active, 32,430 |
 | RC0603FR-0733KL | YAGEO | Yes | Active, 253,330 |
 | RC0603FR-07390KL | YAGEO | Yes | Active, 34,443 |
+| RC0603FR-073K74L | YAGEO | Yes | not read: UNVERIFIED |
 | RC0603FR-073K83L | YAGEO | Yes | Active, 94,171 |
 | RC0603FR-0746K4L | YAGEO | Yes | Active, 465,909 |
 | RC0603FR-07470RL | YAGEO | Yes | Active, 1,017,924 |
+| RC0603FR-074K42L | YAGEO | Yes | not read: UNVERIFIED |
+| RC0603FR-074K53L | YAGEO | Yes | not read: UNVERIFIED |
+| RC0603FR-074K64L | YAGEO | Yes | not read: UNVERIFIED |
 | RC0603FR-074K7L | YAGEO | Yes | Active, 1,704,139 |
 | RC0603FR-0752K3L | YAGEO | Yes | Active, 9,706 |
 | RC0603FR-075K1L | YAGEO | Yes | Active, 1,106,823 |
 | RC0603FR-07604RL | YAGEO | Yes | Active, 219,619 |
+| RC0603FR-076K8L | YAGEO | Yes | not read: UNVERIFIED |
 | RC0603FR-0786K6L | YAGEO | Yes | Active, no stock figure |
+| RC0603FR-078K66L | YAGEO | Yes | not read: UNVERIFIED |
 | RC0603FR-07909KL | YAGEO | Yes | Active, 59,502 |
 | RC0603FR-0790K9L | YAGEO | Yes | Active, 760,000 |
 | RC0603FR-0793K1L | YAGEO | Yes | Active, 29,080 |
+| RC1206FR-071K4L | YAGEO | Yes | not read: UNVERIFIED |
+| RC1206FR-072K2L | YAGEO | Yes | not read: UNVERIFIED |
+| RC2010FK-07390RL | YAGEO | Yes | Active, no stock on 2026-12-23 (a search extract); any 390 ohm 1 % 2010 of 0.75 W |
 | RC2010FK-0743RL | YAGEO | Yes | Active, no stock figure |
 | RJHSE5380 | Amphenol ICC | No | Active, 230 |
 | RP2354A | Raspberry Pi | No | listed as SC1511-A4, Active, 4,385 |
@@ -1238,6 +1387,7 @@ The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets
 | SMBJ12A-E3/52 | Vishay General Semiconductor | No | Active, 30,655 |
 | SRP3212A-2R2M | Bourns | No | Active, 21,452 |
 | TLV3502AIDCNR | Texas Instruments | No | Active, no stock figure |
+| TLV9024PWR | Texas Instruments | No | no stock on 2026-12-23 (a search extract: UNVERIFIED). Approved alternate: TLV9024QPWRQ1, the same part qualified for cars |
 | TPS2553DBVR | Texas Instruments | No | Active, no stock figure |
 | TPS62913RPUR | Texas Instruments | No | Active, 2,662 |
 | TPS65131RGER | Texas Instruments | No | Active, 298 |
@@ -1282,15 +1432,15 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     from In1.Cu, so a trace there takes its return mostly in In3.Cu's supply fill: the analog signals
     keep to F.Cu and B.Cu, each 0.12 mm from an AGND plane (a DRC rule, `board_rules.py`).
   - **The grounds**: In1.Cu and In4.Cu are each split alike, AGND (left) and GND (right), through
-    the booth header's spare pin 6 (Task 15e: its analog pins 7 and 8 at its left end, its digital
-    pins 1 to 5 at its right); they meet only at NT301, the star point at the ADC's corner, and AGND
+    the booth header's spare pin 5 (its analog pins 6 to 9 at its left end, its digital
+    pins 1 to 4 at its right); they meet only at NT301, the star point at the ADC's corner, and AGND
     meets the case only at NT302 beside it, with H301, the case stud. Every net that crosses the split
-    crosses within 6 mm of NT301 (gen_pcb.CORRIDOR; the hardware review's I-5, Task 15e): the gap
+    crosses within 6 mm of NT301, 8 mm on its rear side (gen_pcb.CORRIDOR, CORRIDOR_REAR; the hardware review's I-5, Task 15e): the gap
     elsewhere is a keep-out for every net (SPLIT_FRONT, SPLIT_REAR), which the router and DRC hold,
-    and `tests/test_layout.py` checks every track and via. Six millimetres either side: about twenty
-    nets cross (the ADC's eight lines, +3V3, +-14 V to the analog regulators, the phantom senses, the
+    and `tests/test_layout.py` checks every track and via. About twenty
+    nets cross (the ADC's eight lines, the lever's fault line, +3V3, +-14 V to the analog regulators, the phantom senses, the
     comparators' outputs, CASE), which at the router's 0.15 mm lines and 0.6 mm vias on three layers
-    want about 12 mm; a crossing's return then detours at most about 6 mm to the star point, against
+    want about 14 mm; a crossing's return then detours at most about 8 mm to the star point, against
     the 28 to 63 mm the review measured before.
   - **Panelization** (the review's M-13, Task 15e): the panel connectors overhang the front edge (the
     BNCs' courtyards 21 mm past it) and the USB receptacle, the bays' connector and the status LED's
@@ -1416,6 +1566,26 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     none now); PD1_CMP's and PD2_CMP's crossings, U502's hysteresis joins and U104's compensation net are
     laid by `gen_pcb.py`, not by the router; C507, C508, D103 to D105 and R122 added. CONVST is 99.9 mm with
     6 vias (118.7 mm with 7 before).
+    The booth pass (2026-12-23) placed the lever's and button's new parts and routed again. Full trials: 3, 6 and 0 open.
+    What the first ones taught is now in the generator: the split's opening reaches 8 mm to the rear of NT301
+    (`gen_pcb.CORRIDOR_REAR`; 6 mm to the front as before); the lever's faults share one line, so one net fewer crosses;
+    each signal pin of U901 and U903 has a via of its own under the body (`fanout.body_escapes`); and the comparators'
+    nets are routed as a third group before the rest (`route_pcb.FIRST`). After the router, `route_pcb.spread` moves a sensitive
+    track that `coupling.py` finds beside a noisy one, only where DRC then finds nothing new: it moved one, MIC1_PH_I away from EXP_MOSI.
+    `--finish FILE` makes a trial the committed board if the placement is still the one it was routed from; the third
+    trial was made so. The board: no DRC error, no open connection, schematic parity, no dangling copper, no
+    noisy trace beside a sensitive one.
+    The two phantom sense lines now run some 65 mm beside ADC_MIC1 (MIC1_PHI_OUT 0.15 mm from it, MIC2_PHI_OUT 0.3 to 0.4 mm; under
+    7 mm before), which `coupling.py` allows: both are slow. What that costs (ARITH): 30 pF/m between two such lines, taken high, is 2 pF; into
+    10 ohm at 20 kHz, taken high for the OPA2197 that drives ADC_MIC1 directly, it passes 2.3 millionths, so even a full 3.3 V
+    swing on the sense line would add 8 uV at the converter's pin. Test A1 looks for it (XH-087).
+    CONVST: 76.0 mm with 4 vias, 3.2 mm of it before R213 (99.9 mm with 6 before). ADC_SCLK: 64.3 mm with 4, 3.2 mm of it
+    before R214 (78.2 mm with 6). The lengths leave out the vias.
+  - **Thermal relief at the RP2354A** (XH-062, the booth pass): each 0402 there meets GND and +3V3 through a track of 0.25 mm
+    at most, about its other pad's width, and its via stays where it was, so its decoupling path is no longer. `fanout.stub_width` draws
+    it, `route_pcb.relieve` narrows any wider track the router adds, and `tests/test_layout.py` holds it.
+  - **Names**: each board has one silkscreen line on its front: "wl-xmultitap rev A", "wl-xmultitap ambient rev A",
+    "wl-xmultitap stand-in rev A".
   - **The EMC check** (kicad-happy 2.1.0, on the routed board; Task 15e's run, 87 findings against
     Task 15d's 92): no ADC digital line off its plane; no BNC, XLR or booth-header ESD finding
     (ES-001 gone: the booth's ESD parts now stand at J901's pins, XH-055 closed); the USB pair on
@@ -1434,7 +1604,10 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     via within 3 mm (ES-002); P14_VIN, ADC_JOYX and MIC2_COLD near the board's edge (BE-001), and
     EXP_SCLK near J201 (CK-003), from the wider board's new placement; RP-001's list of nets without
     a ground via within 1 mm of a layer change moved with the routing (22 nets, as before). The
-    rest is as Task 15e found it.
+    rest is as Task 15e found it. The booth pass's run: 92 findings, against 89 on the board before it, none of a new kind. RP-001
+    lists 22 nets again, one of them an error (two before). BE-001 names ADC_CONVST, ADC_CS, ADC_BUSY and ADC_PD1 within 0.12 mm of
+    "the board edge"; all four run more than 40 mm from every edge of the outline, so the tool misreads
+    something else as the edge. D904, the lever position's ESD part, has one ground via within 3 mm (ES-002), as the others have.
 - **The ambient sensor's board** (34 x 34 mm, two layers): the RJ45 at one corner, the OPT4001 on
   the opposite edge, a GND pour on B.Cu. Routed, DRC clean.
 - **The stand-in's adapter** (64 x 80 mm, two layers): the four fiber ports on the front edge, the

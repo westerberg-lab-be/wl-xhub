@@ -50,12 +50,12 @@ HUB_SHEETS = (sheet_power, sheet_mcu, sheet_adc, sheet_link, sheet_edges, sheet_
 
 SYM_LIB_TABLE = """(sym_lib_table
 \t(version 7)
-\t(lib (name "wl-xhub") (type "KiCad") (uri "${KIPRJMOD}/../lib/wl-xhub.kicad_sym") (options "") (descr "wl-xhub's own symbols, hardware/gen/hub_lib.py"))
+\t(lib (name "wl-xmultitap") (type "KiCad") (uri "${KIPRJMOD}/../lib/wl-xmultitap.kicad_sym") (options "") (descr "the board's own symbols, hardware/gen/hub_lib.py"))
 )
 """
 FP_LIB_TABLE = """(fp_lib_table
 \t(version 7)
-\t(lib (name "wl-xhub") (type "KiCad") (uri "${KIPRJMOD}/../lib/wl-xhub.pretty") (options "") (descr "wl-xhub's own footprints, hardware/gen/hub_lib.py"))
+\t(lib (name "wl-xmultitap") (type "KiCad") (uri "${KIPRJMOD}/../lib/wl-xmultitap.pretty") (options "") (descr "the board's own footprints, hardware/gen/hub_lib.py"))
 )
 """
 
@@ -102,8 +102,8 @@ def build() -> dict[Path, str]:
 
 def library() -> dict[Path, str]:
     lib = HARDWARE / "lib"
-    out = {lib / "wl-xhub.kicad_sym": hub_lib.library_text()}
-    out.update({lib / "wl-xhub.pretty" / name: text for name, text in hub_lib.footprints().items()})
+    out = {lib / "wl-xmultitap.kicad_sym": hub_lib.library_text()}
+    out.update({lib / "wl-xmultitap.pretty" / name: text for name, text in hub_lib.footprints().items()})
     return out
 
 

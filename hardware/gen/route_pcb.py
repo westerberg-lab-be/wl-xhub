@@ -1,6 +1,7 @@
 """Route a board that gen_pcb.py places, and write the committed board (the plan's Task 15).
 
     python3 hardware/gen/route_pcb.py hub|amb|standin --krt DIR [--krt-python PY] [--try FILE]
+    python3 hardware/gen/route_pcb.py hub --krt DIR --finish FILE          # a trial, made the committed board
     python3 hardware/gen/route_pcb.py hub --freerouting JAR --try FILE     # a Freerouting trial
 
 The routing is KiCadRoutingTools' (MIT, https://github.com/drandyhaas/KiCadRoutingTools), its router
@@ -37,10 +38,15 @@ import tempfile
 import uuid as uuid_mod
 from pathlib import Path
 
+import numpy as np
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import coupling  # noqa: E402
+import fanout  # noqa: E402
 import gen_pcb  # noqa: E402
+import kicad_pcb  # noqa: E402
 
 HARDWARE = HERE.parent
 # Every net, no rule relaxed, and no via in a pad or its paste opening (solder would wick down it):
@@ -72,9 +78,14 @@ FREEROUTING_JAR_SHA256 = "a2929fe37767a71d119f52ac99a1615a9aa2b0538742fa514ddafd
 # cross there: the ADC's bus to the MCU, the chassis net CASE and the phantom senses (trials 8 and 9,
 # taking them with the rest, left ADC_BUSY's escape boxed in by the supplies' vias and CASE's two
 # halves apart; trial 10, taking them before the supplies, left +14V no way through).
+# Last, the booth's comparators (the booth pass): U901's and U903's 0.65 mm pins, taken with the rest, were
+# boxed in by it (five of that trial's six open nets; the sixth, MIC1_SKP, goes with them).
 FIRST = {"hub": [["+14V", "-14V", "+5V_A", "+12V_A", "-12V_A"],
-                 ["ADC_BUSY", "ADC_CS", "ADC_DOUTA", "ADC_DOUTB", "ADC_FRSTDATA", "ADC_RESET", "ADC_SCLK",
-                  "CONVST", "CASE", "MIC1_PHI_OUT", "MIC2_PHI_OUT"]], "amb": [], "standin": []}
+                 ["ADC_BUSY", "ADC_CS", "ADC_DOUTA", "ADC_DOUTB", "ADC_FRSTDATA", "ADC_RESET", "ADC_SCLK", "ADC_SCLK_A",
+                  "CONVST", "ADC_CONVST", "BOOTH_FAULT_N", "CASE", "MIC1_PHI_OUT", "MIC2_PHI_OUT"],
+                 ["BUTTON_LEVEL", "BUTTON_V78", "BUTTON_V12", "BUTTON_V18", "BUTTON_N", "BUTTON_FAULT_N", "LEVER_PRESENT_N",
+                  "BUTTON_PRESENT_N", "LEVER_LEVEL", "LEVER_V93", "LEVER_V50", "LEVER_V07", "SUPPLY_VMAX", "SUPPLY_VMIN",
+                  "BOOTH_VIN_LOW", "MIC1_SKP"]], "amb": [], "standin": []}
 FREEROUTING_VERSION = "2.6.0"
 FREEROUTING_ARGS = [
     "--router.autorouter.max_passes=100",
@@ -171,7 +182,7 @@ def _bridge_via(text: str, uuid: str) -> str | None:
     stub and the router's track 0.06 mm apart under it)."""
     u = text.find(f'(uuid "{uuid}")')
     start = text.rfind("\t(via", 0, u)
-    if u < 0 or start < 0:
+    if u < 0 or start < 0 or "\n\t(" in text[start:u]:  # the uuid is another item's, after that via
         return None
     m = re.match(r'\t\(via\s+\(at ([-\d.]+) ([-\d.]+)\)\s+\(size ([\d.]+)\)[^\t]*(?:\t\t[^\n]*\n)*?\t\t\(net ("[^"]*"|\d+)\)',
                  text[start:u])
@@ -193,41 +204,45 @@ def _bridge_via(text: str, uuid: str) -> str | None:
     return text[:start] + add + text[start:]
 
 
-def _trim_stub(text: str, uuid: str) -> str | None:
-    """`text` with the track `uuid` cut back from its loose end to the nearest place where another track
-    of its net and layer ends on its center line, or a via of its net stands (within 0.05 mm); None if
+def _trim_stub(text: str, uuid: str) -> list[str]:
+    """Each `text` with the track `uuid` cut back from its loose end to the nearest place where another track
+    of its net and layer ends on its center line (within 0.05 mm), or a via of its net holds the track's
+    whole new end in its copper (the booth pass: BAY_A_SENSE's stub ran 0.08 mm beside its via's center); none if
     `uuid` is no straight track, or neither end is loose, or nothing joins it part way. For a track the
-    connection runs through, but not to its end (Task 15h: the router joined I2C_SDA's fan-out lane
+    connection runs through, but not to its end: one text for each end that may be the loose one, since
+    a pad may hold the other (the caller asks DRC which opens nothing) (Task 15h: the router joined I2C_SDA's fan-out lane
     0.27 mm short of the lane's end)."""
-    seg = re.compile(r'\t\(segment\s+\(start ([-\d.]+) ([-\d.]+)\)\s+\(end ([-\d.]+) ([-\d.]+)\)\s+\(width [\d.]+\)'
+    seg = re.compile(r'\t\(segment\s+\(start ([-\d.]+) ([-\d.]+)\)\s+\(end ([-\d.]+) ([-\d.]+)\)\s+\(width ([\d.]+)\)'
                      r'(?:\s+\(locked yes\))?\s+\(layer "([^"]+)"\)\s+\(net ("[^"]*"|\d+)\)\s+\(uuid "([^"]+)"\)')
     segs = list(seg.finditer(text))
-    me = next((s for s in segs if s.group(7) == uuid), None)
+    me = next((s for s in segs if s.group(8) == uuid), None)
     if me is None:
-        return None
+        return []
+    out = []
     ends = [(float(me.group(1)), float(me.group(2))), (float(me.group(3)), float(me.group(4)))]
-    layer, net = me.group(5), me.group(6)
-    joins = [(float(s.group(i)), float(s.group(i + 1))) for s in segs for i in (1, 3)
-             if s is not me and s.group(5) == layer and s.group(6) == net]
+    layer, net, half = me.group(6), me.group(7), float(me.group(5)) / 2
+    joins = [(float(s.group(i)), float(s.group(i + 1)), 0.05) for s in segs for i in (1, 3)
+             if s is not me and s.group(6) == layer and s.group(7) == net]
     for v in re.finditer(r"^\t\(via\b.*?^\t\)", text, re.M | re.S):
         if f"(net {net})" in v.group(0):
             x, y = re.search(r"\(at ([-\d.]+) ([-\d.]+)\)", v.group(0)).groups()
-            joins.append((float(x), float(y)))
+            size = float(re.search(r"\(size ([\d.]+)\)", v.group(0)).group(1))
+            joins.append((float(x), float(y), max(0.05, size / 2 - half)))
     length = math.dist(*ends)
     for loose, kept in (ends, ends[::-1]):
         along = []  # each join's distance from the loose end, if it lies on the track
-        for x, y in joins:
+        for x, y, reach in joins:
             s = ((x - loose[0]) * (kept[0] - loose[0]) + (y - loose[1]) * (kept[1] - loose[1])) / length
             off = abs((x - loose[0]) * (kept[1] - loose[1]) - (y - loose[1]) * (kept[0] - loose[0])) / length
-            if off <= 0.05 and -0.05 <= s <= length + 0.05:
+            if off <= reach and -0.05 <= s <= length + 0.05:
                 along.append(s)
         if along and 0.05 < min(along) < length - 0.05:
             f = min(along) / length
             x, y = (round(loose[i] + f * (kept[i] - loose[i]), 4) for i in (0, 1))
             which = ("start", loose) if loose == ends[0] else ("end", loose)
             i = {"start": 1, "end": 3}[which[0]]
-            return text[:me.start(i)] + f"{x:.10g} {y:.10g}" + text[me.end(i + 1):]
-    return None
+            out.append(text[:me.start(i)] + f"{x:.10g} {y:.10g}" + text[me.end(i + 1):])
+    return out
 
 
 def prune_dangling(board_file: Path, work: Path) -> int:
@@ -263,13 +278,13 @@ def prune_dangling(board_file: Path, work: Path) -> int:
                     # a via the connection runs through on one layer only: its tracks bridged under it
                     # or a track it runs through but not to the end: its loose end cut back
                     bridged = _bridge_via(keep, uuid)
-                    text = _drop_items(bridged, {uuid})[0] if bridged else _trim_stub(keep, uuid)
-                    if text:
+                    for text in [_drop_items(bridged, {uuid})[0]] if bridged else _trim_stub(keep, uuid):
                         board_file.write_text(text)
-                    if not text or len(_drc(board_file, rpt)["unconnected_items"]) > held:
-                        board_file.write_text(keep)
+                        if len(_drc(board_file, rpt)["unconnected_items"]) <= held:
+                            n += k
+                            break
                     else:
-                        n += k
+                        board_file.write_text(keep)
                 else:
                     n += k
             if not n:
@@ -333,6 +348,133 @@ def prune_narrow(board_file: Path, work: Path) -> int:
     return total
 
 
+# The 0402s round the RP2354A whose pads on a plane keep thermal relief (XH-062), and those planes' nets.
+RELIEVED = re.compile(r"C2(0\d|1[0-8])|R201|R213|R214")
+RELIEVED_NETS = {"GND", "+3V3"}
+
+
+def relieve(text: str) -> tuple[str, int]:
+    """`text` with each F.Cu track of a plane's net that touches a pad of a RELIEVED part narrowed to
+    fanout.RELIEF: the generator's own stubs are that width, and the router lays its class's wider track
+    over them. Narrowing a track moves no edge outward, so it keeps every clearance it kept."""
+    pads = []  # (net, x, y, half width, half height)
+    for f in re.findall(r"^\t\(footprint .*?^\t\)", text, re.M | re.S):
+        if not RELIEVED.fullmatch(re.search(r'"Reference" "([^"]+)"', f).group(1)):
+            continue
+        x, y, r = (float(v or 0) for v in re.search(r"^\t\t\(at ([-\d.]+) ([-\d.]+)(?: ([-\d.]+))?\)", f, re.M).groups())
+        for pad in re.findall(r"^\t\t\(pad .*?^\t\t\)", f, re.M | re.S):
+            net = re.search(r'\(net (?:\d+ )?"([^"]*)"\)', pad)
+            if not net or net.group(1) not in RELIEVED_NETS:
+                continue
+            lx, ly = map(float, re.search(r"\(at ([-\d.]+) ([-\d.]+)", pad).groups())
+            w, h = map(float, re.search(r"\(size ([\d.]+) ([\d.]+)\)", pad).groups())
+            if max(w, h) > fanout.SMALL_PAD:
+                continue
+            px, py = kicad_pcb.place_point(x, y, r, lx, ly)
+            pads.append((net.group(1), px, py, *((h, w) if round(r) % 180 else (w, h))))
+    n = 0
+
+    def narrow(m: re.Match) -> str:
+        nonlocal n
+        ax, ay, bx, by, w = (float(m.group(i)) for i in (2, 3, 4, 5, 7))
+        if w <= fanout.RELIEF:
+            return m.group(0)
+        length2 = (bx - ax) ** 2 + (by - ay) ** 2
+        for net, px, py, pw, ph in pads:
+            if net != m.group(9):
+                continue
+            s = max(0.0, min(1.0, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / length2)) if length2 else 0.0
+            if abs(ax + s * (bx - ax) - px) <= (pw + w) / 2 and abs(ay + s * (by - ay) - py) <= (ph + w) / 2:
+                n += 1
+                return f"{m.group(1)}{m.group(6)}{fanout.RELIEF:g}{m.group(8)}"
+        return m.group(0)
+
+    seg = re.compile(r'(\t\(segment\s+\(start ([-\d.]+) ([-\d.]+)\)\s+\(end ([-\d.]+) ([-\d.]+)\))(\s+\(width )([\d.]+)'
+                     r'(\)(?:\s+\(locked yes\))?\s+\(layer "F\.Cu"\)\s+\(net (?:\d+ )?"([^"]*)"\))')
+    return seg.sub(narrow, text), n
+
+
+SPREAD_STEPS = [round(0.2 * k, 1) for k in range(1, 8)]  # how far a coupled track's ends move, mm
+
+
+def spread(board_file: Path, work: Path) -> int:
+    """Move aside each sensitive track that coupling.py finds too long beside a noisy one (the router does not
+    know that rule): the run between its ends is redrawn parallel to itself, joined to them by short
+    tracks along the board's axes, at the least step that clears the finding and that DRC accepts with no new
+    error and no new open. Returns how many moved; what no step clears stays, and tests/test_coupling.py
+    reports it. The hub only."""
+    sys.path.insert(0, str(HARDWARE.parent / "tests"))
+    import test_layout
+
+    def score(rpt):
+        return sum(v["severity"] == "error" for v in rpt["violations"]), len(rpt["unconnected_items"])
+
+    rpt, moved = work / "spread.json", 0
+    seg = re.compile(r'^\t\(segment\s+\(start ([-\d.]+) ([-\d.]+)\)\s+\(end ([-\d.]+) ([-\d.]+)\)\s+\(width ([\d.]+)\)'
+                     r'(?:\s+\(locked yes\))?\s+\(layer "([^"]+)"\)\s+\(net "([^"]*)"\)\s+\(uuid "[^"]+"\)\s+\)\n', re.M)
+    held = score(_drc(board_file, rpt))
+    for finding in coupling.findings(test_layout.read_board(board_file)):
+        net = finding.split(" ", 1)[0]
+        layer = re.search(r"mm on (\S+),", finding).group(1)
+        x, y = map(float, re.search(r"\(([-\d.]+), ([-\d.]+)\)", finding).groups())
+        before = board_file.read_text()
+        n = len(coupling.findings(test_layout.read_board(board_file)))
+
+        def off(m):  # the finding's point from the track
+            a, b = (float(m[1]), float(m[2])), (float(m[3]), float(m[4]))
+            return float(fanout.seg_dist(np.array([[x, y]]), np.array([a]), np.array([b]))[0][0])
+
+        me = min((m for m in seg.finditer(before) if m[7] == net and m[6] == layer), key=off)
+        a, b = (float(me[1]), float(me[2])), (float(me[3]), float(me[4]))
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        tries = []
+        for s in SPREAD_STEPS:
+            for u in ((s, 0.0), (-s, 0.0), (0.0, s), (0.0, -s)):
+                for v in ((s, 0.0), (-s, 0.0), (0.0, s), (0.0, -s)):
+                    ex, ey = dx + v[0] - u[0], dy + v[1] - u[1]
+                    if abs(ex * dy - ey * dx) < 1e-6 and ex * dx + ey * dy > 0 and abs(u[0] * dy - u[1] * dx) > 1e-6:
+                        tries.append(((a[0] + u[0], a[1] + u[1]), (b[0] + v[0], b[1] + v[1])))
+        for a1, b1 in tries:
+            new = "".join(f'\t(segment\n\t\t(start {p[0]:.10g} {p[1]:.10g})\n\t\t(end {q[0]:.10g} {q[1]:.10g})\n'
+                          f'\t\t(width {me[5]})\n\t\t(layer "{layer}")\n\t\t(net "{net}")\n'
+                          f'\t\t(uuid "{uuid_mod.uuid4()}")\n\t)\n' for p, q in ((a, a1), (a1, b1), (b1, b)))
+            board_file.write_text(before[:me.start()] + new + before[me.end():])
+            if len(coupling.findings(test_layout.read_board(board_file))) < n:
+                got = score(_drc(board_file, rpt, refill=True))
+                if got[0] <= held[0] and got[1] <= held[1]:
+                    moved += 1
+                    break
+        else:
+            board_file.write_text(before)
+    return moved
+
+
+def finish(board: str, out: Path, work: Path) -> None:
+    """What follows the router's own runs and the fill: prune, and on the hub spread, then prune again."""
+    print(f"pruned {prune_narrow(out, work)} narrow tracks the net does not need")
+    print(f"pruned {prune_dangling(out, work)} dangling vias and track stubs")
+    if board == "hub" and (moved := spread(out, work)):
+        print(f"moved {moved} sensitive tracks away from noisy ones (coupling.py)")
+        print(f"pruned {prune_dangling(out, work)} more")
+
+
+def commit(board: str, out: Path, placed: str, krt: Path) -> None:
+    """Make the routed board `out` the committed one, and say in route.json how it was made."""
+    head = subprocess.run(["git", "-C", str(krt), "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
+    dest = HARDWARE / board / f"{board}.kicad_pcb"
+    shutil.copy(out, dest)
+    stamp = {
+        "router": "KiCadRoutingTools py_router/route.py",
+        "router_commit": head.stdout.strip(),
+        "router_args": ROUTER_ARGS + LAYERS[board],
+        "routed_first": FIRST[board],
+        "placed_sha256": hashlib.sha256(placed.encode()).hexdigest(),
+        "zones_filled_by": "kicad-cli pcb drc --refill-zones --save-board",
+    }
+    (HARDWARE / board / "route.json").write_text(json.dumps(stamp, indent=2) + "\n")
+    print(f"wrote {dest.relative_to(HARDWARE.parent)}")
+
+
 def route(board: str, krt: Path, python: str, scratch: Path | None = None) -> int:
     """Route `board`; write the committed board and route.json, or with `scratch` only that file."""
     placed = gen_pcb.build(board)
@@ -378,34 +520,23 @@ def route(board: str, krt: Path, python: str, scratch: Path | None = None) -> in
         # The project files the router may have rewritten go back to ours before KiCad fills.
         for name in (f"{board}.kicad_pro", f"{board}.kicad_dru"):
             shutil.copy(HARDWARE / board / name, out.parent / name)
+        if board == "hub":
+            text, relieved = relieve(out.read_text())
+            out.write_text(text)
+            print(f"narrowed {relieved} tracks at the RP2354A's small parts (XH-062)")
         fill = subprocess.run(["kicad-cli", "pcb", "drc", "--refill-zones", "--save-board", "-o",
                                str(work / "fill.rpt"), str(out)], capture_output=True, text=True)
         if fill.returncode not in (0, 5):
             print(fill.stdout, fill.stderr)
             return 1
-        narrow = prune_narrow(out, work)
-        print(f"pruned {narrow} narrow tracks the net does not need")
-        pruned = prune_dangling(out, work)
-        print(f"pruned {pruned} dangling vias and track stubs")
+        finish(board, out, work)
         if scratch is not None:
             shutil.copy(out, scratch)
+            Path(scratch).with_suffix(".sha256").write_text(hashlib.sha256(placed.encode()).hexdigest() + "\n")
             shutil.copy(work / "route.log", Path(scratch).with_suffix(".log"))
             print(f"wrote {scratch} (a trial: not the committed board)")
             return 0
-        commit = subprocess.run(["git", "-C", str(krt), "rev-parse", "HEAD"], capture_output=True,
-                                text=True, check=True).stdout.strip()
-        dest = HARDWARE / board / f"{board}.kicad_pcb"
-        shutil.copy(out, dest)
-        stamp = {
-            "router": "KiCadRoutingTools py_router/route.py",
-            "router_commit": commit,
-            "router_args": ROUTER_ARGS + LAYERS[board],
-            "routed_first": FIRST[board],
-            "placed_sha256": hashlib.sha256(placed.encode()).hexdigest(),
-            "zones_filled_by": "kicad-cli pcb drc --refill-zones --save-board",
-        }
-        (HARDWARE / board / "route.json").write_text(json.dumps(stamp, indent=2) + "\n")
-        print(f"wrote {dest.relative_to(HARDWARE.parent)}")
+        commit(board, out, placed, krt)
     return 0
 
 
@@ -416,6 +547,8 @@ def main(argv=None) -> int:
     ap.add_argument("--krt-python", default=sys.executable, help="a Python with numpy, scipy and shapely")
     ap.add_argument("--try", dest="scratch", type=Path, metavar="FILE",
                     help="write the routed board to FILE only (a trial; a board in UNROUTABLE needs it)")
+    ap.add_argument("--finish", type=Path, metavar="FILE",
+                    help="take a board --try wrote from the present placement, finish it and commit it")
     ap.add_argument("--freerouting", type=Path, metavar="JAR",
                     help="a trial with Freerouting's jar instead (needs --try)")
     ap.add_argument("--kicad-python", default="/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework"
@@ -430,6 +563,18 @@ def main(argv=None) -> int:
         return 2
     if a.krt is None:
         ap.error("--krt is required")
+    if a.finish:
+        placed = gen_pcb.build(a.board)
+        if a.finish.with_suffix(".sha256").read_text().strip() != hashlib.sha256(placed.encode()).hexdigest():
+            ap.error(f"{a.finish} was routed from another placement: route again")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / f"{a.board}.kicad_pcb"
+            shutil.copy(a.finish, out)
+            for ext in ("kicad_pro", "kicad_dru"):
+                shutil.copy(HARDWARE / a.board / f"{a.board}.{ext}", out.with_suffix(f".{ext}"))
+            finish(a.board, out, Path(tmp))
+            commit(a.board, out, placed, a.krt.resolve())
+        return 0
     return route(a.board, a.krt.resolve(), a.krt_python, a.scratch)
 
 

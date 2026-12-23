@@ -6,7 +6,7 @@ wl-xhub bench: pack swap, bay B pulled
 * Sheet power, the pack swap (design section 9): bay B supplies (it is the higher pack) and is pulled
 * at 2m; bay A stays, at each of 7.2, 6.6 V. To 10 ms.
 * Each pack 0.2 ohm inside and its cable's fuse and resistor, 0.441 ohm.
-* Loads per rail (mA, LOADS): +3V3 125.5, +5V0 471, +12V_A 31.4, -12V_A 31.4, +12V_PH 9.9, +5V_A 24.52.
+* Loads per rail (mA, LOADS): +3V3 129.5, +5V0 321, +12V_A 62.4, -12V_A 31.4, +12V_PH 9.9, +5V_A 25.22.
 *
 * Parts and the model each runs on (resistors, capacitors and inductors are ideal, at their drawn value):
 *   D101 DFLS140 (D_Schottky): stand-in D_SCHOTTKY_SI
@@ -139,12 +139,12 @@ Rcontact contact_A N_BAY_A 1m
 * The full estimated load (LOADS in gen_benches.py): constant currents while each rail is above
 * half its set point, falling in proportion below that (so the operating point can be found;
 * the test holds every rail far above its knee).
-Bload_P3V3 N_P3V3 0 I = 0.1255 * min(max(V(N_P3V3) / 1.65, 0), 1)
-Bload_P5V0 N_P5V0 0 I = 0.471 * min(max(V(N_P5V0) / 2.492, 0), 1)
-Bload_P12V_A N_P12V_A 0 I = 0.0314 * min(max(V(N_P12V_A) / 6.02373, 0), 1)
+Bload_P3V3 N_P3V3 0 I = 0.1295 * min(max(V(N_P3V3) / 1.65, 0), 1)
+Bload_P5V0 N_P5V0 0 I = 0.321 * min(max(V(N_P5V0) / 2.492, 0), 1)
+Bload_P12V_A N_P12V_A 0 I = 0.0624 * min(max(V(N_P12V_A) / 6.02373, 0), 1)
 Bload_M12V_A N_M12V_A 0 I = -0.0314 * min(max(V(N_M12V_A) / -6.07775, 0), 1)
 Bload_P12V_PH N_P12V_PH 0 I = 0.0099 * min(max(V(N_P12V_PH) / 6.02373, 0), 1)
-Bload_P5V_A N_P5V_A 0 I = 0.02452 * min(max(V(N_P5V_A) / 2.53128, 0), 1)
+Bload_P5V_A N_P5V_A 0 I = 0.02522 * min(max(V(N_P5V_A) / 2.53128, 0), 1)
 
 .control
 set wr_singlescale

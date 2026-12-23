@@ -12,6 +12,9 @@ v1.2 frame has been sent, these changes go into v1.2 itself.
 the joystick's and lever's anti-alias is the ADC's own filter (§5.3, §5.6); the photodiodes' TIA and
 filter values and the whole path's response at 10 kHz (§5.4). Details in `docs/hardware/parts.md`,
 "Front ends".
+**Amended 2026-12-23 (the final review's finding 1):** the lever's and button's circuit (§5.6): each input is
+watched for its own cable's faults, so a fault of one no longer voids the other (§8.8, §11). The link's format is
+unchanged.
 **Sources:** the PI's decisions in the 2026-12-19 brainstorm, the link format v0 as checked by
 wl-sync's designer that day, the input requirements collected since 2026-12-14, Earthworks' M23 G2
 data sheet, TI's OPT4001 data sheet, and the booth-fiber survey of 2026-12-14.
@@ -282,18 +285,19 @@ phantom feed and its sense").
   from the OPT4001 over I²C (§5.5), not from the ADC. So the eighth input is free, and the lever's
   position takes it. With it, every ADC input is used, and later channels come through the expansion
   header (§10).
-- **The lever's front end is the joystick's (§5.3) [call]:** input impedance ≥ 100 kΩ,
-  single-ended, referred to hub ground; anti-alias the ADC's own filter, as the joystick's (§5.3,
+- **The lever's front end is the joystick's (§5.3) [call]**, single-ended, referred to the hub's analog ground, but for its
+  load: **6.8 kΩ, not ≥ 100 kΩ**, so that a broken position wire falls to zero within microseconds; the
+  anti-alias is the ADC's own filter, as the joystick's (§5.3,
   Task 13), group delay ≤ 1 frame (20 µs); the
   conversion taken at the tick instant, with no digital filter (§6); protected against ±15 V and
   ESD at the connector. Its output must stay within −4.75 V to +5.0 V, as the joystick's must.
-  **[call]** The hub supplies the sensor, from the booth inputs' current-limited switch (below), at
+  **[call]** The hub supplies the sensor, from its own regulator (below), at
   no more than 5.0 V, so the position spans at most 0 V to +5.0 V, codes 0 to 32767: the span the
   defaults below assume. **Latency budget:** the joystick's, ≤ 100 µs from the sample instant to the
   board's DAC settled at the 99.9th percentile, through wl-sync's linear interpolator (§3), TARGET,
   test L4.
 - **Channel 8 not measured:** `0x8000`, the −5.0 V sentinel, while the lever plug's presence pin
-  reads open (reason 1, sensor absent) or the booth supply reports a fault (reason 2, sensor fault),
+  reads open (reason 1, sensor absent) or its fault line `BOOTH_FAULT_N` is low (below; reason 2, sensor fault),
   and **[call]** until both have read good for one whole lockout (§8.8), so a plug being pushed home
   does not flicker; also on an ADC fault (reason 4), as for every ADC channel.
 - **The pressed bit** comes from channel 8's code in each frame, through a comparator with
@@ -312,22 +316,37 @@ phantom feed and its sense").
   1638.4); a 0 in the block means these. Both are to be set again once a real lever's travel is
   measured.
 - **The connector [call]:** one locking connector on the hub's face (§10). For the lever: the
-  sensor's supply, its position output, a return, and a **presence pin**. For the button: the switch
-  contact, a return, and a presence pin. Each plug shorts its presence pin to the return inside its
-  shell. No plug, or a plug without that short, means **not measured**. A presence pin per input is
-  this document's [call], so a plug that carries one input leaves the other not measured; a plug
-  that carries both shorts both.
-- **The input circuit [call], the builder's in the schematic task (plan Task 13):** the button's
-  contact and both presence pins are protected digital inputs: a pull-up to a rail supplied through a
-  current-limited switch with a fault output, a series resistor, and ESD protection at the
-  connector, so a shorted or wet cable cannot pull down a hub rail or reach the MCU's pins. A closed
-  contact reads as pressed. The lever's sensor is supplied from the same switch, so a short in either
-  cable trips the one fault output. The sensor, the switch and their cables are insulated from any
+  sensor's supply, that supply's sense, its position output, a return, and a **presence pin**. For the button: the switch
+  contact, a return, and a presence pin. The button's presence wire joins its return at
+  the switch; the lever's presence and sense wires join its return and its supply at the sensor. One plug carries both inputs, or one. No plug means **not measured**. A presence pin per input is
+  this document's [call], so a plug that carries one input leaves the other not measured.
+- **Every failure of the booth's cable reads as not measured [call]** (§2; the final review's finding 1). The first circuit pulled
+  both inputs up to a supply the cable carries, through a current-limited switch whose fault output waits 3 to 11 ms (SLVS841G
+  p.7). A shorted or dead supply took the pull-ups down with it and read as a press for that long. **Two ways out were weighed.**
+  (A) Keep the pull-ups there and watch that supply with a fast comparator: it catches the supply's faults, and none of the button's
+  or the position's wires. (B) Take every input off the rail the cable can reach, and watch each wire for a level that no working sensor
+  gives. **B is built:** it covers each fault below, for two comparator chips and a regulator more, and gives the lever a clean supply as well.
+  - **The button is a supervised loop** from +3V3: 2.2 kΩ in the hub; 732 Ω in series and 5.9 kΩ across the contact at the switch.
+    Pressed is a quarter of +3V3, released three quarters. A comparator against the half makes `BUTTON_N` (low = pressed); two more, against an
+    eighth and seven eighths, make `BUTTON_FAULT_N` (low = shorted or open: not measured). A press costs no added time.
+  - **The lever's sensor must be ratiometric**, its output 10 to 90 % of its supply. The hub feeds it 4.97 V from a regulator of its own on
+    the analog side, behind a resistor that holds a shorted cable to 31 mA. The supply comes back on a sense wire. `BOOTH_FAULT_N`
+    is low while the position is outside 7 to 93 % of that, while the sensor's ground is lifted, and while the supply is outside about
+    4.4 to 5.5 V or about to fall: one line for the lever, since each means the same.
+  - **The rule for the firmware:** an input is not measured in a frame if its fault line reads low in the record of the frame's sample, in the
+    record before it, or in the one after it. All three are in hand when the frame is built, so this adds no latency.
+    `BUTTON_FAULT_N` concerns the button alone, `BOOTH_FAULT_N` the lever alone.
+  - **Covered** (SIMULATION, `docs/hardware/parts.md`, "The booth's inputs"): the supply shorted to ground at either end, dead, or open; the
+    return, the sense wire or the position wire open; the position on ground or on the supply; the button's wire shorted, open, or on 5 V; its
+    return open; a plug pulled, half seated, or pushed in live. In every case no sample the hub uses holds a wrong level. The slowest flag
+    for a cable fault comes in 9.9 µs; a dead supply is flagged after 6.4 ms, before the sensor's own supply moves. Test A6 measures it.
+  - **Not covered:** a leak of about 0.3 to 2.2 kΩ across the button's cable, which on two wires is a press.
+- **The input circuit's values** are in `docs/hardware/parts.md`. Each line has a series resistor and ESD protection at the
+  connector, and its clamps lead to a rail the cable cannot reach. The sensor, the switch and their cables are insulated from any
   metal the animal touches, so the hub's ground does not reach the animal through them (§11, test
   B2).
-- **The button not measured:** bit 9 is set while its presence pin reads open, or while the input
-  supply's fault output is active. A supply fault sets both inputs' not-measured state (bits 8 and
-  9, and channel 8). While a not-measured bit is set, its state bit is sent as 0.
+- **The button not measured:** bit 9 is set while its presence pin reads open, or while `BUTTON_FAULT_N`
+  is low by the rule above. While a not-measured bit is set, its state bit is sent as 0.
 - **Sampling and debounce:** §8.8. Each input is read once per frame, at the frame's sample instant
   **[call]**; the lever's position is converted then, with the other ADC channels. An onset is
   therefore timed to the frame, as every analog channel is.
@@ -683,12 +702,12 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
 
   Input k's state is bit k and its not-measured bit is bit k + 8, so a later input takes the next
   pair.
-- **Not measured** (§5.6): set while the input's presence pin reads open, or while the hub's input
-  supply reports a fault (both inputs then); **bit 8 also whenever channel 8 is not measured for
+- **Not measured** (§5.6): set while the input's presence pin reads open, or while the input's own
+  fault line is low; **bit 8 also whenever channel 8 is not measured for
   another reason** (an ADC fault), since it mirrors channel 8 frame by frame. While it is set, the
   input's state bit is sent as 0, and a receiver reads a state bit as not measured whenever its
   not-measured bit is set, whatever its value. **[call]** The bit sets in the frame the cause is seen
-  and clears only after the presence pin and the supply have read good for one whole lockout (below),
+  and clears only after the presence pin and the fault line have read good for one whole lockout (below),
   so a plug being pushed home does not flicker between measured and not; channel 8 clears in the same
   frame. When it clears, the state bit takes the input's level in that frame and a lockout starts, as
   after a transition.
@@ -758,8 +777,8 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
   swapped mid-session with no gap; the console shows each pack's charge and warns when low.
 - **[call] Ideal-diode OR** of the two bays (an ideal-diode controller per bay, no priority logic),
   with bulk capacitance sized so pulling the supplying pack causes no reset and no missed frame.
-  Task 14 simulates the pull at the full estimated load (every part at its data sheet's maximum, both
-  booth switches at their current limits: 5.96 W, far above the typical load below), the other pack at
+  Task 14 simulates the pull at the full estimated load (every part at its data sheet's maximum, the
+  booth's supply shorted and the ambient cable's switch at its current limit: LOADW W, far above the typical load below), the other pack at
   7.2 V and at 6.6 V: each cable's fuse and resistor
   in place (case design §7): the bus stays above the buck's turn-off threshold and every rail within 1 % (SIMULATION, converters as averaged stand-ins; `docs/hardware/parts.md`, "Simulation").
   Test P1 measures it.
@@ -800,7 +819,7 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
 - **Silent:** no fan; no audible coil whine (test B1 listens with the hub's own mics).
 - A covered USB-C port for firmware only. Its use during a session is reported (sub-slot 8) and
   shown as a warning in the console.
-- **[call]** An expansion header carrying the ADC timing (CONVST), a data bus and power, so a later
+- **[call]** An expansion header carrying the ADC timing (its own copy of CONVST, on its own pin), a data bus and power, so a later
   front-end board can add channels 9–15 without a new main board (the main ADC's inputs are all used,
   §6).
 
@@ -819,7 +838,7 @@ a six-layer board, PCBWay's six-layer laminated structure (entry 1), 1.55 mm fin
 (digital only) and In3.Cu the supply fills; In4.Cu ground under B.Cu signals. Both ground planes are
 split alike, AGND under the analog side and GND under the digital, meeting only at the star point;
 the analog signals run on the outer layers, each next to its AGND plane. Every net that crosses the
-split, signal or supply, crosses within 6 mm of the star point (the hardware review's I-5, Task 15e),
+split, signal or supply, crosses within 6 mm of the star point, 8 mm on its rear side (the hardware review's I-5, Task 15e),
 and no analog signal runs over the split's gap. The board's generator lays the MCU's fan-out and the ADC's bus escapes before the
 router runs; the router (KiCadRoutingTools) lays the rest of the signals on F.Cu, In2.Cu and B.Cu,
 the power being the fills (Task 15d).
@@ -840,7 +859,8 @@ the power being the fills (Task 15d).
 | CRC error | (board) hold ≤ 1 frame, then sentinel | count at the CM5 |
 | Lever unplugged | `0x8000` on ch 8, reason 1; bit 8 set, bit 0 sent 0 (§5.6, §8.8) | lever position ≤ −4.90 V |
 | Button unplugged | bit 9 set, bit 1 sent 0 (§8.8) | the button's not-measured level (wl-sync) |
-| Booth input supply fault | `0x8000` on ch 8, reason 2; bits 8 and 9 set (§8.8) | lever position ≤ −4.90 V; the button's not-measured level |
+| Any fault of the lever's cable or supply (§5.6) | `0x8000` on ch 8, reason 2; bit 8 set, bit 0 sent 0 (§8.8) | lever position ≤ −4.90 V |
+| The button's cable shorted or broken (§5.6) | bit 9 set, bit 1 sent 0 (§8.8) | the button's not-measured level |
 
 **With the hub or a fiber down, the chair reads still.** wl-sync's board drives its motion comparator
 from the Shook's channel, and the −5.0 V sentinel is below any stillness threshold, so the comparator
@@ -895,8 +915,9 @@ Results go under the repository's `docs/measurements/`, each from a script in `t
      opened by a switch: its state bit follows; a contact made to bounce within the lockout gives
      one transition; a press shorter than the lockout reads as one press ending at the lockout's
      end. A plug pulled sets that input's not-measured bit with its state bit 0, and for the lever
-     `0x8000` on channel 8 in the same frames; the input supply shorted sets both; sub-slot 17 states
-     the lockout in force.
+     `0x8000` on channel 8 in the same frames; each wire shorted and opened in turn, and the lever's supply shorted, sets that
+     input's not-measured bit and leaves the other input measured, with **no press, release or threshold crossing in the
+     frames just before it**; sub-slot 17 states the lockout in force.
 3. **Link with the rev B board:**
    - **L1 Link margin at 25 MBd** (Sync): scope the eye at both receivers' outputs on the fiber
      lengths and wall crossing as installed; count CRC errors.

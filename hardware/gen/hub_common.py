@@ -181,11 +181,11 @@ MPN_FORM = re.compile(r"[A-Z0-9][A-Za-z0-9\-/.]*(?: [A-Z0-9]+)?")
 MAKERS = (
     ("GCM", "Murata Electronics"), ("GRM", "Murata Electronics"), ("ZRB", "Murata Electronics"),
     ("LQM", "Murata Electronics"), ("C0603C", "KEMET"), ("KAM05", "KYOCERA AVX"), ("RC0", "YAGEO"),
-    ("RC2010", "YAGEO"), ("ERA-", "Panasonic Electronic Components"),
+    ("RC2010", "YAGEO"), ("RC1206", "YAGEO"), ("ERA-", "Panasonic Electronic Components"),
     ("EEE-", "Panasonic Electronic Components"), ("EEU-", "Panasonic Electronic Components"),
     ("ECE-", "Panasonic Electronic Components"), ("HRG3216", "Susumu"),
     ("ADS8588S", "Texas Instruments"), ("TPS", "Texas Instruments"), ("INA181", "Texas Instruments"),
-    ("OPA2197", "Texas Instruments"), ("TLV3502", "Texas Instruments"), ("ESD2CAN24", "Texas Instruments"),
+    ("OPA2197", "Texas Instruments"), ("TLV3502", "Texas Instruments"), ("TLV9024", "Texas Instruments"), ("ESD2CAN24", "Texas Instruments"),
     ("LM74700", "Texas Instruments"), ("OPT4001", "Texas Instruments"), ("1512S08", "THAT Corporation"),
     ("ABM8-", "Abracon"), ("AOTA-", "Abracon"), ("AFBR-", "Broadcom"), ("HFBR-", "Broadcom"),
     ("APT1608", "Kingbright"), ("B6252HB", "Amphenol RF"), ("RJHSE", "Amphenol ICC"),
@@ -194,7 +194,7 @@ MAKERS = (
     ("BAT54S-7", "Diodes Incorporated"), ("1N4004GP", "Vishay General Semiconductor"),
     ("IRLML0030", "Infineon Technologies"), ("MCP4728", "Microchip Technology"), ("NC3FAAH2", "Neutrik"),
     ("PCA9615", "NXP Semiconductors"), ("RP2354A", "Raspberry Pi"), ("SC1631", "Raspberry Pi"), ("SRP3212A", "Bourns"),
-    ("USBLC6", "STMicroelectronics"), ("B4B-XH", "JST"), ("SM03B-SRSS", "JST"), ("BM08B-GHS", "JST"),
+    ("USBLC6", "STMicroelectronics"), ("B4B-XH", "JST"), ("SM03B-SRSS", "JST"), ("BM09B-GHS", "JST"),
     ("USB4105", "GCT"), ("61301221121", "Wurth Elektronik"), ("8652505", "Wurth Elektronik"), ("KMR2", "C&K"), ("CHS-01", "Nidec Components"),
 )
 
@@ -227,7 +227,12 @@ _PRECISE = {("10.2k", "Resistor_SMD:R_0603_1608Metric"): "ERA-3AEB1022V",
             # stock on 2026-12-21. A pin driven to -15 V puts 0.52 W in each (ARITH);
             # review 3's 1/4 W RG3216P took that leg's 1.04 W only for its 5 s overload rating.
             ("340", "Resistor_SMD:R_1206_3216Metric"): "HRG3216P-3400-B-T1"}
-_OTHER_R = {("43", "Resistor_SMD:R_2010_5025Metric"): "RC2010FK-0743RL"}
+_OTHER_R = {("43", "Resistor_SMD:R_2010_5025Metric"): "RC2010FK-0743RL",
+            # the booth's two (design 5.6): the lever's supply resistor, 0.37 W with its cable shorted (ARITH) of
+            # the 2010's 0.75; the button's pull-up, 0.15 W at -15 V of the 1206's 0.25
+            ("390", "Resistor_SMD:R_2010_5025Metric"): "RC2010FK-07390RL",
+            ("2.2k", "Resistor_SMD:R_1206_3216Metric"): "RC1206FR-072K2L",
+            ("1.4k", "Resistor_SMD:R_1206_3216Metric"): "RC1206FR-071K4L"}
 _CAPS = {
     ("100n", "Capacitor_SMD:C_0603_1608Metric"): "GCM188R71H104KA57D",
     ("100n", "Capacitor_SMD:C_0402_1005Metric"): "GRM155R71C104KA88D",
@@ -238,12 +243,12 @@ _CAPS = {
     ("1u", "Capacitor_SMD:C_0805_2012Metric"): "GCM21BR71H105KA03L",
     ("1u", "Capacitor_SMD:C_0402_1005Metric"): "KAM05CR71A105KH",  # KYOCERA AVX data sheet (2023-12-19): 0402, X7R, 10 V, 1.0 x 0.5 mm
     ("4.7u", "Capacitor_SMD:C_0402_1005Metric"): "ZRB15XR61A475ME01D",
-    ("4.7u", "wl-xhub:C_0402_1005Metric_RPiWide"): "ZRB15XR61A475ME01D",
+    ("4.7u", "wl-xmultitap:C_0402_1005Metric_RPiWide"): "ZRB15XR61A475ME01D",
     ("4.7u", "Capacitor_SMD:C_0805_2012Metric"): "GRM21BR71C475KE51L",
     ("10u", "Capacitor_SMD:C_0805_2012Metric"): "GRM21BZ71C106KE15L",
     ("4.7u 25V", "Capacitor_SMD:C_1206_3216Metric"): "GCM31CR71E475KA55K",
     ("10u 25V", "Capacitor_SMD:C_1206_3216Metric"): "GRM31CR71E106KA12L",
-    ("22u 25V", "Capacitor_SMD:C_1210_3225Metric"): "GRM32ER71E226KE15L",
+    ("22u 10V", "Capacitor_SMD:C_1210_3225Metric"): "GCM32ER71A226KE12L",
     ("6.8p", "Capacitor_SMD:C_0603_1608Metric"): "C0603C689D5GACTU",
     ("7.5p", "Capacitor_SMD:C_0603_1608Metric"): "C0603C759D5GACTU",
     ("10p", "Capacitor_SMD:C_0603_1608Metric"): "C0603C100J5GACTU",
@@ -260,7 +265,7 @@ _CAPS = {
     # Review 4, I-1: the mics' coupling capacitors, bipolar. Wurth WCAP-ASNP 865250543005 (data sheet
     # revision 002.000, 2022-06-03, status Valid): 22 uF +-20 %, 35 V, 6.3 x 5.5 mm; DigiKey "Active",
     # 20,819 in stock on 2026-12-23.
-    ("22u 35V bipolar", "wl-xhub:C_Wurth_WCAP-ASNP_6.3x5.5"): "865250543005",
+    ("22u 35V bipolar", "wl-xmultitap:C_Wurth_WCAP-ASNP_6.3x5.5"): "865250543005",
     # Review 3, BL-1: THAT's CG, a bipolar electrolytic. Panasonic SU ECE-A1AN471U, 470 uF +-20 %, 10 V,
     # bipolar, 10 x 16 mm radial on 5.0 mm, DigiKey "Active", 455 in stock on 2026-12-21.
     ("470u 10V bipolar", "Capacitor_THT:C_Radial_D10.0mm_H16.0mm_P5.00mm"): "ECE-A1AN471U",
@@ -269,7 +274,7 @@ _CAPS = {
 # the link filters' LQM21PN on the stock 0805 (1.25 mm between 0.875 x 1.2 mm pads, 3.0 mm overall),
 # which is Murata's "recommended land dimensions" (1.2 mm between, 3.0 to 4.0 mm overall, 1.0 mm wide;
 # LQM21PN_C0 reference specification JELF243B_0014R-01, section 12.1).
-_INDUCTORS = {("2.2u", "wl-xhub:L_Bourns_SRP3212A"): "SRP3212A-2R2M",
+_INDUCTORS = {("2.2u", "wl-xmultitap:L_Bourns_SRP3212A"): "SRP3212A-2R2M",
               ("1u", "Inductor_SMD:L_0805_2012Metric"): "LQM21PN1R0MC0D"}
 
 

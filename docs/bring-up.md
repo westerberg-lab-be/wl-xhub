@@ -54,7 +54,7 @@ Bench supply with a current limit, its output floating from earth; a second one 
 microamperes. Scope, 200 MHz or more, with short ground springs (the bandwidth is the builder's call: the shortest
 pulse is 27 ns). Signal generator to 100 kHz. Calibrated DC source, 0 to 5 V, good to 0.2 mV (a tenth of A3's limit,
 the builder's call). SWD debug probe. The stand-in: a Pico 2 on its adapter board. Two 1 mm plastic fibers with
-Versatile Link plugs; two 50/125 µm glass fibers with ST plugs. A lever plug and a button plug for the booth input. The
+Versatile Link plugs; two 50/125 µm glass fibers with ST plugs. One booth plug that carries a lever and a button, since the hub has one booth socket (XH-104). The
 ambient sensor's board and its cable. From stage 3: two battery packs and the fused battery cable (XH-073).
 
 ### Where to probe
@@ -64,13 +64,14 @@ ambient sensor's board and its cable. From stage 3: two battery packs and the fu
 | TP106 | GND (digital ground) | TP305 | AGND (analog ground) |
 | TP101 | VBUS, after the battery diodes | TP303 | +5V_A |
 | TP102 | +5V0 | TP304 | +12V_PH, microphone power |
-| TP103, TP104 | +14V, -14V | TP306 | CONVST, the ADC's start pulse |
+| TP103, TP104 | +14V, -14V | TP306 | ADC_CONVST, the ADC's start pulse, after its 33 Ω |
 | TP105 | +3V3 | TP307 to TP311 | ADC_CS, ADC_SCLK, ADC_BUSY, ADC_RESET, ADC_DOUTA |
 | TP201 | +1V1, the MCU's core | TP401, TP402 | TICK_RX, LINK_TX |
 | TP202 | MCU_RUN (short to TP106 to restart) | TP801, TP802 | PD1_TIA, PD2_TIA |
-| TP301, TP302 | +12V_A, -12V_A | TP901, TP1001 | BOOTH_5V, AMB_5V |
+| TP301, TP302 | +12V_A, -12V_A | TP901, TP1001 | BOOTH_5V (against TP305), AMB_5V |
+| TP902 | BUTTON_LEVEL | | |
 
-Measure +12, -12 and +5V_A against TP305, everything else against TP106. The battery input is J101: pin 1 bay A plus,
+Measure +12, -12, +5V_A and BOOTH_5V against TP305, everything else against TP106. The battery input is J101: pin 1 bay A plus,
 pins 2 and 3 minus, pin 4 bay B plus.
 
 ---
@@ -80,7 +81,7 @@ pins 2 and 3 minus, pin 4 bay B plus.
 **0.1 Look at the board.**
 - *Need:* a magnifier; `hardware/hub/fab/hub-assembly.pdf`.
 - *Do:* compare every diode, IC and electrolytic with the drawing. Look hardest at D103, D104 and D105: a reversed one
-  shorts a rail. Look for lifted 0402 parts round the MCU, C201 to C218 and R201 (XH-062), and at the solder of the
+  shorts a rail. Look for lifted 0402 parts round the MCU, C201 to C218, R201, R213 and R214, and at the solder of the
   eight feed resistors R702, R703, R714, R715 and R727 to R730 (XH-083). C707, C708, C709, C720, C721 and C722 have
   no polarity. R812 and R817 are not fitted.
 - *Good:* every part as drawn, no bridge, no lifted end.
@@ -97,9 +98,9 @@ pins 2 and 3 minus, pin 4 bay B plus.
   warm".
 
 **0.3 Check the cables you made.**
-- *Do:* booth plug: pin 4 to pin 7. Each microphone cable: pin 1 to the plug's shell. The harness from the booth
+- *Do:* booth plug: pin 3 to pin 8. Each microphone cable: pin 1 to the plug's shell. The harness from the booth
   receptacle to J901: pin n to pin n (XH-079). The battery lead against J101's pins above (XH-022).
-- *Good:* 4 to 7 open, and pin 1 to shell open. Either join would tie two grounds together a second time
+- *Good:* 3 to 8 open, and pin 1 to shell open. Either join would tie two grounds together a second time
   (parts.md, "Grounding and the case"). Every harness wire goes to its own number.
 - *If not:* rewire it before it meets the hub.
 
@@ -123,7 +124,7 @@ blank, and this stage tests the power before any chip is asked to work.**
 **1.2 Find the start voltage.**
 - *Do:* set the limit to 0.5 A. Scope TP102. Raise the supply slowly from 5.0 V. Stop at 8.4 V, a full pack.
 - *Good:* the hub starts once, between **6.73 and 7.43 V**, 7.14 V typical [calc]. Then it draws under 0.24 A at 8.4 V
-  (2 W, the design's estimate for a hub at work, unmeasured, §9). It must never pass 0.71 A, the greatest load [sim].
+  (2 W, the design's estimate for a hub at work, unmeasured, §9). It must never pass 0.72 A, the greatest load [sim].
 - *If not:* above 0.24 A, switch off and look for the hot part with a thermal camera. If it starts and stops again and
   again, the supply's limit is too low or the rail is overloaded: look at the current on the scope.
 
@@ -139,7 +140,8 @@ blank, and this stage tests the power before any chip is asked to work.**
 | TP303 +5V_A | 4.91 to 5.22 V | the same; the ADC takes 4.75 to 5.25 V [sheet] |
 | TP105 +3V3 | 3.135 to 3.465 V | the fiber parts' supply limits [sheet] |
 | TP201 +1V1 | near 1.1 V | the MCU's own core regulator; its limits were not read (UNVERIFIED) |
-| TP901 BOOTH_5V, TP1001 AMB_5V | within 0.1 V of TP102, no plug in | switches with no load; the 0.1 V is the builder's call |
+| TP901 BOOTH_5V | 4.82 to 5.12 V, no plug in | [calc], as +12V_A; 4.97 V nominal |
+| TP1001 AMB_5V | within 0.1 V of TP102, no plug in | a switch with no load; the 0.1 V is the builder's call |
 
 - *If not:* switch off. One rail wrong: its regulator and its two feedback resistors (parts.md, "The rails"). All wrong
   that hang on +14V: start at U104.
@@ -149,7 +151,7 @@ blank, and this stage tests the power before any chip is asked to work.**
 - *Do:* probe U104 pin 23 against its nearest ground (XH-078), then TP104, then TP102. Note the peaks, the ripple, and
   the switching frequency of each converter.
 - *Good:* pin 23's peak stays under 17 V, and TP104's no lower than -17 V, U104's limits [sheet]. TP102's ripple is
-  only recorded: it tells whether the three output capacitors are enough at 5 V (XH-058, UNVERIFIED). Note any tone
+  only recorded: the three output capacitors keep about 48 µF of the 40 µF asked [calc]. Note any tone
   under 20 kHz: it would reach the microphones (XH-024).
 - *If not:* over 17 V, do not go on. The converter's output loop is long; it needs a repair or a new layout.
 
@@ -216,12 +218,12 @@ Still on the bench supply, 8.4 V and 0.5 A.
   +5V_A needs 14 ms [calc]. There are two pulses when both checks pass, ten at the most.
 - *If not:* ten pulses: the ADC failed its check. Look at +5V_A, then TP306 to TP311 in turn.
 
-**2.6 The ADC's start pulse at the ADC** (XH-029, XH-061).
+**2.6 The ADC's start pulse at the ADC** (XH-029).
 - *Do:* join hub and stand-in with the two plastic fibers: transmitter to receiver, both ways. Scope TP306 with a
   ground spring, then the ADC's pins 9 and 10 themselves. Look at TP308 as well.
 - *Good:* CONVST is high for **25 ns or more** [sheet]; it is made 26.7 ns [calc]. One clean edge each way, no second crossing.
 - *If not:* under 25 ns, the pulse must be made five cycles long in both PIO programs, a firmware change. Ringing that
-  crosses twice: XH-061's series resistor.
+  crosses twice: R213 is 33 Ω; try 47 Ω.
 
 **2.7 First frames.**
 - *Do:* `python3 tools/standin.py record --test p2 <port> 5 first.rec`, then run `slow.py` (at the end of this page) on it.
@@ -252,7 +254,7 @@ Still on the bench supply, 8.4 V and 0.5 A.
 - *Also:* record 60 s with `--test a4`, the largest stream. No `lost` count shows that the stand-in keeps up.
 
 **2.9 Every tick finds its own sample** (XH-043).
-- *Do:* with both booth plugs in, record 60 s with `--test a6`, ten times. Run `slow.py` on each.
+- *Do:* with the booth plug in, lever and button both wired, record 60 s with `--test a6`, ten times. Run `slow.py` on each.
 - *Good:* sub-slots 20 and 21 never show a 4 in any digit for channels 2 to 6, and sub-slot 27 none for channel 8.
   Reason 4 means a tick had no sample.
 - *If not:* count how often. The firmware's timing needs work before stage 3.
@@ -321,7 +323,7 @@ Still on the bench supply, 8.4 V and 0.5 A.
 - *If not:* more means a leak on VBUS. Never leave a pack in this hub.
 
 **3.4 P1: one hundred hot swaps** (XH-035, XH-047).
-- *Do:* full packs in both bays. Connect everything that draws power: the ambient sensor, the booth plugs, both
+- *Do:* full packs in both bays. Connect everything that draws power: the ambient sensor, the booth plug, both
   microphone test plugs (4.1), light on both photodiodes. Record: `python3 tools/standin.py record --test p1 <port>
   <seconds> p1.rec`. Pull the supplying pack 100 times, each time putting it back. Vary it: slow, fast, and with
   the other pack at 6.6 to 7.2 V. Scope TP101 for some of them. Then `python3 tools/p1_hot_swap.py p1.rec`.
@@ -418,16 +420,21 @@ From here the hub runs on its packs, joined to the bench by fiber only. No USB c
 - *Good:* **-24.0 to -10.0 dBm**, the receiver's window (§5.4). Expect -22.3 to -11.5 dBm [calc].
 - *If not:* too low: clean the ends, then the coupler. Too high: the 43 Ω resistor must rise.
 
-**5.6 A6: the lever and the button** (XH-060).
-- *Do:* on J901, or the booth plug: the source on pin 8 against pin 7, pin 2 joined to pin 7 (lever present), a switch
-  from pin 3 to pin 4, pin 5 joined to pin 4 (button present). Record `--test a6`. Sweep the source from 0 to 5 V and
-  back. Send `LEVER_THRESH 20000 1000` and sweep again. Press and release the button; tap it in under 5 ms; bounce it.
-  Open pin 2, then pin 5. Last, short pin 1 to pin 7 for 2 s. `python3 tools/a6_booth_inputs.py a6.rec`.
+**5.6 A6: the lever and the button** (XH-101).
+- *Need:* a breakout on the booth plug: a switch in each of the eight wires, and a lead to short any two. For the lever a 1 kΩ potentiometer from pin 6
+  to pin 8, its wiper to pin 9, with pin 7 joined to 6 and pin 4 to 8 at the potentiometer. For the button 732 Ω in series with a switch from pin 2
+  to pin 3, 5.9 kΩ across the switch, and pin 1 joined to 3. The firmware must hold the three-record rule (§5.6); without it a short reads as a press.
+- *Do:* record `--test a6`. Turn the lever from 10 to 90 % and back. Send `LEVER_THRESH 20000 1000` and turn it again.
+  Press and release the button; tap it in under 5 ms; bounce it. `python3 tools/a6_booth_inputs.py a6.rec`.
+- *Then the faults, a new record each, 2 s apart, hands off the lever and the button:* pin 6 to 8; pin 9 to 8; pin 9 to 6; pin 2 to 3; pin 2 to 6. Open pin 6, 7, 8, 9,
+  2, 3, 4 and 1 in turn. Do the button's ones both pressed and released. Pull the plug, then push it in slowly.
 - *Good:* PASS [target, §13]. By default "pressed" sets at 2.50 V and clears at 2.25 V. A tap shorter than 5 ms reads as one
-  press of 5.0 ms. An open presence pin, or the short, reads "not measured", never "released". The short is limited to
-  110 to 150 mA [sheet], and +5V0 stays inside 1.3's limits.
-- *Also:* with a steady 2 V, note how far channel 8 wanders. That is the 5 V supply's ripple and the two grounds (XH-060).
-- *If not:* +5V0 dips in the short: the limiter U901. A wrong state while a plug is out is serious: stop.
+  press of 5.0 ms. Each fault reads "not measured" on its own input, and the other input stays measured. The short of pin 6 to 8 takes about 31 mA
+  [calc], and +12V_A does not move.
+- **A fail, whatever the script says:** any press, release or threshold crossing in the 10 ms before a "not measured" that a fault made. This is the
+  error the circuit exists to stop. Look at the frames before every span, by hand if the script does not.
+- *Also:* scope TP902 (BUTTON_LEVEL): about 0.83 V pressed and 2.48 V released [calc]; 0 V shorted, 3.3 V open. With a steady 2 V note how far channel 8 wanders.
+- *If not:* one fault not flagged: its comparator, U901 for the button and U903 for the lever. A wrong state in any frame is serious: stop.
 
 **5.7 The comparator during the lockout** (XH-086). No test in the repository covers this rule.
 - *Do:* default settings. From an arbitrary-waveform generator into the lever input: 1.0 V, then 3.0 V for 1 ms, 2.0 V for

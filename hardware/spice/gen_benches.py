@@ -18,6 +18,8 @@ The benches (`hardware/spice/benches/`, written by this file, never by hand):
 - `joystick.cir`: joystick X, Y and the lever's position to their codes (`.ac`, for group delay).
 - `pd1.cir`: photodiode 1, its TIA, filter and edge comparator (`.noise` at the TIA's output; then
   `.tran` of a 1 ms ramp through the threshold with that noise added).
+- `booth.cir`: the booth's lever and button, each fault of its cable in turn (`.tran`), for the time from
+  the fault to its line against the time to a false level at the MCU pin or in the lever's code.
 - `mic_fault.cir`: -15 V put suddenly on every mic pin, and how far -12V_A and -14V follow (`.tran`).
 - `swap_a.cir`, `swap_b.cir`: sheet "power" whole, at the full estimated load (`LOADS`), the
   supplying pack pulled (`.tran`).
@@ -42,6 +44,9 @@ sys.path.insert(0, str(HERE))
 
 import models  # noqa: E402
 import netlist as nl  # noqa: E402
+
+sys.path.insert(0, str(HERE.parent / "gen"))
+import sheet_booth  # noqa: E402  (the button's two resistors, which stand in the cable's far end)
 
 BENCHES = HERE / "benches"
 GROUNDS = {"AGND", "GND", "CASE"}
@@ -72,22 +77,26 @@ def _cmp_units() -> dict[str, list[str]]:
 
 
 SPECS: dict[tuple[str, str], Spec] = {
-    ("wl-xhub", "OPA2197"): Spec(_opamp_units(), "OPAx197", "maker:opa197"),
+    ("wl-xmultitap", "OPA2197"): Spec(_opamp_units(), "OPAx197", "maker:opa197"),
     # THAT1512: +In RG1 RG2 -In REF OUT V+ V- (THAT's subcircuit line).
-    ("wl-xhub", "THAT1512"): Spec({"": ["3", "1", "8", "2", "5", "6", "7", "4"]}, "THAT1512", "maker:that1512"),
-    ("wl-xhub", "TLV3502"): Spec(_cmp_units(), "TLV3501", "maker:tlv3501"),
+    ("wl-xmultitap", "THAT1512"): Spec({"": ["3", "1", "8", "2", "5", "6", "7", "4"]}, "THAT1512", "maker:that1512"),
+    ("wl-xmultitap", "TLV3502"): Spec(_cmp_units(), "TLV3501", "maker:tlv3501"),
     # TI's LDO subcircuits: PwPd EN FB IN NC NR DNC OUT GND.
-    ("wl-xhub", "TPS7A4901"): Spec({"": ["9", "5", "2", "8", "3", "6", "7", "1", "4"]}, "TPS7A4901_TRANS",
+    ("wl-xmultitap", "TPS7A4901"): Spec({"": ["9", "5", "2", "8", "3", "6", "7", "1", "4"]}, "TPS7A4901_TRANS",
                                    "maker:tps7a4901"),
-    ("wl-xhub", "TPS7A3001"): Spec({"": ["9", "5", "2", "8", "3", "6", "7", "1", "4"]}, "TPS7A3001_TRANS",
+    ("wl-xmultitap", "TPS7A3001"): Spec({"": ["9", "5", "2", "8", "3", "6", "7", "1", "4"]}, "TPS7A3001_TRANS",
                                    "maker:tps7a3001"),
-    ("wl-xhub", "IRLML0030"): Spec({"": ["3", "1", "2"]}, "IRLML0030_SI", "standin"),
-    ("wl-xhub", "HFBR-1414TZ"): Spec({"": ["2", "3"]}, "HFBR1414_SI", "standin"),
-    ("wl-xhub", "ESD2CAN24"): Spec({"": ["1", "2", "3"]}, "ESD2CAN24_SI", "standin"),
-    ("wl-xhub", "INA181"): Spec({"": ["3", "4", "2"]}, "INA181_IN_SI", "standin"),
+    ("wl-xmultitap", "IRLML0030"): Spec({"": ["3", "1", "2"]}, "IRLML0030_SI", "standin"),
+    ("wl-xmultitap", "HFBR-1414TZ"): Spec({"": ["2", "3"]}, "HFBR1414_SI", "standin"),
+    ("wl-xmultitap", "ESD2CAN24"): Spec({"": ["1", "2", "3"]}, "ESD2CAN24_SI", "standin"),
+    ("wl-xmultitap", "TLV9024"): Spec({"1": ["5", "4", "3", "12", "2"], "2": ["7", "6", "3", "12", "1"],
+                                       "3": ["9", "8", "3", "12", "14"], "4": ["11", "10", "3", "12", "13"]},
+                                      "TLV9024_SI", "standin"),
+    ("Diode", "BAT54S"): Spec({"": ["1", "2", "3"]}, "BAT54S_SI", "standin"),
+    ("wl-xmultitap", "INA181"): Spec({"": ["3", "4", "2"]}, "INA181_IN_SI", "standin"),
     ("Power_Management", "LM74700"): Spec({"": ["1", "2", "3", "4", "5", "6"]}, "LM74700_SI", "standin"),
     ("Regulator_Switching", "TPS62913"): Spec({"": [str(i) for i in range(1, 11)]}, "TPS62913_SI", "standin"),
-    ("wl-xhub", "TPS65131"): Spec({"": [str(i) for i in range(1, 26)]}, "TPS65131_SI", "standin"),
+    ("wl-xmultitap", "TPS65131"): Spec({"": [str(i) for i in range(1, 26)]}, "TPS65131_SI", "standin"),
     ("Regulator_Linear", "TPS7A20xxxDBV"): Spec({"": ["1", "2", "3", "4", "5"]}, "TPS7A2033_SI", "standin"),
 }
 DIODES = {"1N4004GP": "D_RECT_SI", "1N4148W": "D_SIG_SI", "DFLS140": "D_SCHOTTKY_SI",
@@ -485,21 +494,21 @@ def bench_mic_back(net, rails):
 
 
 def bench_shook(net, rails):
-    r = region(net, ["SHOOK_IN"], ANALOG_RAILS)
+    r = region(net, ["TILT_IN"], ANALOG_RAILS)
     stim = [
         "* Shook, stood in for: a source at the BNC through a contact that opens at 1 ms (the cable pulled).",
         "Vshook src 0 dc 5",
-        f"Spull src {node('SHOOK_IN')} pull 0 SW_PULL",
+        f"Spull src {node('TILT_IN')} pull 0 SW_PULL",
         "Vpull pull 0 pwl(0 1 1m 1 1.001m 0)",
         ".model SW_PULL SW(Ron=1m Roff=1e15 Vt=0.5 Vh=0.1)",
     ]
-    code = code_node("ADC_SHOOK")
+    code = code_node("ADC_TILT")
     ctl = [
         "set wr_singlescale", "set wr_vecnames", "option numdgt=9",
         "dc Vshook 0.25 5 0.25",
-        f"wrdata shook_dc.data v({node('SHOOK_IN')}) v({node('SHOOK_BUF')}) v({code})",
+        f"wrdata shook_dc.data v({node('TILT_IN')}) v({node('TILT_BUF')}) v({code})",
         "tran 10u 100m 0 10u",
-        f"wrdata shook_open.data v({node('SHOOK_IN')}) v({node('SHOOK_BUF')}) v({code})",
+        f"wrdata shook_open.data v({node('TILT_IN')}) v({node('TILT_BUF')}) v({code})",
     ]
     about = [
         "Shook, BNC to the ADC's code (design section 5.2): a `.dc` sweep from 0.25 to 5 V for the buffer's gain,",
@@ -512,7 +521,8 @@ JOYSTICK_INPUTS = {"JOYX_IN": "ADC_JOYX", "JOYY_IN": "ADC_JOYY", "LEVER_POS": "A
 
 
 def bench_joystick(net, rails):
-    r = region(net, list(JOYSTICK_INPUTS), ANALOG_RAILS)
+    # the lever's windows (sheet "booth") are 10 kOhm and a comparator's input off its wire: left out
+    r = region(net, list(JOYSTICK_INPUTS), ANALOG_RAILS | {"LEVER_LEVEL"})
     stim = ["* Each input driven by an ideal source, 1 V at AC."]
     stim += [f"Vin_{node(i)[2:]} {node(i)} 0 dc 0 ac 1" for i in JOYSTICK_INPUTS]
     vecs = " ".join(f"v({code_node(a)})" for a in JOYSTICK_INPUTS.values())
@@ -634,6 +644,98 @@ def bench_mic_fault(net, rails):
     return "\n".join(text) + "\n"
 
 
+# The booth's cable and what hangs on it, stood in for (design section 5.6's rules for the lever's sensor and
+# the button's two resistors, at their limits): 5 m, 1 ohm and 500 pF a wire (the builder's figures for a
+# shielded cable's 28 AWG wires, UNVERIFIED); a ratiometric sensor drawing 5 mA behind 100 nF, 100 ohm out.
+BOOTH_WIRE_R, BOOTH_WIRE_C = 1.0, "500p"
+BOOTH_SENSOR_R, BOOTH_SENSOR_C, BOOTH_SENSOR_OUT = 1000.0, "100n", 100.0
+BOOTH_AT = 50e-6  # each fault comes this long into its run
+# case -> (the lever's position, a fraction of its supply; the button; the switches that act at BOOTH_AT;
+# the run after it, s). A wire's switch opens; a short's closes. "all" is a plug's pull, its reverse the plug-in.
+BOOTH_CASES = {
+    "supply_short_sensor": (0.5, "released", ("s_sup_ret",), 200e-6),
+    "supply_short_hub": (0.5, "released", ("s_hub_ret",), 200e-6),
+    "supply_dead": (0.5, "released", ("o_feed",), 12e-3),
+    "supply_open": (0.5, "released", ("o_sup",), 300e-6),
+    "supply_open_high": (0.9, "released", ("o_sup",), 300e-6),
+    "sense_open": (0.5, "released", ("o_sense",), 200e-6),
+    "return_open": (0.5, "released", ("o_ret",), 300e-6),
+    "return_open_low": (0.1, "released", ("o_ret",), 300e-6),
+    "position_open": (0.5, "released", ("o_pos",), 200e-6),
+    "position_open_high": (0.9, "released", ("o_pos",), 200e-6),
+    "position_short": (0.5, "released", ("s_pos_ret",), 200e-6),
+    "position_to_supply": (0.5, "released", ("s_pos_sup",), 200e-6),
+    "lever_unplugged": (0.9, "released", ("o_sup", "o_sense", "o_ret", "o_pos", "o_lpres"), 300e-6),
+    "lever_plugged": (0.5, "released", ("c_sup", "c_sense", "c_ret", "c_pos", "c_lpres"), 1e-3),
+    "button_short": (0.5, "released", ("s_btn_gnd",), 100e-6),
+    "button_open": (0.5, "pressed", ("o_btn",), 100e-6),
+    "button_return_open": (0.5, "pressed", ("o_bret",), 100e-6),
+    "button_to_supply": (0.5, "pressed", ("s_btn_sup",), 100e-6),
+    "press": (0.5, "released", ("contact",), 100e-6),
+    "release": (0.5, "pressed", ("contact",), 100e-6),
+}
+BOOTH_VECS = ("BUTTON_N", "BUTTON_FAULT_N", "BOOTH_FAULT_N", "LEVER_PRESENT_N", "BUTTON_PRESENT_N",
+              "BUTTON_LEVEL", "BOOTH_5V", "BOOTH_VIN")
+
+
+def bench_booth(net, rails):
+    seeds = ["BOOTH_BUTTON", "BOOTH_BUTTON_PRES", "BOOTH_LEVER_PRES", "BOOTH_5V", "BOOTH_5V_SENSE", "LEVER_POS"]
+    feed = [k for k, p in net.parts.items() if p.part == "R" and set(p.pins.values()) == {"+12V_A", "BOOTH_VIN"}]
+    if len(feed) != 1:
+        raise ValueError(f"want one resistor from +12V_A to BOOTH_VIN, found {feed}")
+    r = region(net, seeds, ANALOG_RAILS, skip={*net.refs_of("RP2354A"), *feed})
+    hub = {n: node(n) for n in seeds}
+    bseries, bacross = (nl.number(v) for v in (sheet_booth.BUTTON_SERIES, sheet_booth.BUTTON_ACROSS))
+    wires = {"o_sup": ("BOOTH_5V", "far_sup"), "o_sense": ("BOOTH_5V_SENSE", "far_sup"), "o_ret": (None, "far_ret"),
+             "o_pos": ("LEVER_POS", "far_pos"), "o_lpres": ("BOOTH_LEVER_PRES", "far_ret"),
+             "o_btn": ("BOOTH_BUTTON", "far_btn"), "o_bret": (None, "far_bret"),
+             "o_bpres": ("BOOTH_BUTTON_PRES", "far_bret")}
+    shorts = {"s_sup_ret": ("far_sup", "far_ret"), "s_hub_ret": (hub["BOOTH_5V"], "0"),
+              "s_pos_ret": ("far_pos", "far_ret"), "s_pos_sup": ("far_pos", "far_sup"),
+              "s_btn_gnd": ("far_btn", "far_bret"), "s_btn_sup": ("far_btn", "far_sup")}
+    stim = [f"* The cable: each wire a switch, {BOOTH_WIRE_R:g} ohm and {BOOTH_WIRE_C}; a fault opens or closes a switch.",
+            ".model SW_W SW(Ron=10m Roff=1e10 Vt=0.5 Vh=0.05)",
+            f"* Its control: before to after at {BOOTH_AT:g} s, set for each case below (alterparam, reset).",
+            ".param POS=0.5"]
+    for k in [*wires, *shorts, "o_feed", "contact"]:
+        stim += [f".param {k}_0={0 if k in shorts or k == 'contact' else 1} {k}_1={0 if k in shorts or k == 'contact' else 1}",
+                 f"V{k} g_{k} 0 pwl(0 {{{k}_0}} {BOOTH_AT:g} {{{k}_0}} {BOOTH_AT + 1e-8:.8g} {{{k}_1}})"]
+    for k, (a, b) in wires.items():
+        a = hub[a] if a else "0"
+        stim += [f"S{k} {a} w_{k} g_{k} 0 SW_W", f"Rw_{k} w_{k} {b} {BOOTH_WIRE_R:g}"]
+        if a != "0":
+            stim.append(f"Cw_{k} {a} 0 {BOOTH_WIRE_C}")
+    for k, (a, b) in shorts.items():
+        stim.append(f"S{k} {a} {b} g_{k} 0 SW_W")
+    stim += [f"* The lever's supply resistor ({feed[0]}), cut for the dead supply.",
+             f"So_feed {node('+12V_A')} feed_x g_o_feed 0 SW_W",
+             f"Rfeed feed_x {node('BOOTH_VIN')} {nl.number(net.parts[feed[0]].value):g}",
+             "* The lever's sensor, ratiometric; the button with its two resistors.",
+             f"Rsens far_sup far_ret {BOOTH_SENSOR_R:g}", f"Csens far_sup far_ret {BOOTH_SENSOR_C}",
+             "Bsens so far_ret V = {POS} * V(far_sup,far_ret)", f"Rsout so far_pos {BOOTH_SENSOR_OUT:g}",
+             f"Rb1 far_btn b_x {bseries:g}", f"Rb2 b_x far_bret {bacross:g}", "Scontact b_x far_bret g_contact 0 SW_W"]
+    ctl = ["set wr_singlescale", "set wr_vecnames", "option numdgt=8"]
+    vecs = " ".join([*(f"v({node(v)})" for v in BOOTH_VECS), f"v({code_node('ADC_LEVER')})"])
+    names = [*wires, *shorts, "o_feed", "contact"]
+    for case, (pos, button, acts, run) in BOOTH_CASES.items():
+        state = {k: [0, 0] if k in shorts else [1, 1] for k in names}
+        state["contact"] = [1, 1] if button == "pressed" else [0, 0]
+        for a in acts:
+            k = "o_" + a[2:] if a.startswith("c_") else a
+            before = 0 if a.startswith("c_") else state[k][0]
+            state[k] = [before, 1 - before]
+        ctl.append(f"alterparam POS = {pos}")
+        for k, (v0, v1) in state.items():
+            ctl += [f"alterparam {k}_0 = {v0}", f"alterparam {k}_1 = {v1}"]
+        step = 0.2e-6 if run <= 1e-3 else 5e-6
+        ctl += ["reset", f"tran {step:g} {BOOTH_AT + run:.6g} 0 {step:g}", f"wrdata booth_{case}.data {vecs}"]
+    about = ["The booth's lever and button (design section 5.6), each fault of their cable in turn, from the hub's",
+             "connector to the MCU's pins and the lever's code. The cable, the sensor and the button's resistors are stood",
+             "in for at the limits design section 5.6 sets (BOOTH_WIRE_R and on in gen_benches.py). Each case is one `.tran`."]
+    return deck("wl-xhub bench: the booth's lever and button, and their cable's faults", net, r, about, stim, ctl,
+                {k: v for k, v in rails.items() if k != "BOOTH_5V"})  # the lever's own regulator is in the bench
+
+
 def _tia_rf(net) -> str:
     rs = [ref for ref, p in net.parts.items()
           if p.part == "R" and not p.dnp and set(p.pins.values()) == {"PD1_TIA", "PD1_SJ"}]
@@ -655,14 +757,16 @@ LOADS = (
     ("+3V3", 1.4, "I2C pull-ups, 2 x 4.7 kOhm, both low (ARITH)"),
     ("+3V3", 1.4, "status LED, 1 kOhm from a GPIO (ARITH, about 1.9 V across the LED)"),
     ("+5V0", 171.0, "edge LEDs, both lit, 85.5 mA each at the most (parts.md, Edges, ARITH)"),
-    ("+5V0", 150.0, "booth switch TPS2553 at its current limit's maximum, RILIM 210 kOhm (SLVS841G p.7)"),
-    ("+5V0", 150.0, "ambient cable's TPS2553, the same"),
+    ("+3V3", 4.0, "the booth's button loop, dividers and pull-ups with every line low, and a TLV9024 (ARITH)"),
+    ("+5V0", 150.0, "ambient cable's TPS2553 at its current limit's maximum, RILIM 210 kOhm (SLVS841G p.7)"),
     ("+12V_A", 31.4, "OPA2197 x 6, 1.3 mA maximum an amplifier (SBOS737C p.8), and THAT 1512 x 2, 7.9 mA "
                      "maximum (600031 Rev 09 p.2)"),
-    ("-12V_A", 31.4, "the same, on the negative rail"),
+    ("+12V_A", 31.0, "the lever's supply with its cable shorted, 12.05 V over 390 ohm (ARITH)"),
+    ("-12V_A", 31.4, "the op amps and preamplifiers, on the negative rail"),
     ("+12V_PH", 9.9, "two mics at 4.8 mA (design section 5.1) and the INA181s' 75 uA bias currents (SBOS793H p.8)"),
     ("+5V_A", 24.0, "ADS8588S AVDD, IAVDD_DYN maximum (SBAS642A p.10)"),
     ("+5V_A", 0.52, "INA181 x 2, IQ 260 uA maximum (SBOS793H p.8), on +5V_A since Task 15e (review I-4)"),
+    ("+5V_A", 0.7, "the booth's supply divider and a TLV9024 (ARITH; SNOSDA3H p.10)"),
 )
 # The packs, stood in for: two cells in series (XH-010; no NP-F data sheet read). The internal
 # resistance is the builder's figure, UNVERIFIED.
@@ -734,6 +838,7 @@ def build(net: nl.Netlist | None = None) -> dict[Path, str]:
         BENCHES / "shook.cir": bench_shook(net, rails),
         BENCHES / "joystick.cir": bench_joystick(net, rails),
         BENCHES / "pd1.cir": bench_pd(net, rails),
+        BENCHES / "booth.cir": bench_booth(net, rails),
         BENCHES / "mic_fault.cir": bench_mic_fault(net, rails),
         BENCHES / "swap_a.cir": bench_swap(net, rails, "A"),
         BENCHES / "swap_b.cir": bench_swap(net, rails, "B"),

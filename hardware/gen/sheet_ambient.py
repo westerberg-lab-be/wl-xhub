@@ -51,15 +51,15 @@ def dic_end(s: Sheet, side: str, vdd_a: str, vdd_b: str, sda: str, scl: str, shi
         s.r(R_BIAS, vdd_b, d[p], props={"Tolerance": "1%"})
         s.r(R_TERM, d[p], d[m], props={"Tolerance": "1%"})
         s.r(R_BIAS, d[m], "GND", props={"Tolerance": "1%"})
-    s.part("wl-xhub", "ESD2CAN24", "ESD2CAN24", {"1": d["DSCLP"], "2": d["DSCLM"], "3": "GND"},
+    s.part("wl-xmultitap", "ESD2CAN24", "ESD2CAN24", {"1": d["DSCLP"], "2": d["DSCLM"], "3": "GND"},
            "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24DBZRQ1"})
-    s.part("wl-xhub", "ESD2CAN24", "ESD2CAN24", {"1": d["DSDAP"], "2": d["DSDAM"], "3": "GND"},
+    s.part("wl-xmultitap", "ESD2CAN24", "ESD2CAN24", {"1": d["DSDAP"], "2": d["DSDAM"], "3": "GND"},
            "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24DBZRQ1"})
 
 
 def build(s: Sheet) -> None:
     current_limited_switch(s, "AMB_5V", "AMB_FAULT_N")
-    s.part("wl-xhub", "ESD2CAN24", "ESD2CAN24", {"1": "AMB_5V", "2": None, "3": "GND"},
+    s.part("wl-xmultitap", "ESD2CAN24", "ESD2CAN24", {"1": "AMB_5V", "2": None, "3": "GND"},
            "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24DBZRQ1"})
     s.newline()
     dic_end(s, "AMB", "+3V3", "AMB_5V", "I2C_SDA", "I2C_SCL", "CASE")
@@ -82,9 +82,9 @@ def build_board(s: Sheet) -> None:
            "Package_TO_SOT_SMD:SOT-23-5", "U", {"MPN": "TPS7A2033PDBVR"})
     s.c("1u", "SENS_5V", "GND")
     s.c("1u", "+3V3", "GND")
-    s.part("wl-xhub", "OPT4001", "OPT4001", {"1": "+3V3", "2": "GND", "3": None, "4": "GND", "5": "SENS_SCL",
+    s.part("wl-xmultitap", "OPT4001", "OPT4001", {"1": "+3V3", "2": "GND", "3": None, "4": "GND", "5": "SENS_SCL",
                                               "6": None, "7": "SENS_INT", "8": "SENS_SDA"},
-           "wl-xhub:DTS0008A", "U", {"MPN": "OPT4001DTSR"})
+           "wl-xmultitap:DTS0008A", "U", {"MPN": "OPT4001DTSR"})
     s.c("100n", "+3V3", "GND", C0603)
     # "Connect with a 10-kOhm resistor to a 1.6-V to 5.5-V supply" (SBOS993A Table 6-2), each of SCL, SDA, INT.
     s.r("10k", "+3V3", "SENS_SCL")
