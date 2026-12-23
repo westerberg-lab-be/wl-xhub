@@ -26,7 +26,8 @@
 //! open-drain pins (`bus`; the I²C block is not used), and the housekeeping on the chip's ADC and USB power.
 //!
 //! **What this file holds** is register writes and pin set-up: what decides anything is in the library,
-//! where the host tests run it. No test runs what is here; the build and the bench cover it.
+//! where the host tests run it. No test runs what is here; the build and the bench cover it, and
+//! `tests/test_pin_setup.py` holds the pins' set-up, as text, to its table.
 //!
 //! Timing on silicon is not measured here: every figure in a comment is ARITH or TARGET.
 
