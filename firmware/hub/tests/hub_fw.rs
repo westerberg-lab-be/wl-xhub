@@ -8,6 +8,7 @@ use xhub_core::battery::BatteryReport;
 use xhub_core::fir::{Decimator, R};
 use xhub_core::link_state::FRAME_NS;
 use xhub_core::sample::{Reason, Sample};
+use xhub_fw::busy::Busy;
 use xhub_fw::front::{Assoc, Front, MICS, RECORD_WAIT_NS, Records, SPAN, Sync, records_needed};
 use xhub_fw::house::{self, mcp4728, opt4001};
 use xhub_fw::mailbox::{Mailbox, Shared};
@@ -478,4 +479,65 @@ fn the_opt4001_result_is_read_and_its_crc_checked() {
 fn the_dac_gets_both_thresholds_in_one_multi_write() {
     assert_eq!(mcp4728::multi_write(819, 4095), [0x40, 0x83, 0x33, 0x42, 0x8F, 0xFF]);
     assert_eq!(mcp4728::multi_write(5000, 0), [0x40, 0x8F, 0xFF, 0x42, 0x80, 0x00]);
+}
+
+// --- core 0's busy pin (the frame budget) -----------------------------------------------------------
+
+#[test]
+fn the_busy_pin_is_high_for_the_work_alone_twice_a_tick() {
+    use std::cell::{Cell, RefCell};
+    let clock = Cell::new(0u64);
+    let edges = RefCell::new(Vec::<(u64, bool)>::new());
+    let mut busy = Busy::new(|high| edges.borrow_mut().push((clock.get(), high)));
+    let run = |ns: u64| clock.set(clock.get() + ns);
+    assert_eq!(*edges.borrow(), [(0, false)], "low before the first tick");
+    // Per tick: ns of work before the wait, the wait, the work after it; whether the record came; whether the
+    // tick is left early, as a tick with a dark stop bit is.
+    let ticks: [(u64, u64, u64, bool, bool); 5] = [
+        (300, 11_000, 8_000, true, false),
+        (310, 0, 8_100, true, false), // the record was there already
+        (320, RECORD_WAIT_NS, 7_000, false, false), // it never came
+        (330, 10_000, 900, true, true),
+        (340, 11_900, 8_200, true, false),
+    ];
+    for (k, &(before, wait, after, came, early)) in ticks.iter().enumerate() {
+        clock.set((k as u64 + 1) * FRAME_NS);
+        edges.borrow_mut().clear();
+        let framed = busy.tick(|busy| {
+            run(before);
+            let rec = busy.wait(|| {
+                run(wait);
+                came.then_some(k)
+            });
+            assert_eq!(rec, came.then_some(k));
+            run(after);
+            if early {
+                return false;
+            }
+            true
+        });
+        assert_eq!(framed, !early);
+        let e = edges.borrow();
+        assert_eq!(e.iter().map(|x| x.1).collect::<Vec<_>>(), [true, false, true, false], "tick {k}: two high times");
+        assert_eq!((e[1].0 - e[0].0, e[3].0 - e[2].0), (before, after), "tick {k}");
+        assert_eq!(e[2].0 - e[1].0, wait, "tick {k}: low while it waits");
+    }
+}
+
+#[test]
+fn core_0_works_a_tick_inside_the_busy_pin() {
+    // The pin's consumer is the image, which the host cannot run: its source must hold the one tick, the
+    // one wait in it, and the pin the runbook names.
+    let main = include_str!("../src/main.rs");
+    let core0 = &main[main.find("fn core0(").unwrap()..main.find("fn sensor_error").unwrap()];
+    let at = |s: &str| {
+        assert_eq!(core0.matches(s).count(), 1, "{s}");
+        core0.find(s).unwrap()
+    };
+    assert!(at("adc_words.update(ring_pos(DMA_ADC, adc_ring));\n            let now") < at("busy.tick("));
+    assert!(at("busy.tick(") < at("busy.wait("));
+    assert!(at("busy.wait(") < at("ring::copy(") && at("ring::copy(") < at("front.on_tick("));
+    assert!(at("front.on_tick(") < at("hub.on_tick(") && at("hub.on_tick(") < at("FRAMES.fetch_add("));
+    assert!(main.contains("hub_gpio!(pins, EXP_SCLK).into_push_pull_output_in_state(PinState::Low)"));
+    assert_eq!(pins::EXP_SCLK, 14, "J601 pin 3, as the runbook's step 2.10 says");
 }

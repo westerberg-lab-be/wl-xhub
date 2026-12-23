@@ -150,6 +150,47 @@ def test_phantom_at_4_8_mA():
         assert lo <= v <= hi, f"{leg} at 4.8 mA: {v:.3f} V, outside {lo:.2f}-{hi:.2f} V"
 
 
+def test_the_runbooks_test_plug_loads_the_phantom_like_a_mic(tmp_path, monkeypatch):
+    """docs/bring-up.md step 4.1's plug (XH-093) in place of the mic on mic 1's front half: 150 ohm from pin 2 to
+    pin 3 and 4.32 kOhm from each to pin 1. It draws a mic's 4.8 mA, inside what the firmware takes for a working
+    mic; and of a voltage in series with one of its resistors, their own noise included, under 2 % reaches the
+    input (simulation). So A1 may be judged with it, and it can only make A1 read higher."""
+    step = re.search(r"^\*\*4\.1 .*?(?=^\*\*4\.2 )", (ROOT / "docs/bring-up.md").read_text(), re.M | re.S).group(0)
+    assert "150 Ω from pin 2 to pin 3" in step and "4.32 kΩ from pin 2 to pin 1 and from pin 3 to pin 1" in step
+    text = (spice.BENCHES / "mic1_front.cir").read_text()
+    head, rest = text.split("* The mic: 4.8 mA in all", 1)
+    deck = head + """
+Rplug N_MIC1_HOT N_MIC1_COLD 150
+Rpull_h N_MIC1_HOT pull_h 4320
+Vpull_h pull_h 0 dc 0 ac 0
+Rpull_c N_MIC1_COLD pull_c 4320
+Vpull_c pull_c 0 dc 0 ac 0
+.control
+set wr_singlescale
+set wr_vecnames
+option numdgt=9
+op
+wrdata plug_op.data v(N_MIC1_HOT) v(N_MIC1_COLD) i(Vpull_h) i(Vpull_c)
+alter @Vpull_h[acmag]=1
+ac lin 1 1000 1000
+wrdata plug_pull.data v(N_MIC1_PRE) v(N_MIC1_HOT) v(N_MIC1_COLD)
+.endc
+.end
+"""
+    assert ".control" in rest, "the bench's own control block is replaced"
+    (tmp_path / "mic1_plug.cir").write_text(deck.replace("../", f"{SPICE}/"))
+    monkeypatch.setattr(spice, "BENCHES", tmp_path)
+    run_ = spice.run("mic1_plug")
+    op = run_.table("plug_op")
+    ma = 1e3 * float(op["i(Vpull_h)"][0] + op["i(Vpull_c)"][0])
+    assert ma == pytest.approx(gen_benches.MIC_MA, abs=0.05), f"the plug draws {ma:.3f} mA"
+    assert 3.1 < ma * 0.95 and ma * 1.05 < 7.0, "within the firmware's limits with 5 % to spare on each side"
+    assert float(op["v(N_MIC1_HOT)"][0]) == pytest.approx(10.37, abs=0.02), "step 4.2's loaded voltage"
+    t = run_.table("plug_pull")
+    diff = (t["v(N_MIC1_HOT)"] - t["v(N_MIC1_COLD)"]) + 1j * (t["v(N_MIC1_HOT).im"] - t["v(N_MIC1_COLD).im"])
+    assert 0.010 < abs(diff[0]) < 0.020, f"{abs(diff[0]):.4f} of a pull resistor's noise reaches the input"
+
+
 # ------------------------------------------------------------------------------------------------
 # Shook (design §5.2)
 # ------------------------------------------------------------------------------------------------

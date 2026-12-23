@@ -23,6 +23,13 @@
 //!   (a channel's byte, so the CRC fails);
 //! - `gaps`: `[from, to]` periods whose ticks do not reach the hub;
 //! - `restarts`: periods at whose start the hub restarts (power lost and back);
+//! - `stop`: `{"at": period, "sent": bytes, "again": period or null}`: the hub loses its power in that
+//!   period, `sent` bytes into its frame; its transmitter goes dark, which reaches the stand-in as a byte with
+//!   a dark stop bit, and then nothing comes until it starts again;
+//! - `phantom_100ua`: `[mic 1, mic 2]`, what each input's phantom supply delivers, 0.1 mA (absent, 48 each). A
+//!   current the hub's own rule refuses (`phantom_reason`) makes that mic not measured, as in the firmware;
+//! - `opens_at`: the period in which the PC opens the port: until then the port takes nothing and the
+//!   stand-in sends whole frames into its ring, and only then the CAPTURE is sent;
 //! - `edges`: `[frame, line, lit, cycles]`: an EDGE record at that period's tick plus `cycles`;
 //! - `drain_bytes_per_frame`: what the port takes from the ring each period; absent or null, all;
 //! - `outputs`: a CSV path for the board's nine outputs, volts, at each period's end.
@@ -31,6 +38,7 @@ use std::io::Write;
 
 use serde_json::Value;
 use xhub_core::battery::BatteryReport;
+use xhub_core::phantom::phantom_reason;
 use xhub_core::sample::{Reason, Sample};
 use xhub_core::unit::UnitBlock;
 use xhub_link::command::Command;
@@ -115,12 +123,22 @@ fn main() {
     let ring: Box<Ring<RING>> = Box::new(Ring::new());
     let mut standin = Standin::new(1, &ring);
     let mut msg = [0u8; RECORD_MAX];
+    let opens_at = sc["opens_at"].as_u64().unwrap_or(0);
+    let mut capture = Vec::new();
     if let Some(c) = sc["capture"].as_object() {
         let c = Capture { channels: c["channels"].as_u64().unwrap() as u16, words: c["words"].as_u64().unwrap() as u8 };
         let len = encode_record(&Record::Capture(c), &mut msg);
         assert!(len > 0, "{c:?} is no CAPTURE");
-        standin.on_host_bytes(&msg[..len]);
+        capture.extend_from_slice(&msg[..len]);
     }
+    let stop = sc["stop"].as_object().map(|s| {
+        let n = |key: &str| s.get(key).and_then(Value::as_u64);
+        (n("at").unwrap(), n("sent").unwrap() as usize, n("again").unwrap_or(u64::MAX))
+    });
+    let phantom: [u8; 2] = match sc["phantom_100ua"].as_array() {
+        Some(a) => [a[0].as_u64().unwrap() as u8, a[1].as_u64().unwrap() as u8],
+        None => TickInput::quiet().hk.phantom_100ua,
+    };
     let commands: Vec<(u64, Command)> = sc["commands"]
         .as_array()
         .into_iter()
@@ -145,7 +163,10 @@ fn main() {
     let mut credit = 0.0f64;
     let quiet = TickInput::quiet();
     for k in 0..n {
-        if restarts.contains(&k) {
+        if k == opens_at {
+            standin.on_host_bytes(&capture);
+        }
+        if restarts.contains(&k) || stop.is_some_and(|(_, _, again)| k == again) {
             rig.restart_hub(UnitBlock::DEFAULT);
         }
         for (_, c) in commands.iter().filter(|(at, _)| *at == k) {
@@ -155,13 +176,23 @@ fn main() {
             let m = encode_record(&Record::send(&chunks[..len]).unwrap(), &mut msg);
             standin.on_host_bytes(&msg[..m]);
         }
-        let period = rig.run_period(|tick, _| match &inputs {
-            Some(b) => {
-                let at = (tick as usize).min(b.len() / INPUT_BYTES - 1) * INPUT_BYTES;
-                input(&b[at..at + INPUT_BYTES])
+        let period = rig.run_period(|tick, _| {
+            let mut t = match &inputs {
+                Some(b) => {
+                    let at = (tick as usize).min(b.len() / INPUT_BYTES - 1) * INPUT_BYTES;
+                    input(&b[at..at + INPUT_BYTES])
+                }
+                None => quiet,
+            };
+            t.hk.phantom_100ua = phantom;
+            for (m, &i) in phantom.iter().enumerate() {
+                if let Some(r) = phantom_reason(i as u16) {
+                    t.samples[m] = Sample::NotMeasured(r);
+                }
             }
-            None => quiet,
+            t
         });
+        let dark = stop.is_some_and(|(at, _, again)| (at..again).contains(&k));
         let w = standin.next_tick_word();
         standin.on_tick_pushed(w);
         for d in period.delivered.iter().flatten() {
@@ -171,8 +202,19 @@ fn main() {
                 if corrupt.contains(&k) {
                     bytes[5] ^= 0x01;
                 }
-                for &b in &bytes[..len] {
-                    standin.on_frame_word(b as u32);
+                match stop {
+                    Some((at, sent, _)) if k == at => {
+                        for &b in &bytes[..sent.min(len)] {
+                            standin.on_frame_word(b as u32);
+                        }
+                        standin.on_frame_word(0x100);
+                    }
+                    _ if dark => {}
+                    _ => {
+                        for &b in &bytes[..len] {
+                            standin.on_frame_word(b as u32);
+                        }
+                    }
                 }
             }
         }
@@ -185,6 +227,9 @@ fn main() {
         if let Some(o) = outputs.as_mut() {
             let v: Vec<String> = period.out.iter().map(|x| format!("{x:.6}")).collect();
             writeln!(o, "{:.6},{}", ((k + 2) * FRAME_NS) as f64 * 1e-9, v.join(",")).unwrap();
+        }
+        if k < opens_at {
+            continue;
         }
         let take = match drain {
             Some(d) => {

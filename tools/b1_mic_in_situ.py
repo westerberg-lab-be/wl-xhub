@@ -3,7 +3,7 @@ hub audible or not (`--condition`), as A1 computes it (20 Hz-20 kHz, input-refer
 gain), and as A-weighted sound level at the mic: the input-referred voltage over the M23 G2's
 10 mV/Pa (§5.1, Earthworks' sheet) against 20 µPa.
 
-The stand-in records with `tools/standin.py record --test b1` (the two mics' samples), unbroken,
+The stand-in records with `tools/standin.py record --test b1` (the two mics' samples and the slow word), unbroken,
 at least 1 s (as A1, a builder's call, UNVERIFIED). §13 sets no limit: the verdict is MEASURED.
 """
 
@@ -12,8 +12,6 @@ from __future__ import annotations
 import math
 import sys
 from pathlib import Path
-
-import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -25,12 +23,11 @@ P_REF = 20e-6  # Pa
 
 
 def analyze(path, gain: float, condition: str) -> bench.Outcome:
-    run = bench.load_unbroken(path, a1_mic_noise.MIN_S, "as A1 (UNVERIFIED)", channels=a1_mic_noise.MICS)
+    run = bench.load_unbroken(path, a1_mic_noise.MIN_S, "as A1 (UNVERIFIED)", channels=a1_mic_noise.MICS,
+                              slow=True)
     lines, values = [f"{run.frames} frames, {run.seconds:.3f} s, unbroken; condition: {condition}"], {}
     for k in a1_mic_noise.MICS:
-        x = run.channels[k].astype(np.int32)
-        if np.any(x == bench.NOT_MEASURED):
-            raise bench.Refused(f"mic {k + 1} is not measured in part of the run")
+        x = bench.require_mic(run, k)
         v = bench.a_weighted_rms(x * bench.CODE_V / gain, bench.FRAME_HZ, a1_mic_noise.BAND_HZ)
         dba = 20 * math.log10(max(v, 1e-30) / SENSITIVITY_V_PER_PA / P_REF)
         values[f"mic{k + 1}_uV"], values[f"mic{k + 1}_dBA"] = v * 1e6, dba

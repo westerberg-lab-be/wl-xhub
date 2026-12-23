@@ -1,7 +1,9 @@
 """A2, mic gain and band (design §13 stage 2): ×34 within ±2 %; 20 Hz-20 kHz flat within ±0.5 dB;
 tones from 30 to 100 kHz at least 60 dB down; clean clipping at ±5 V.
 
-The bench: a generator drives both XLR inputs; the stand-in records with `tools/standin.py record
+The bench: a generator drives both XLR inputs through the test plug of docs/bring-up.md steps 4.1 and 4.3
+(its 150 Ω taken out), whose resistors load the phantom supply as a mic does: a generator alone draws
+nothing, and the hub then calls the mic not measured, which is REFUSED with what is missing. The stand-in records with `tools/standin.py record
 --test a2`. A tones file (JSON) says what was applied when, in seconds from the run's first frame:
 
     {"segments": [{"from_s": 0.1, "to_s": 0.3, "hz": 1000, "vin_rms": 0.01},
@@ -46,11 +48,13 @@ MICS = (0, 1)
 
 
 def analyze(path, tones_path) -> bench.Outcome:
-    run = bench.load_unbroken(path, MIN_SEGMENT_S, "one segment", channels=MICS)
+    run = bench.load_unbroken(path, MIN_SEGMENT_S, "one segment", channels=MICS, slow=True)
     try:
         segs = json.loads(Path(tones_path).read_text(encoding="utf-8"))["segments"]
     except (OSError, ValueError, KeyError) as e:
         raise bench.Refused(f"the tones file cannot be read: {e}") from e
+    for k in MICS:
+        bench.require_mic(run, k)
     t = run.t()
     gains = {k: [] for k in MICS}  # (hz, gain)
     clips = []
@@ -80,7 +84,7 @@ def analyze(path, tones_path) -> bench.Outcome:
         mic = f"mic {k + 1}"
         ref = next(v for h, v in gains[k] if math.isclose(h, REF_HZ))
         values[f"mic{k + 1}_gain"] = ref
-        lines.append(f"{mic}: gain at 1 kHz ×{ref:.3f}")
+        lines.append(f"{mic}: gain at 1 kHz ×{ref:.3f}; {bench.phantom_text(run, k)}")
         if abs(ref / GAIN - 1) > GAIN_TOL:
             failures.append(f"{mic}: gain ×{ref:.3f} is outside ×{GAIN:g} ± {GAIN_TOL:.0%}")
         flat = [(h, 20 * math.log10(v / ref)) for h, v in gains[k] if BAND_HZ[0] <= h <= BAND_HZ[1]]

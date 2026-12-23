@@ -1,9 +1,12 @@
 """A1, mic noise (design §13 stage 2, the PI's acceptance test): each mic's input-referred noise,
 A-weighted, 20 Hz to 20 kHz, read from the link, against 2.8 µV rms.
 
-The bench: each XLR input terminated in 150 Ω (§13's [call]), the hub's phantom on, the
-stand-in recording with `tools/standin.py record --test a1` (the two mics' samples and the frame
-counter only, `standin.SUBSETS`). The script converts each mic's codes to volts at the ADC
+The bench: each XLR input terminated in 150 Ω (§13's [call]) by the test plug of docs/bring-up.md step
+4.1, which also loads the phantom supply as a mic does: the hub calls a mic that draws under 3.1 or
+over 7.0 mA not measured, so a bare 150 Ω is REFUSED, with what is missing. The plug makes the source
+147 Ω (calculated), and whatever noise its resistors have can only raise the reading. The stand-in
+records with `tools/standin.py record --test a1` (the two mics' samples and the slow word,
+`standin.SUBSETS`). The script converts each mic's codes to volts at the ADC
 (5.000 V / 32768 a code, §8.3), divides by the mic gain (×34, §5.1; give A2's measured gain with
 `--gain`), and takes the A-weighted rms in 20 Hz-20 kHz (`bench.a_weighted_rms`).
 
@@ -35,18 +38,17 @@ MICS = (0, 1)
 
 
 def analyze(path, gain: float = GAIN) -> bench.Outcome:
-    run = bench.load_unbroken(path, MIN_S, "A1's minimum, a builder's call (UNVERIFIED)", channels=MICS)
+    run = bench.load_unbroken(path, MIN_S, "A1's minimum, a builder's call (UNVERIFIED)", channels=MICS, slow=True)
     lines, failures, values = [f"{run.frames} frames, {run.seconds:.3f} s, unbroken"], [], {}
     for k in MICS:
-        x = run.channels[k].astype(np.int32)
-        if np.any(x == bench.NOT_MEASURED):
-            raise bench.Refused(f"mic {k + 1} is not measured in {int(np.sum(x == bench.NOT_MEASURED))} frames")
+        x = bench.require_mic(run, k)
         at_rail = int(np.sum((x >= bench.RAIL_MAX) | (x <= bench.CLAMP_MIN)))
         if at_rail:
             raise bench.Refused(f"mic {k + 1} is at a rail in {at_rail} frames: no terminated input reads so")
         v = bench.a_weighted_rms(x * bench.CODE_V / gain, bench.FRAME_HZ, BAND_HZ)
         values[f"mic{k + 1}_uV"] = v * 1e6
-        lines.append(f"mic {k + 1}: {v * 1e6:.3f} µV rms input-referred, A-weighted, 20 Hz-20 kHz")
+        lines.append(f"mic {k + 1}: {v * 1e6:.3f} µV rms input-referred, A-weighted, 20 Hz-20 kHz; "
+                     f"{bench.phantom_text(run, k)}")
         if v > LIMIT_V:
             failures.append(f"mic {k + 1}: {v * 1e6:.3f} µV > {LIMIT_V * 1e6:.1f} µV: goes to the PI (§13 A1)")
     limits = [f"≤ {LIMIT_V * 1e6:.1f} µV rms input-referred, A-weighted, 20 Hz-20 kHz (§13 A1)",

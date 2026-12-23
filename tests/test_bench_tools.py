@@ -12,6 +12,7 @@ import math
 import shutil
 import subprocess
 import sys
+import tracemalloc
 from pathlib import Path
 
 import numpy as np
@@ -70,7 +71,7 @@ def quiet(n):
 
 
 def simulate(path: Path, frames, *, test=None, inputs=None, commands=(), corrupt=(), gaps=(), restarts=(),
-             edges=(), drain=None, outputs=None, seed=1) -> Path:
+             edges=(), drain=None, outputs=None, seed=1, stop=None, phantom=None, opens_at=0) -> Path:
     """Run the simulator and give the recording's path."""
     cargo = shutil.which("cargo")
     assert cargo, "cargo is not on PATH: the bench tools are tested on the simulator's recordings"
@@ -78,6 +79,7 @@ def simulate(path: Path, frames, *, test=None, inputs=None, commands=(), corrupt
     sc = {"frames": frames, "seed": seed, "commands": [list(c) for c in commands],
           "corrupt_frames": list(corrupt), "gaps": [list(g) for g in gaps], "restarts": list(restarts),
           "edges": [list(e) for e in edges], "drain_bytes_per_frame": drain,
+          "stop": stop, "phantom_100ua": phantom, "opens_at": opens_at,
           "capture": None if sub is None else {"channels": sub.mask, "words": sub.words}}
     if inputs is not None:
         assert inputs.dtype.itemsize == 34
@@ -146,8 +148,8 @@ def test_every_stand_in_test_has_a_subset_that_fits_full_speed_usb():
         rate = standin.subset_rate(sub.mask, sub.words)
         assert rate * standin.SUBSET_MARGIN <= standin.FS_BULK_BYTES_PER_S, (name, rate)
     mics = standin.SUBSETS["a1"]
-    assert (standin.bytes_per_frame(mics.mask, mics.words), standin.frames_per_record(mics.mask, mics.words)) == (4, 60)
-    assert standin.subset_rate(mics.mask, mics.words) == pytest.approx(215_000)
+    assert (standin.bytes_per_frame(mics.mask, mics.words), standin.frames_per_record(mics.mask, mics.words)) == (6, 40)
+    assert standin.subset_rate(mics.mask, mics.words) == pytest.approx(322_500)
 
 
 # --- A1 --------------------------------------------------------------------------------------------
@@ -191,6 +193,40 @@ def test_b1_measures_both_mics(a1_recording, tmp_path):
     assert out.values["mic1_dBA"] == pytest.approx(20 * math.log10(v / 0.010 / 20e-6))
     rc, text = record_of(tmp_path, b1_mic_in_situ, [a1_recording, "--condition", "hub audible"])
     assert rc == 0 and "**Result: MEASURED**" in text
+
+
+def mic_recordings(root: Path, test: str, phantom) -> Path:
+    n = FIRST + int(1.1 * FS)
+    a = quiet(n)
+    a["ch"][:, :2] = np.where(np.arange(n) % 2, 1, -1)[:, None]
+    return simulate(root / f"{test}-{phantom[0]}-{phantom[1]}.rec", n, test=test, inputs=a, drain=DRAIN, phantom=phantom)
+
+
+@pytest.mark.parametrize("phantom, mic, why", [
+    ((0, 48), "mic 1", ["reason 1", "0.0 to 0.0 mA", "no phantom load", "test plug", "step 4.1"]),  # a bare 150 Ω
+    ((48, 24), "mic 2", ["reason 6", "2.4 to 2.4 mA", "a wrong phantom load", "3.1 to 7.0 mA"]),  # one leg of the plug
+    ((90, 48), "mic 1", ["reason 6", "9.0 to 9.0 mA", "a wrong phantom load"]),
+])
+def test_a_mic_without_its_load_is_refused_with_what_is_missing(phantom, mic, why, tmp_path):
+    """XH-093: A1, A2 and B1 say why a mic is not measured, in the hub's own reason and current."""
+    tones = write_json(tmp_path / "tones.json", {"segments": []})
+    for test, args in [("a1", []), ("a2", ["--tones", tones]), ("b1", ["--condition", "hub audible"])]:
+        rec = mic_recordings(tmp_path, test, phantom)
+        rc, text = record_of(tmp_path, SCRIPTS[test], [rec, *args])
+        assert rc == 2 and f"{mic} is not measured" in text, text
+        for w in why:
+            assert w in text, (test, w, text)
+
+
+def test_a1_takes_the_test_plug_and_records_its_current(tmp_path):
+    """The plug of the runbook's step 4.1 draws 4.8 mA (tests/test_spice.py), and the firmware's own limits, which
+    the script quotes, let it through."""
+    rust = (ROOT / "firmware/core/src/phantom.rs").read_text(encoding="utf-8")
+    assert "const LOW_UP_TO: u16 = 30;" in rust and "const HIGH_ABOVE: u16 = 70;" in rust
+    assert bench.PHANTOM_OK_MA == (3.1, 7.0)
+    out = a1_mic_noise.analyze(mic_recordings(tmp_path, "a1", (48, 48)))
+    assert set(out.values) == {"mic1_uV", "mic2_uV"}
+    assert sum("phantom current 4.8 to 4.8 mA" in line for line in out.lines) == 2
 
 
 # --- A2 --------------------------------------------------------------------------------------------
@@ -480,13 +516,38 @@ def test_l4_percentile(tmp_path):
 def test_frame_budget_against_a_frame(tmp_path):
     rng = np.random.default_rng(6)
     f = tmp_path / "busy.csv"
-    v = rng.uniform(8000, 15_000, 50_000)
-    bench.write_csv(f, {"busy_ns": v})
-    out = frame_budget.analyze(f, 3)
-    assert out.verdict == bench.PASS and out.values["max_ns"] == pytest.approx(v.max())
-    v[17] = 20_000.0
-    bench.write_csv(f, {"busy_ns": v})
-    assert frame_budget.analyze(f, 3).verdict == bench.FAIL
+    n = 50_001
+
+    def judged(high):
+        bench.write_csv(f, {"high_ns": high})
+        return frame_budget.analyze(f, 3)
+
+    # Two high times a frame, as firmware/hub/src/busy.rs gives them. With the wait of up to 12.174 µs between
+    # them (ARITH) such a frame's answer leaves more than 20 µs after its tick; the work alone is under it.
+    before, after = rng.uniform(300, 500, n), rng.uniform(8000, 15_000, n)
+    high = np.column_stack([before, after]).ravel()
+    out = judged(high)
+    assert out.verdict == bench.PASS, out
+    assert (before + after).max() <= out.values["max_ns"] <= before.max() + after.max()
+    assert out.values["median_ns"] == pytest.approx(np.median(before + after), rel=0.01)
+    assert judged(high[1:]).verdict == bench.PASS, "a capture that starts in a wait reads the same"
+    # One frame's work 20 µs, wherever in the pair the time went.
+    for extra in ((400.0, 19_600.0), (6_000.0, 14_000.0)):
+        slow = high.copy()
+        slow[34:36] = extra
+        assert judged(slow).verdict == bench.FAIL and judged(slow[1:]).verdict == bench.FAIL
+    # A short high time the scope did not see, or a wait it did not: worse, never better.
+    assert judged(np.delete(high, 34)).values["max_ns"] >= high[33] + high[35]
+    merged = np.delete(high, 34)
+    merged[34] = high[34] + 12_174 + high[35]
+    assert judged(merged).verdict == bench.FAIL
+    for bad in (0.0, float("nan")):
+        broken = high.copy()
+        broken[5] = bad
+        with pytest.raises(bench.Refused):
+            judged(broken)
+    with pytest.raises(bench.Refused, match="fewer than 50000 frames"):
+        judged(high[:99_998])
 
 
 def test_b2_compares_two_traces(tmp_path):
@@ -625,6 +686,240 @@ def test_p2_builds_a_table(tmp_path):
         p2_discharge.analyze(cut, "A", "test pack")
 
 
+def discharge_input(n: int, on: int, bay: str = "a"):
+    """One pack alone, from 8.4 V to 5.3 V over `on` frames, its bits as the hub's provisional table sets them."""
+    a = quiet(n)
+    k = np.arange(n) - FIRST
+    mv = np.round(8400 - 3100 * np.clip(k / on, 0, 1))
+    a["bay_a"], a["bay_b"] = 0, 0
+    a[f"bay_{bay}"] = mv
+    bits = 0b0011 | (mv <= 7000) << 2 | (mv <= 6600) << 3
+    a["bits"] = bits << (4 if bay == "b" else 0)
+    return a
+
+
+def curve(pct):
+    return 5300 + 31 * pct
+
+
+@pytest.fixture(scope="module")
+def single_pack(tmp_path_factory):
+    """A discharge on one pack, to the hub's stop: the last frame cut through, then nothing, and the PING that
+    closes the recording 1.2 s later."""
+    on = 60_000
+    n = FIRST + on + int(1.3 * FS)
+    ping = [(FIRST + on + int(1.2 * FS), "PING")]
+    root = tmp_path_factory.mktemp("p2")
+    stop = {"at": FIRST + on, "sent": 11}
+
+    def make(name, **changed):
+        args = {"inputs": discharge_input(n, on), "commands": ping, "stop": stop, **changed}
+        return simulate(root / f"{name}.rec", n, test="p2", drain=DRAIN, **args)
+
+    return make, on, n
+
+
+@pytest.mark.parametrize("bay", ["A", "B"])
+def test_p2_takes_a_discharge_on_one_pack_to_the_hubs_stop(single_pack, bay, tmp_path):
+    """XH-091: a hub on one pack stops with the pack still present."""
+    make, on, n = single_pack
+    rec = make(f"stop{bay}", inputs=discharge_input(n, on, bay.lower()))
+    held = bench.load_run(rec, slow=True)
+    assert held.bad_frames and held.frames == on, "the stop cut through one frame"
+    out, kept = p2_discharge.analyze(rec, bay, "test pack")
+    assert out.verdict == bench.MEASURED and not out.reasons, out
+    assert out.values["runtime_s"] == pytest.approx(on / FS, abs=64 / FS) and not out.values["restarted"]
+    assert out.values["last_mv"] == pytest.approx(5300, abs=5)
+    assert [p for _, p in kept] == list(range(0, 101, 5))
+    for mv, p in kept:
+        assert mv == pytest.approx(curve(p), abs=4), p
+    (ended,) = [line for line in out.lines if line.startswith("the end: ")]
+    # "Critical" from 6.60 V: 1.3 V of the 3.1 V above the stop, so 41.9 % of the 1.2 s.
+    assert "the hub stopped" in ended and "first showed 0.5 s before" in ended and "no frame in the 1.2 s" in ended
+    assert "BAD_FRAME" in ended
+
+
+def test_p2_says_when_the_hub_started_again(single_pack, monkeypatch):
+    monkeypatch.setattr(bench.Stream, "BLOCK", 1000)  # many blocks after the stop, none of them used
+    make, on, _ = single_pack
+    whole = p2_discharge.analyze(make("once"), "A", "x")[1]
+    again = make("again", commands=(), stop={"at": FIRST + on, "sent": 11, "again": FIRST + on + 25_000})
+    out, kept = p2_discharge.analyze(again, "A", "x")
+    assert out.verdict == bench.MEASURED and out.values["restarted"]
+    assert any("STARTED AGAIN: a frame 0.500 s after its stop" in r for r in out.reasons)
+    assert kept == whole, "the table is the discharge's alone"
+
+
+def test_p2_refuses_what_only_looks_like_a_stop(single_pack):
+    make, on, n = single_pack
+    fresh = discharge_input(n, on)
+    fresh["bits"] = 0b0011
+    for name, changed, why in [
+        ("cut", {"commands": ()}, "nothing shows that the hub stopped"),  # the recording may have ended first
+        ("early", {"commands": [(FIRST + on + 10_000, "PING")]}, "nothing shows that the hub stopped"),  # 0.2 s
+        ("fiber", {"inputs": fresh}, '"critical" bit clear'),
+        ("frame", {"corrupt": [30_000]}, "1 BAD_FRAME records before the end; 1 frames missing before the end"),
+        ("short", {"gaps": [(30_000, 34_000)]}, "missing before the end"),  # 0.08 s: too short for a restart
+    ]:
+        with pytest.raises(bench.Refused, match=why):
+            p2_discharge.analyze(make(name, **changed), "A", "x")
+
+
+# --- long recordings, as a stream --------------------------------------------------------------------
+
+
+def test_a_stream_reads_what_a_run_holds(tmp_path, monkeypatch):
+    """`Stream` against `load_run`, frame by frame and count by count, over a run with everything in it."""
+    n = 30_000
+    a = discharge_input(n, n)
+    rec = simulate(tmp_path / "all.rec", n, test="p2", inputs=a, corrupt=[5000, 5001, 17_000], gaps=[(9000, 9400)],
+                   commands=[(20_000, "PING")], restarts=[25_000], drain=DRAIN)
+    whole = simulate(tmp_path / "whole.rec", 2000, inputs=a[:2000], corrupt=[700])  # FRAME records
+    monkeypatch.setattr(bench.Stream, "BLOCK", 1000)
+    for path in (rec, whole):
+        run, s = bench.load_run(path, slow=True), bench.Stream(path, slow=True)
+        blocks = list(s)
+        assert len(blocks) > 1
+        for name in ("index", "seq", "slow"):
+            assert np.array_equal(np.concatenate([getattr(b, name) for b in blocks]), getattr(run, name)), name
+        assert (s.frames, s.missing, s.seconds, s.problems) == (run.frames, run.missing, run.seconds, run.problems)
+        assert s.bad_frames == len(run.bad_frames) == sum(b.bad_before for b in blocks) + s.bad_after > 0
+        assert s.bad_ticks == len({b["tick_cycle"] for b in run.bad_frames})
+        assert s.crc_ticks == len({b["tick_cycle"] for b in run.bad_frames if b["why"] == "bad_crc"}) > 0
+        assert s.first_cycle == run.first_cycle
+    assert s.last_command_cycle is None
+    s = bench.Stream(rec, slow=True)
+    list(s)
+    assert s.last_command_cycle == standin.read_recording(rec).commands[-1]["tick_cycle"]
+
+
+def long_recording(path: Path, test: str, seconds: int) -> Path:
+    """A recording as the stand-in would send it, written here since the simulator is too slow for minutes of it:
+    a slow discharge for P2 and swaps for P1 (the slow word), or L1's counter, then the closing PING."""
+    n = seconds * FS
+    sub = standin.SUBSETS[test]
+    per = standin.frames_per_record(sub.mask, sub.words)
+    with open(path, "wb") as out:
+        for k in range(0, n, per):
+            tick = np.arange(k, min(k + per, n))
+            data = b""
+            if sub.slow:
+                mv = (8400 - 3100 * tick // n).astype("<u2")
+                bits = 0b0011 | (mv <= 6600) << 3
+                if test == "p1":
+                    bits = np.where(tick // (n // 120) % 2, B_SUPPLIES, A_SUPPLIES)
+                data = np.select([tick % 64 == 6, tick % 64 == 8], [mv, bits]).astype("<u2").tobytes()
+            out.write(standin.encode_record({"kind": "samples", "tick_cycle": 2948 + 3000 * k, "seq": k % 64 << 2 | k % 4,
+                                             "channels": sub.mask, "words": sub.words, "count": len(tick), "data": data}))
+        out.write(standin.encode_record({"kind": "command", "tick_cycle": 2948 + 3000 * (n + 2 * FS),
+                                         "chunks": linkref.encode_command({"op": "PING"}, version="1.2")}))
+    return path
+
+
+def peak_bytes(work) -> int:
+    """The most memory `work` held at once, Python's and numpy's allocations."""
+    tracemalloc.start()
+    try:
+        work()
+        return tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+
+
+# (test, what it runs on a recording, seconds of the short and of the long one)
+STREAMED = {
+    "p2": (lambda f: p2_discharge.main([str(f), "--out", str(f) + ".md"]), 8, 40),
+    "p1": (lambda f: p1_hot_swap.main([str(f), "--out", str(f) + ".md"]), 8, 40),
+    "l1": (lambda f: l1_link_margin.main([str(f), "--eye-margin-ns", "1", "--out", str(f) + ".md"]), 40, 1600),
+}
+
+
+@pytest.mark.parametrize("name", sorted(STREAMED))
+def test_a_long_recording_is_never_held(name, tmp_path, monkeypatch):
+    """XH-091: the whole script, its record included, on a short recording and on one several times as long. The
+    memory may grow by a twentieth of the bytes the file grew by, so holding the file, its records, its frames, or
+    even one reading in 64 would fail."""
+    monkeypatch.setattr(l1_link_margin.analyze, "__defaults__", (1.0,))
+    monkeypatch.setattr(bench.Stream, "BLOCK", 4096)  # a small working set, for what grows to show beside it
+    run, short_s, long_s = STREAMED[name]
+    short, long = (long_recording(tmp_path / f"{s}.rec", name, s) for s in (short_s, long_s))
+    grew = long.stat().st_size - short.stat().st_size
+    assert short.stat().st_size > 2 * standin.READ_PIECE, "the short one must already fill the pieces it is read in"
+    results = []
+    peaks = [peak_bytes(lambda f=f: results.append(run(f))) for f in (short, long)]
+    assert results == [0, 0], (tmp_path / f"{long_s}.rec.md").read_text(encoding="utf-8")
+    assert long.stat().st_size > 2 * peaks[0], "holding the long file, once, must show in the peak"
+    assert peaks[1] - peaks[0] < grew / 20, (peaks, grew)
+
+
+def test_the_summary_does_not_hold_the_recording(tmp_path, capsys):
+    short, long = (long_recording(tmp_path / f"{s}.rec", "l1", s) for s in (40, 400))
+    peaks = [peak_bytes(lambda f=f: standin.main(["summary", str(f)])) for f in (short, long)]
+    assert json.loads(capsys.readouterr().out.splitlines()[-1])["sampled_frames"] == 400 * FS
+    assert peaks[1] - peaks[0] < (long.stat().st_size - short.stat().st_size) / 20, peaks
+
+
+class BusyPort:
+    """The stand-in's port as the simulator filled it, at Full Speed's rate: the clock moves with the bytes."""
+
+    def __init__(self, data: bytes):
+        self.data, self.t, self.written = data, 0.0, bytearray()
+
+    def read(self, n):
+        out, self.data = self.data[:n], self.data[n:]
+        self.t += max(len(out), 64) / standin.FS_BULK_BYTES_PER_S
+        return out
+
+    def write(self, data):
+        self.written += data
+
+
+def test_a_recording_starts_after_the_ring_and_ends_between_records(tmp_path):
+    """The stand-in fills its ring with whole frames before anyone reads it, and says what did not fit in a LOST
+    record: recorded as it comes, every tool refuses the run. `record` drops the start and the cut end."""
+    raw = simulate(tmp_path / "raw.rec", 40_000, test="a1", drain=DRAIN, opens_at=5000).read_bytes()
+    path = tmp_path / "bench.rec"
+
+    def record(seconds, **kw):
+        port = BusyPort(raw)
+        wrote = standin.Standin(port, clock=lambda: port.t).record(path, seconds, **kw)
+        assert port.data and wrote == path.stat().st_size, "the port still had more to give"
+        return len(raw) - len(port.data), wrote, standin.read_recording(path)
+
+    _, _, as_it_comes = record(0.2)
+    assert as_it_comes.frames[0]["kind"] == "frame" and as_it_comes.lost["records"] > 0, "the start this is about"
+    read, _, got = record(0.1, settle=0.1)
+    assert got.complete and not got.skipped, got.lost
+    assert {r["kind"] for r in got.frames} == {"samples"} and bench.load_run(path, channels=(0, 1), slow=True).problems == []
+    assert _partial(raw[:read]), "the last read stopped inside a record"
+    assert raw[:read].endswith(path.read_bytes() + _partial(raw[:read])), "the bytes as they came, whole records only"
+
+
+def _partial(data: bytes) -> bytes:
+    """What stands after the last whole record of `data`."""
+    reader = standin.RecordReader()
+    reader.feed(data)
+    return bytes(reader.buf)
+
+
+def test_a_p2_recording_ends_on_a_ping_or_on_ctrl_c(tmp_path):
+    path = tmp_path / "p2.rec"
+    ping = standin.encode_record({"kind": "command", "tick_cycle": 9, "chunks": linkref.encode_command({"op": "PING"}, version="1.2")})
+
+    class Echo(BusyPort):
+        def write(self, data):  # the stand-in answers a SEND with the COMMAND record of its tick
+            super().write(data)
+            self.data += ping
+
+    port = Echo(b"")
+    stops = iter([False, False, True])
+    standin.Standin(port, clock=lambda: port.t).record(path, 5.0, stop=lambda: next(stops), ping=True)
+    assert standin.decode_record(bytes(port.written))[0]["kind"] == "send"
+    assert [c["tick_cycle"] for c in standin.read_recording(path).commands] == [9]
+    assert port.t < 1, "it ends with the PING's record, not a second later"
+    assert "p2" in standin.PINGED
+
+
 # --- what no tool may pass -------------------------------------------------------------------------
 
 
@@ -665,7 +960,7 @@ def test_no_tool_passes_a_short_recording(name, short_recordings, tmp_path):
     if standin.SUBSETS[name] is None:
         inp = tmp_path / "short.csv"
         cols = {"t_s": np.arange(10) * 20e-6, **{f"out{k}": np.zeros(10) for k in range(9)},
-                "delay_ns": np.zeros(10), "latency_us": np.zeros(10), "busy_ns": np.zeros(10), "uV": np.zeros(10)}
+                "delay_ns": np.zeros(10), "latency_us": np.zeros(10), "high_ns": np.zeros(10), "uV": np.zeros(10)}
         bench.write_csv(inp, cols)
     else:
         inp = short_recordings[name]
@@ -691,4 +986,6 @@ def test_a_recording_for_another_test_is_refused(short_recordings):
     with pytest.raises(bench.Refused, match="lacks"):
         bench.load_run(short_recordings["a3"], channels=(0, 1))
     with pytest.raises(bench.Refused, match="lacks"):
-        bench.load_run(short_recordings["a1"], channels=(0,), slow=True)
+        bench.load_run(short_recordings["a1"], channels=(0,), digital=True)
+    with pytest.raises(bench.Refused, match="lacks"):
+        list(bench.Stream(short_recordings["a3"], slow=True))

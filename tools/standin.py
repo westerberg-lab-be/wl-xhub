@@ -58,6 +58,7 @@ import argparse
 import binascii
 import json
 import os
+import signal
 import sys
 import time
 from collections import deque
@@ -341,8 +342,9 @@ class Subset:
 
 MICS = (0, 1)
 SUBSETS = {
-    "a1": Subset(MICS, why="the two mics' samples and the frame counter (design §13 A1)"),
-    "a2": Subset(MICS, why="the two mics' samples (§13 A2)"),
+    "a1": Subset(MICS, slow=True, why="the two mics' samples; why a mic is not measured, sub-slots 20 and 23 "
+                                      "(design §13 A1)"),
+    "a2": Subset(MICS, slow=True, why="the same (§13 A2)"),
     "a3": Subset((2,), why="the Shook channel (§13 A3)"),
     "a4": Subset((5, 6), slow=True, why="both PD waveforms; the thresholds in force and the ack, "
                                          "sub-slots 11-13 (§13 A4); edges come as EDGE records"),
@@ -353,9 +355,12 @@ SUBSETS = {
     "l1": Subset((), why="the frame counter alone: L1 counts the frames that fail (§13 L1)"),
     "p1": Subset((), slow=True, why="the packs' bits, sub-slot 8, and the counter for every frame (§13 P1)"),
     "p2": Subset((), slow=True, why="the bays' voltages and bits, sub-slots 6-9 (§13 P2)"),
-    "b1": Subset(MICS, why="the two mics' samples (§13 B1)"),
+    "b1": Subset(MICS, slow=True, why="the same (§13 B1)"),
     "l2": None, "l3": None, "l4": None, "b2": None, "b3": None, "frame_budget": None,
 }
+
+# The tests whose recording must show it went on after the hub's last frame (P2: the hub stops).
+PINGED = ("p2",)
 
 FRAME_RATE = 50_000  # frames a second (design §8)
 # What one Full Speed bulk endpoint carries at most: 19 transactions of 64 bytes in each 1 ms frame
@@ -373,6 +378,9 @@ def subset_rate(channels: int, words: int, frame_rate: int = FRAME_RATE) -> floa
     record 5 bytes of framing, the 13-byte header and its frames."""
     n = frames_per_record(channels, words)
     return frame_rate * (5 + SAMPLES_HEADER + n * bytes_per_frame(channels, words)) / n
+
+
+READ_PIECE = 1 << 16  # bytes of a recording read at a time
 
 
 @dataclass
@@ -406,14 +414,26 @@ class Recording:
                 self.lost[k] += rec[k]
 
 
+def records(path, reader: RecordReader):
+    """A recording's records one after another, read in pieces: only a piece of the file is held.
+    `reader` is the caller's, to ask what failed, was skipped or was cut off once they are done."""
+    with open(path, "rb") as fh:
+        while data := fh.read(READ_PIECE):
+            yield from reader.feed(data)
+
+
 def read_recording(path) -> Recording:
-    """A file `Standin.record` wrote: the stand-in's bytes as they came."""
+    """A file `Standin.record` wrote, every record held: for short recordings."""
     reader = RecordReader()
     rec = Recording()
-    for r in reader.feed(Path(path).read_bytes()):
+    for r in records(path, reader):
         rec.add(r)
     rec.failed, rec.skipped, rec.incomplete = reader.failed, reader.skipped, len(reader.buf)
     return rec
+
+
+SETTLE_S = 1.0  # [call] dropped before a recording starts (UNVERIFIED: the builder's); the ring is 64 KiB
+PING_S = 1.0  # [call] the longest wait for the closing PING's COMMAND record (UNVERIFIED: the builder's)
 
 
 class Standin:
@@ -486,16 +506,40 @@ class Standin:
         self.stream.write(data)
         return data
 
-    def record(self, path, seconds: float) -> int:
-        """Write every byte the stand-in sends for `seconds` to `path`, as it came; give the
-        count. `read_recording` reads the file."""
-        n = 0
-        end = self.clock() + seconds
+    def record(self, path, seconds: float, *, settle: float = 0.0, stop=lambda: False, ping: bool = False) -> int:
+        """Write what the stand-in sends for `seconds`, or until `stop()`, to `path`, as it came; give
+        the count of bytes. `read_recording` reads the file.
+
+        **It starts and ends between records.** What comes in the first `settle` seconds is read and
+        dropped: with no one reading, the stand-in has filled its ring with whole frames and counts what
+        did not fit, and that LOST record would have every bench tool refuse the run. A record that the
+        end cuts through is left out.
+
+        With `ping`, a PING goes out at the end and the recording runs on until its COMMAND record is in
+        (a second at most): that shows the stand-in was still recording when the last frame was long past."""
+        reader = RecordReader()
+        until = self.clock() + settle
+        while self.clock() < until:
+            reader.feed(self.stream.read(self.READ) or b"")
         with open(path, "wb") as out:
-            while self.clock() < end:
+            n = out.write(bytes(reader.buf))
+
+            def take() -> list:
+                nonlocal n
                 data = self.stream.read(self.READ) or b""
-                out.write(data)
-                n += len(data)
+                n += out.write(data)
+                return reader.feed(data)
+
+            end = self.clock() + seconds
+            while self.clock() < end and not stop():
+                take()
+            if ping:
+                self.send({"op": "PING"})
+                end = self.clock() + PING_S
+                while self.clock() < end and not any(r["kind"] == "command" for r in take()):
+                    pass
+            n -= len(reader.buf)
+            out.truncate(n)
         return n
 
     def close(self) -> None:
@@ -631,7 +675,7 @@ def fixture_json() -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    r = sub.add_parser("record", help="write what the stand-in sends for some seconds")
+    r = sub.add_parser("record", help="write what the stand-in sends for some seconds, or until Ctrl-C")
     r.add_argument("--test", choices=sorted(k for k, v in SUBSETS.items() if v is not None),
                    help="capture only what this bench test reads (SUBSETS); without it, whole frames")
     r.add_argument("port")
@@ -656,19 +700,27 @@ def main(argv=None) -> int:
         print("current" if current else f"{FIXTURE.relative_to(ROOT)} is not what the tool writes")
         return 0 if current else 1
     if a.cmd == "summary":
-        rec = read_recording(a.path)
-        good = sum(1 for f_ in rec.frames if f_["kind"] == "frame")
-        sampled = sum(f_["count"] for f_ in rec.frames if f_["kind"] == "samples")
-        bad = sum(1 for f_ in rec.frames if f_["kind"] == "bad_frame")
-        print(json.dumps({"frames": good, "sampled_frames": sampled, "bad_frames": bad, "edges": len(rec.edges),
-                          "commands": len(rec.commands), "lost": rec.lost, "failed": rec.failed,
-                          "skipped": rec.skipped, "incomplete": rec.incomplete, "complete": rec.complete}))
+        reader, rec, count = RecordReader(), Recording(), dict.fromkeys([*KINDS, "sampled"], 0)
+        for x in records(a.path, reader):  # counted, not held: a recording may be hours long
+            count[x["kind"]] += 1
+            if x["kind"] == "samples":
+                count["sampled"] += x["count"]
+            elif x["kind"] == "lost":
+                rec.add(x)
+        rec.failed, rec.skipped, rec.incomplete = reader.failed, reader.skipped, len(reader.buf)
+        print(json.dumps({"frames": count["frame"], "sampled_frames": count["sampled"],
+                          "bad_frames": count["bad_frame"], "edges": count["edge"], "commands": count["command"],
+                          "lost": rec.lost, "failed": rec.failed, "skipped": rec.skipped,
+                          "incomplete": rec.incomplete, "complete": rec.complete}))
         return 0
     standin = open_standin(a.port)
     try:
         if a.cmd == "record":
             standin.capture(SUBSETS[a.test] if a.test else None)
-            n = standin.record(a.out, a.seconds)
+            # Ctrl-C ends the recording as the time does: a day's run is not lost to it.
+            asked = []
+            signal.signal(signal.SIGINT, lambda *_: asked.append(True))
+            n = standin.record(a.out, a.seconds, settle=SETTLE_S, stop=lambda: bool(asked), ping=a.test in PINGED)
             print(f"{n} bytes to {a.out}")
         else:
             keys = {"PD_THRESH": ("pd1", "pd2"), "LEVER_THRESH": ("threshold", "hysteresis"), "PING": ()}[a.op]

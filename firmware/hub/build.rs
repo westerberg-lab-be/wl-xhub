@@ -29,6 +29,7 @@ const NETS: &[(&str, &str)] = &[
     ("I2C_SCL", "I2C0"),
     ("USB_PRESENT", "sub-slot 8's USB bit"),
     ("STATUS_LED", "held off"),
+    ("EXP_SCLK", "high while core 0 works, at J601 pin 3 (xhub_fw::busy)"),
     ("AMB_FAULT_N", "the ambient cable's supply"),
     ("BAY_A_SENSE", "bay A's voltage (ADC)"),
     ("BAY_B_SENSE", "bay B's voltage (ADC)"),

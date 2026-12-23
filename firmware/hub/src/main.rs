@@ -20,7 +20,8 @@
 //! (`xhub_fw::selfcheck::start`, reason 5), reads the unit
 //! block (Call 9), starts the machines, then for each tick word: locates its conversion
 //! (`front::Assoc`), waits for its records (reason 4 past `RECORD_WAIT_NS`), builds the samples
-//! (`front::Front`) and the frame (`Hub::on_tick`, commands included, Call 19), and queues it.
+//! (`front::Front`) and the frame (`Hub::on_tick`, commands included, Call 19), and queues it. EXP_SCLK
+//! is high while it does, the wait for the records left out (`busy::Busy`: the frame budget's pin).
 //! Between ticks it runs `Hub::on_timer` (idle bytes while not `Up`), since `Hub` is core 0's.
 //!
 //! **Core 1** reads the bays, the phantom currents and the temperature on the chip's ADC and USB
@@ -48,7 +49,10 @@ mod hub {
 
     use hal::Clock;
     use hal::fugit::RateExtU32;
-    use hal::gpio::{DynPinId, FunctionI2c, FunctionPio0, FunctionPio1, FunctionSioInput, Pin, PinState, Pins, PullNone};
+    use hal::gpio::{
+        DynPinId, FunctionI2c, FunctionPio0, FunctionPio1, FunctionSioInput, OutputDriveStrength, OutputSlewRate, Pin,
+        PinState, Pins, PullNone,
+    };
     use hal::multicore::{Multicore, Stack};
     use hal::pio::{Buffers, PIOBuilder, PIOExt, PinDir, ShiftDirection};
 
@@ -58,6 +62,7 @@ mod hub {
     use xhub_core::hub::{Housekeeping, Hub, PD_THRESH_DEFAULT};
     use xhub_core::link_state::{Watch, WatchAction};
     use xhub_core::unit::UnitBlock;
+    use xhub_fw::busy::Busy;
     use xhub_fw::front::{Assoc, Front, RECORD_WAIT_NS, Records, Sync, records_needed};
     use xhub_fw::house::{self, mcp4728, opt4001};
     use xhub_fw::mailbox::{Mailbox, SHARED_WORDS, Shared};
@@ -238,6 +243,15 @@ mod hub {
 
         // The status LED is not used by this firmware: held off.
         let _led = hub_gpio!(pins, STATUS_LED).into_push_pull_output_in_state(PinState::Low);
+        // Core 0's busy pin (xhub_fw::busy), at the expansion header: the weakest, slowest driver, since it
+        // switches four times a frame.
+        let mut busy_pin = hub_gpio!(pins, EXP_SCLK).into_push_pull_output_in_state(PinState::Low);
+        busy_pin.set_drive_strength(OutputDriveStrength::TwoMilliAmps);
+        busy_pin.set_slew_rate(OutputSlewRate::Slow);
+        let busy_level = move |high: bool| {
+            // Neither can fail: a GPIO's set is one register write.
+            let _ = if high { busy_pin.set_high() } else { busy_pin.set_low() };
+        };
 
         // The ADS8588S: reset, then the start-up check on plain GPIO.
         let mut reset = hub_gpio!(pins, ADC_RESET).into_push_pull_output_in_state(PinState::Low);
@@ -409,12 +423,19 @@ mod hub {
             })
             .unwrap();
 
-        core0(timer, hub, adc_ok, adc_ring, tick_ring)
+        core0(timer, hub, adc_ok, adc_ring, tick_ring, Busy::new(busy_level))
     }
 
     /// Core 0's loop (see the file's description). Hot path: no allocation, no logging, no lock;
     /// each wait is bounded (a tick's records by `RECORD_WAIT_NS`, the frame channel by a frame).
-    fn core0(timer: Timer, mut hub: Hub, adc_ok: bool, adc_ring: u32, tick_ring: u32) -> ! {
+    fn core0(
+        timer: Timer,
+        mut hub: Hub,
+        adc_ok: bool,
+        adc_ring: u32,
+        tick_ring: u32,
+        mut busy: Busy<impl FnMut(bool)>,
+    ) -> ! {
         let mut ticks = Count::<TICK_N>::new();
         let mut adc_words = Count::<ADC_N>::new();
         let mut assoc = Assoc::new();
@@ -447,73 +468,80 @@ mod hub {
             let words = adc_words.update(ring_pos(DMA_ADC, adc_ring));
             let now = now_ns(&timer);
             idle_poll = false;
-            if total - consumed > TICK_N as u64 / 2 {
-                // Too far behind to trust the ring: take only the newest tick (the skipped ones
-                // are lost ticks to the link) and let a waited tick start the chain again.
-                consumed = total - 1;
-                assoc = Assoc::new();
-            }
-            let word = TICK_RING.0[(consumed as usize) & (TICK_N - 1)].load(Ordering::Relaxed);
-            consumed += 1;
-            let k = assoc.locate(if waited { Sync::Waited { adc_words: words } } else { Sync::Late });
-            let recs = k.and_then(records_needed).and_then(|(first, need)| {
-                let deadline = now + RECORD_WAIT_NS;
-                loop {
-                    let total = adc_words.update(ring_pos(DMA_ADC, adc_ring));
-                    if total >= need {
-                        let mut r: Records = [0; 15];
-                        return ring::copy(&ADC_RING.0, total, first, COPY_MARGIN, &mut r).then_some(r);
+            busy.tick(|busy| {
+                if total - consumed > TICK_N as u64 / 2 {
+                    // Too far behind to trust the ring: take only the newest tick (the skipped ones
+                    // are lost ticks to the link) and let a waited tick start the chain again.
+                    consumed = total - 1;
+                    assoc = Assoc::new();
+                }
+                let word = TICK_RING.0[(consumed as usize) & (TICK_N - 1)].load(Ordering::Relaxed);
+                consumed += 1;
+                let k = assoc.locate(if waited { Sync::Waited { adc_words: words } } else { Sync::Late });
+                // The records' last word, and their first, once they are all there.
+                let ready = busy.wait(|| {
+                    let (first, need) = k.and_then(records_needed)?;
+                    let deadline = now + RECORD_WAIT_NS;
+                    loop {
+                        let total = adc_words.update(ring_pos(DMA_ADC, adc_ring));
+                        if total >= need {
+                            return Some((total, first));
+                        }
+                        if now_ns(&timer) > deadline {
+                            return None; // BUSY did not come back in time: reason 4
+                        }
                     }
-                    if now_ns(&timer) > deadline {
-                        return None; // BUSY did not come back in time: reason 4
+                });
+                let recs = ready.and_then(|(total, first)| {
+                    let mut r: Records = [0; 15];
+                    ring::copy(&ADC_RING.0, total, first, COPY_MARGIN, &mut r).then_some(r)
+                });
+                if let Some((seq, w)) = SHARED.read() {
+                    if seq != last_seq {
+                        last_seq = seq;
+                        shared = Shared::from_words(&w);
+                        if shared.ambient_count != last_amb {
+                            last_amb = shared.ambient_count;
+                            ambient.on_reading(now, shared.ambient);
+                        }
+                    }
+                }
+                let ts = front.on_tick(now, recs.as_ref(), shared.phantom_100ua, ambient.sample(now));
+                if word & FRAMING_ERROR != 0 {
+                    // A tick whose stop bit was dark: its byte is not trusted, so it gets no frame and
+                    // the link counts it lost at the next; its conversions still went to the mics.
+                    return;
+                }
+                let (e, m) = ambient.raw().unwrap_or((0, 0));
+                let hk = Housekeeping {
+                    battery: shared.battery,
+                    temp_decic: shared.temp_decic,
+                    ambient: (e, m, DEFAULT_CONVERSION_FIELD),
+                    phantom_100ua: shared.phantom_100ua,
+                    usb: shared.usb,
+                };
+                let n = hub.on_tick(now, word as u8, &ts.samples, ts.clip_in, &ts.booth, &hk, &mut frames[which]);
+                let [t1, t2] = hub.thresholds();
+                THRESHOLDS.store(t1.code as u32 | (t2.code as u32) << 16, Ordering::Relaxed);
+                if n > 0 {
+                    let ch = dma().ch(DMA_FRAME);
+                    let deadline = now + 20_000;
+                    while ch.ch_ctrl_trig().read().bits() & BUSY != 0 && now_ns(&timer) < deadline {}
+                    if ch.ch_ctrl_trig().read().bits() & BUSY == 0 {
+                        // SAFETY: the channel is idle; `frames[which]` is not written again until the
+                        // other buffer has been sent, a frame period later.
+                        unsafe {
+                            ch.ch_read_addr().write(|w| w.bits(frames[which].as_ptr() as u32));
+                            ch.ch_write_addr().write(|w| w.bits(PIO1_TXF1));
+                            ch.ch_trans_count().write(|w| w.bits(n as u32));
+                            ch.ch_ctrl_trig()
+                                .write(|w| w.bits(EN | INCR_READ | chain_to(DMA_FRAME) | treq(TREQ_PIO1_TX1)));
+                        }
+                        FRAMES.fetch_add(1, Ordering::Release);
+                        which ^= 1;
                     }
                 }
             });
-            if let Some((seq, w)) = SHARED.read() {
-                if seq != last_seq {
-                    last_seq = seq;
-                    shared = Shared::from_words(&w);
-                    if shared.ambient_count != last_amb {
-                        last_amb = shared.ambient_count;
-                        ambient.on_reading(now, shared.ambient);
-                    }
-                }
-            }
-            let ts = front.on_tick(now, recs.as_ref(), shared.phantom_100ua, ambient.sample(now));
-            if word & FRAMING_ERROR != 0 {
-                // A tick whose stop bit was dark: its byte is not trusted, so it gets no frame and
-                // the link counts it lost at the next; its conversions still went to the mics.
-                continue;
-            }
-            let (e, m) = ambient.raw().unwrap_or((0, 0));
-            let hk = Housekeeping {
-                battery: shared.battery,
-                temp_decic: shared.temp_decic,
-                ambient: (e, m, DEFAULT_CONVERSION_FIELD),
-                phantom_100ua: shared.phantom_100ua,
-                usb: shared.usb,
-            };
-            let n = hub.on_tick(now, word as u8, &ts.samples, ts.clip_in, &ts.booth, &hk, &mut frames[which]);
-            let [t1, t2] = hub.thresholds();
-            THRESHOLDS.store(t1.code as u32 | (t2.code as u32) << 16, Ordering::Relaxed);
-            if n > 0 {
-                let ch = dma().ch(DMA_FRAME);
-                let deadline = now + 20_000;
-                while ch.ch_ctrl_trig().read().bits() & BUSY != 0 && now_ns(&timer) < deadline {}
-                if ch.ch_ctrl_trig().read().bits() & BUSY == 0 {
-                    // SAFETY: the channel is idle; `frames[which]` is not written again until the
-                    // other buffer has been sent, a frame period later.
-                    unsafe {
-                        ch.ch_read_addr().write(|w| w.bits(frames[which].as_ptr() as u32));
-                        ch.ch_write_addr().write(|w| w.bits(PIO1_TXF1));
-                        ch.ch_trans_count().write(|w| w.bits(n as u32));
-                        ch.ch_ctrl_trig()
-                            .write(|w| w.bits(EN | INCR_READ | chain_to(DMA_FRAME) | treq(TREQ_PIO1_TX1)));
-                    }
-                    FRAMES.fetch_add(1, Ordering::Release);
-                    which ^= 1;
-                }
-            }
         }
     }
 

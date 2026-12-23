@@ -75,8 +75,43 @@ def judged(failures: list, lines: list, values: dict, limits: list) -> Outcome:
 # --- a stand-in recording, one row per frame -------------------------------------------------------
 
 
+class Judged:
+    """What `Run` and `Stream` have in common: how long the frames span, and what is wrong with them."""
+
+    problems: list
+
+    def require_unbroken(self) -> None:
+        if self.problems:
+            raise Refused("the run is broken: " + "; ".join(self.problems))
+
+    def require_seconds(self, seconds: float, source: str) -> None:
+        if self.seconds < seconds:
+            raise Refused(f"the run holds {self.seconds:.3f} s of frames; this test needs {seconds:g} s ({source})")
+
+
+def problems_of(frames: int, missing: int, doubled: int, bad: int, lost: dict, failed: int, incomplete: int) -> list:
+    """Whatever keeps a run from being unbroken, in words."""
+    out = []
+    if doubled:
+        out.append("a tick's frame recorded twice")
+    if any(lost.values()):
+        out.append(f"LOST records: {lost['records']} records not sent, {lost['underruns']} ticks "
+                   f"from an empty FIFO, {lost['overflows']} PIO words lost")
+    if failed:
+        out.append(f"{failed} records failed their CRC or fields")
+    if incomplete:
+        out.append(f"the recording ends {incomplete} bytes into a record")
+    if bad:
+        out.append(f"{bad} BAD_FRAME records")
+    if missing:
+        out.append(f"{missing} frames missing between the first and the last")
+    if not frames:
+        out.append("no frames")
+    return out
+
+
 @dataclass
-class Run:
+class Run(Judged):
     """A stand-in recording as rows of frames, in tick order. `index` is each frame's tick, counted
     from the first frame's (so a frame missing between two shows as a step of 2); `seq` its byte 1;
     `channels` the channels every frame carries; `slow` and `digital` the words, if every frame
@@ -117,14 +152,6 @@ class Run:
         """A stand-in cycle (an EDGE's, a COMMAND's) as seconds from the first frame's tick."""
         return (cycle - self.first_cycle) / CYCLE_HZ
 
-    def require_unbroken(self) -> None:
-        if self.problems:
-            raise Refused("the run is broken: " + "; ".join(self.problems))
-
-    def require_seconds(self, seconds: float, source: str) -> None:
-        if self.seconds < seconds:
-            raise Refused(f"the run holds {self.seconds:.3f} s of frames; this test needs {seconds:g} s ({source})")
-
     def slow_series(self, sub: int) -> tuple[np.ndarray, np.ndarray]:
         """The frames carrying slow-word sub-slot `sub`: their rows and the words."""
         if self.slow is None:
@@ -134,12 +161,13 @@ class Run:
 
 
 def file_facts(path) -> tuple[str, str, int]:
-    data = Path(path).read_bytes()
-    return Path(path).name, hashlib.sha256(data).hexdigest(), len(data)
+    with open(path, "rb") as fh:  # hashed in pieces: a P2 recording is some 8 GB (ARITH)
+        return Path(path).name, hashlib.file_digest(fh, "sha256").hexdigest(), Path(path).stat().st_size
 
 
 def load_run(path, channels=(), slow=False, digital=False) -> Run:
-    """Read a recording into rows of the frames it holds, FRAME and SAMPLES records alike. Every
+    """Read a recording into rows of the frames it holds, FRAME and SAMPLES records alike, all of them in
+    memory: for runs of minutes (`Stream` reads the long ones). Every
     frame must carry `channels` and the words asked for: a recording captured for another test is
     REFUSED, never read as zeros. A frame of the same tick twice is a problem, as are LOST records,
     records that failed, a cut end, BAD_FRAME records and frames missing between the first and
@@ -202,23 +230,145 @@ def load_run(path, channels=(), slow=False, digital=False) -> Run:
         run.channels = {c: np.asarray(v, dtype=np.int16)[order] for c, v in chans.items()}
         run.slow = np.asarray(slows, dtype=np.uint16)[order] if slow else None
         run.digital = np.asarray(digis, dtype=np.uint16)[order] if digital else None
-        if np.any(np.diff(run.index) == 0):
-            run.problems.append("a tick's frame recorded twice")
-    lost = rec.lost
-    if any(lost.values()):
-        run.problems.append(f"LOST records: {lost['records']} records not sent, {lost['underruns']} ticks "
-                            f"from an empty FIFO, {lost['overflows']} PIO words lost")
-    if rec.failed:
-        run.problems.append(f"{rec.failed} records failed their CRC or fields")
-    if rec.incomplete:
-        run.problems.append(f"the recording ends {rec.incomplete} bytes into a record")
-    if run.bad_frames:
-        run.problems.append(f"{len(run.bad_frames)} BAD_FRAME records")
-    if run.missing:
-        run.problems.append(f"{run.missing} frames missing between the first and the last")
-    if not run.frames:
-        run.problems.append("no frames")
+    doubled = int(np.sum(np.diff(run.index) == 0))
+    run.problems = problems_of(run.frames, run.missing, doubled, len(run.bad_frames), rec.lost, rec.failed, rec.incomplete)
     return run
+
+
+# --- a long recording, as a stream -----------------------------------------------------------------
+
+
+@dataclass
+class Block:
+    """Some consecutive frames of a `Stream`, in tick order: `index`, `seq` and `slow` as `Run`'s, and how
+    many BAD_FRAME records stood between the frames before and these."""
+
+    index: np.ndarray
+    seq: np.ndarray
+    slow: np.ndarray | None
+    bad_before: int
+
+    def slow_series(self, sub: int, rows: slice = slice(None)) -> tuple[np.ndarray, np.ndarray]:
+        """The frames carrying slow-word sub-slot `sub`: their ticks (`index`) and the words."""
+        on = (self.seq[rows] >> 2) == sub
+        return self.index[rows][on], self.slow[rows][on]
+
+
+class Stream(Judged):
+    """A stand-in recording read once, a block of frames at a time, for runs of hours (P1, P2, L1): what it
+    holds does not grow with the recording. Iterate it to its end (once), and it knows what `Run` knows of
+    the whole: `frames`, `missing`, `seconds`, `problems`, and the counts below. Only the frames' order
+    must be the ticks', as the stand-in sends them; anything else is REFUSED."""
+
+    BLOCK = 1 << 16  # frames gathered before a block is given (a record's worth more at most)
+
+    def __init__(self, path, slow: bool = False) -> None:
+        self.path, self.want_slow = path, slow
+        self.frames = self.doubled = self.failed = self.incomplete = 0
+        self.first_cycle = self.last_index = None
+        self.lost = {"records": 0, "underruns": 0, "overflows": 0}
+        self.bad_frames = 0  # BAD_FRAME records
+        self.by_why: dict = {}  # and by why
+        self.bad_ticks = 0  # tick periods with one
+        self.crc_ticks = 0  # tick periods with a bad_crc one
+        self.bad_after = 0  # those since the last good frame
+        self.last_command_cycle = None
+        self._bad_tick = self._crc_tick = None
+
+    @property
+    def missing(self) -> int:
+        return 0 if not self.frames else self.last_index + 1 - self.frames
+
+    @property
+    def seconds(self) -> float:
+        return 0.0 if not self.frames else (self.last_index + 1) / FRAME_HZ
+
+    @property
+    def problems(self) -> list:
+        return problems_of(self.frames, self.missing, self.doubled, self.bad_frames, self.lost, self.failed,
+                           self.incomplete)
+
+    @property
+    def complete(self) -> bool:
+        """As `standin.Recording.complete`: nothing lost, corrupt or cut."""
+        return not any(self.lost.values()) and not self.failed and not self.incomplete
+
+    def __iter__(self):
+        reader = standin.RecordReader()
+        held, n = [], 0  # (first tick's cycle, first byte 1, frames, slow words)
+        for r in standin.records(self.path, reader):
+            kind = r["kind"]
+            if kind == "samples":
+                held.append((r["tick_cycle"], r["seq"], r["count"], self._slow_of(r)))
+                n += r["count"]
+            elif kind == "frame":
+                f = linkref.decode_frame(r["bytes"], version="1.2")
+                if not f["ok"]:
+                    raise Refused(f"a FRAME record holds no good frame ({f['error']})")
+                if self.want_slow and not linkref._carries(f["layout"])[0]:
+                    raise Refused("a frame's layout lacks a word this test reads")
+                held.append((r["tick_cycle"], f["counter"] << 2 | f["frame_lo"], 1, np.array([f["slow"]], np.uint16)))
+                n += 1
+            elif kind == "bad_frame":
+                if held:
+                    yield self._block(held, n)
+                    held, n = [], 0
+                self._bad(r)
+            elif kind == "lost":
+                for k in self.lost:
+                    self.lost[k] += r[k]
+            elif kind == "command":
+                self.last_command_cycle = r["tick_cycle"]
+            if n >= self.BLOCK:
+                yield self._block(held, n)
+                held, n = [], 0
+        if held:
+            yield self._block(held, n)
+        self.failed, self.incomplete = reader.failed, len(reader.buf)
+
+    def _slow_of(self, r: dict):
+        if not self.want_slow:
+            return None
+        if not r["words"] & standin.WORD_SLOW:
+            raise Refused("the recording's subset lacks the slow word, which this test reads")
+        cols = standin.bytes_per_frame(r["channels"], r["words"]) // 2
+        # After the channels (the digital word, if any, is last); copied, so the record itself can go.
+        return np.frombuffer(r["data"], "<u2").reshape(-1, cols)[:, bin(r["channels"]).count("1")].copy()
+
+    def _bad(self, r: dict) -> None:
+        tick, why = r["tick_cycle"], r["why"]
+        if self._bad_tick is not None and tick < self._bad_tick:
+            raise Refused("BAD_FRAME records out of the ticks' order")
+        self.bad_frames += 1
+        self.bad_after += 1
+        self.by_why[why] = self.by_why.get(why, 0) + 1
+        self.bad_ticks += tick != self._bad_tick
+        self._bad_tick = tick
+        if why == "bad_crc":
+            self.crc_ticks += tick != self._crc_tick
+            self._crc_tick = tick
+
+    def _block(self, held: list, n: int) -> Block:
+        counts = np.array([h[2] for h in held])
+        within = np.arange(n) - np.repeat(np.cumsum(counts) - counts, counts)
+        cycles = np.repeat(np.array([h[0] for h in held], np.uint64).astype(np.int64), counts) + within * TICK_PERIOD_CYCLES
+        first = np.repeat(np.array([h[1] for h in held]), counts)
+        # As standin.next_seq, `within` times over.
+        seq = (((first >> 2) + within) % 64 << 2 | (first + within) % 4).astype(np.uint8)
+        if self.first_cycle is None:
+            self.first_cycle, self.last_index = int(cycles[0]), -1
+        index, off = np.divmod(cycles - self.first_cycle, TICK_PERIOD_CYCLES)
+        if np.any(off):
+            raise Refused("frame ticks that are not whole periods apart")
+        steps = np.diff(index, prepend=self.last_index)
+        if np.any(steps < 0):
+            raise Refused("frames out of the ticks' order")
+        self.doubled += int(np.sum(steps == 0))
+        self.last_index = int(index[-1])
+        self.frames += n
+        block = Block(index, seq, np.concatenate([h[3] for h in held]) if self.want_slow else None, self.bad_after)
+        self.bad_after = 0
+        return block
 
 
 def load_unbroken(path, minimum_s: float, source: str, **need) -> Run:
@@ -229,6 +379,47 @@ def load_unbroken(path, minimum_s: float, source: str, **need) -> Run:
     run.require_unbroken()
     run.require_seconds(minimum_s, source)
     return run
+
+
+# --- a mic that is not measured ------------------------------------------------------------------------
+
+PHANTOM_OK_MA = (3.1, 7.0)  # what the firmware takes for a working mic (firmware/core/src/phantom.rs, Call 14)
+_LOAD = (f"The hub measures a mic only while it draws {PHANTOM_OK_MA[0]} to {PHANTOM_OK_MA[1]} mA of phantom current")
+_PLUG = ("a bare 150 Ω or a generator draws none. Use the test plug of docs/bring-up.md step 4.1 (4.32 kΩ from "
+         "each signal pin to pin 1, 4.8 mA, calculated)")
+WHY_NOT = {  # §11's reason codes
+    1: f"no phantom load. {_LOAD}; {_PLUG}, or a real mic",
+    3: "stale: ticks were missed, or the hub had just started. Record again",
+    4: "the hub's ADC did not answer (ADC fault)",
+    5: "the hub's ADC failed its check at start",
+    6: f"a wrong phantom load. {_LOAD}. Check the plug's resistors and its solder, or the mic's cable",
+}
+
+
+def phantom_ma(run: Run, mic: int) -> tuple[float, float] | None:
+    """The least and the most phantom current the hub read on mic 0 or 1, mA (sub-slot 23); `None` if the run
+    is too short to hold one."""
+    _, words = run.slow_series(23)
+    ma = (words >> 8 * mic & 0xFF) / 10
+    return (float(ma.min()), float(ma.max())) if len(ma) else None
+
+
+def phantom_text(run: Run, mic: int) -> str:
+    ma = phantom_ma(run, mic)
+    return "phantom current not in the run" if ma is None else f"phantom current {ma[0]:.1f} to {ma[1]:.1f} mA"
+
+
+def require_mic(run: Run, mic: int) -> np.ndarray:
+    """Mic 0's or 1's codes, or REFUSED with what is missing: the hub's own reason (sub-slot 20) and the
+    phantom current it read. The run must have been loaded with that channel and the slow word."""
+    x = run.channels[mic].astype(np.int32)
+    n = int(np.sum(x == NOT_MEASURED))
+    if n:
+        _, words = run.slow_series(20)
+        codes = sorted({int(w) for w in words >> 4 * mic & 0xF} - {0})
+        why = "; ".join(f"reason {c}, {WHY_NOT.get(c, 'not one a mic has')}" for c in codes) or "its reason is not in the run"
+        raise Refused(f"mic {mic + 1} is not measured in {n} of {run.frames} frames ({phantom_text(run, mic)}): {why}")
+    return x
 
 
 def segment(run: Run, from_s: float, to_s: float, minimum_s: float, what: str) -> np.ndarray:

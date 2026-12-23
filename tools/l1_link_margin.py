@@ -10,6 +10,8 @@ Any of them fails the test. The eye is read on the scope: give its margin, the n
 time from the edge of the eye to the sampling instant, with `--eye-margin-ns`; the test passes
 only with a margin above 0 (the eye open, §13 L1; how much margin is enough §13 leaves open).
 
+The recording is read as a stream (`bench.Stream`): its length does not change the memory used.
+
 The run must hold no LOST record (records not sent could hide a failure) and span 8 h (§13 L1).
 At 12.5 MBd (backlog XH-008) L1 also measures the two clocks' difference: not done here.
 """
@@ -17,7 +19,6 @@ At 12.5 MBd (backlog XH-008) L1 also measures the two clocks' difference: not do
 from __future__ import annotations
 
 import sys
-from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -28,19 +29,19 @@ MIN_S = 8 * 3600.0  # §13 L1: an 8 h run
 
 
 def analyze(path, eye_margin_ns, minimum_s: float = MIN_S) -> bench.Outcome:
-    run = bench.load_run(path)
+    run = bench.Stream(path)
+    for _ in run:
+        pass  # the counts are the stream's own
     hidden = [p for p in run.problems if not p.endswith("BAD_FRAME records") and "missing between" not in p]
     if hidden:
         raise bench.Refused("the run cannot be counted: " + "; ".join(hidden))
     run.require_seconds(minimum_s, "§13 L1")
-    why = Counter(b["why"] for b in run.bad_frames)
-    ticks = len({b["tick_cycle"] for b in run.bad_frames})
-    crc = len({b["tick_cycle"] for b in run.bad_frames if b["why"] == "bad_crc"})
-    values = {"bad_frames": len(run.bad_frames), "crc_errors": crc, "bad_ticks": ticks,
+    why, ticks, crc = run.by_why, run.bad_ticks, run.crc_ticks
+    values = {"bad_frames": run.bad_frames, "crc_errors": crc, "bad_ticks": ticks,
               "missing": run.missing, "by_why": dict(why)}
     lines = [f"{run.frames} good frames, {run.seconds / 3600:.3f} h",
              f"CRC errors (tick periods with a bad_crc BAD_FRAME): {crc}",
-             f"every BAD_FRAME record: {len(run.bad_frames)} ({', '.join(f'{k} {v}' for k, v in sorted(why.items())) or 'none'}), "
+             f"every BAD_FRAME record: {run.bad_frames} ({', '.join(f'{k} {v}' for k, v in sorted(why.items())) or 'none'}), "
              f"in {ticks} tick periods",
              f"frames missing between the first and the last: {run.missing}",
              f"eye margin (scope): {'not given' if eye_margin_ns is None else f'{eye_margin_ns:g} ns'}"]

@@ -12,6 +12,7 @@
 //! - [`front`]: a tick's conversion, the channels' samples, the mics' decimators;
 //! - [`selfcheck`]: the ADS8588S's start-up check (reason 5);
 //! - [`mailbox`]: what core 1 hands core 0, without a lock;
+//! - [`busy`]: the pin that is high while core 0 works, for the frame budget;
 //! - [`house`]: housekeeping: the bays, the phantom currents, the temperature, the OPT4001 and the
 //!   MCP4728.
 //!
@@ -20,6 +21,7 @@
 
 #![no_std]
 
+pub mod busy;
 pub mod front;
 pub mod house;
 pub mod mailbox;

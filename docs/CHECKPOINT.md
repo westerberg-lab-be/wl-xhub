@@ -14,7 +14,8 @@ exists, and the firmware has never run on a chip.** Nothing has been measured on
 - **Link:** format v1.2 only (design §8), confirmed by wl-sync on 2026-12-23 against `golden/link-v1.2/`. wl-sync's board
   firmware is not written, and its rev B board is still being laid out.
 - **Case:** Takachi AUPE66-36-16, with a circuit-board front panel. Cut nothing before XH-084's figures are checked on the case.
-- **Bench:** `tools/` has one script per bench test. [bring-up.md](bring-up.md) is the runbook for Tasks 18 to 23.
+- **Bench:** `tools/` has one script per bench test. [bring-up.md](bring-up.md) is the runbook for Tasks 18 to 23. P1, P2 and L1 read
+  recordings of any length as a stream; A1 and A2 need the runbook's test plug (XH-093).
 
 ## What to read
 | For | Read |
@@ -36,11 +37,9 @@ After any change of a board or a part, run `gen_fab.py` and `assembly_drawing.py
 
 ## What is next
 1. The whole-build review of `main...build-1` by a fresh reader. Then the merge ask, with the fab package, to the PI.
-2. Before Task 21: the scripts for P2 and L1 cannot take a full-length recording (XH-091). Before Task 18: decide how core 0's time
-   is measured (XH-092).
-3. At the first push: CI's ngspice version and TI's model downloads (XH-033, XH-034).
-4. Register the package once the GitHub repository exists (XH-001).
-5. Tasks 18 to 23 wait for the boards the PI orders. Task 22 also waits for wl-sync's rev B board.
+2. At the first push: CI's ngspice version and TI's model downloads (XH-033, XH-034).
+3. Register the package once the GitHub repository exists (XH-001).
+4. Tasks 18 to 23 wait for the boards the PI orders. Task 22 also waits for wl-sync's rev B board.
 
 ## Open with the PI
 - **Batteries.** The hub may take a pack down to 5.11 V, which some cells' makers allow and others do not. A stopped hub

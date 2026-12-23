@@ -69,6 +69,9 @@ ambient sensor's board and its cable. From stage 3: two battery packs and the fu
 | TP201 | +1V1, the MCU's core | TP401, TP402 | TICK_RX, LINK_TX |
 | TP202 | MCU_RUN (short to TP106 to restart) | TP801, TP802 | PD1_TIA, PD2_TIA |
 | TP301, TP302 | +12V_A, -12V_A | TP901, TP1001 | BOOTH_5V, AMB_5V |
+| J601 pin 3 | EXP_SCLK, high while core 0 works (2.10) | J601 pin 4 | GND, beside it |
+
+J601 is the expansion header. Its pins 9, 11 and 12 carry +5, +12 and -12 V: hook the probe on with the power off.
 
 Measure +12, -12 and +5V_A against TP305, everything else against TP106. The battery input is J101: pin 1 bay A plus,
 pins 2 and 3 minus, pin 4 bay B plus.
@@ -258,13 +261,15 @@ Still on the bench supply, 8.4 V and 0.5 A.
 - *If not:* count how often. The firmware's timing needs work before stage 3.
 
 **2.10 Core 0 finishes in time** (XH-044).
-- *Do:* scope TP401 and TP402. Measure from the tick's first falling edge to the start of the frame that answers it,
-  on at least 50,000 frames. Save them as a CSV with a column `busy_ns`.
-  Run `python3 tools/frame_budget.py --r 3 frames.csv`.
-- *Good:* the longest is under 20,000 ns [target, §8].
-- *Note:* the script expects a pin that is high while core 0 works. The firmware raises none (XH-092). The time from
-  tick to frame holds all of that work and the wait for the ADC, so it errs on the safe side. Say so in the record.
-- *If not:* do not go on. The firmware must be made faster.
+- *Do:* power off, hook the scope on **J601 pin 3**, its ground on pin 4. Power on, link up. The firmware holds this pin high
+  while core 0 works on a tick and low while it only waits for the ADC, so each tick shows **two** high times: a short one, then
+  a long one. Save the width of every high time, in order, from at least 50,000 frames (100,000 widths), as a CSV with one column
+  `high_ns`. Run `python3 tools/frame_budget.py --r 3 high.csv`: it adds the two.
+- *Also:* TP401 against TP402, from a tick's first falling edge to the start of the frame that answers it. Write down the longest.
+  It has no limit here; 6.4 uses it.
+- *Good:* PASS: the longest work is under 20,000 ns [target, §8].
+- *Note:* a pulse the scope misses makes the result worse, never better. The few register reads before the pin rises are not in it.
+- *If not:* do not go on. The firmware must be made faster. No pulses at all: the firmware is not running, or is older than this pin.
 
 **2.11 Commands.**
 - *Do:* start a 20 s recording with `--test a4`. From a second terminal send
@@ -341,17 +346,21 @@ From here the hub runs on its packs, joined to the bench by fiber only. No USB c
 
 **4.1 Make two test plugs** (XH-093).
 - *Why:* the hub marks a microphone that draws less than 3.1 mA or more than 7.0 mA "not measured". A bare 150 Ω draws
-  nothing, so A1 and A2 would be REFUSED.
+  nothing, so A1 and A2 would be REFUSED. The scripts say so, with the hub's reason and the current it read.
 - *Do:* in each XLR plug: 150 Ω from pin 2 to pin 3, and 4.32 kΩ from pin 2 to pin 1 and from pin 3 to pin 1, metal film,
   the pair matched to 0.1 %. Leave the shell off pin 1.
-- *Good:* each plug draws 4.80 mA from the phantom supply [calc]. Its source resistance is 147 Ω in place of
-  150 [calc]. The values are the builder's call, not tried.
+- *Good:* each plug draws 4.80 mA from the phantom supply [sim, calc]. Its source resistance is 147 Ω in place of
+  150 [calc]. No plug has been built.
+- *Its own noise:* the 4.32 kΩ resistors carry current, so they make some noise of their own. Under 2 % of it reaches the input
+  [sim]. How much they make is in their data sheet, not read here (UNVERIFIED): hence metal film, never carbon or thick film. It
+  adds to the hub's noise, so it can fail a good hub but not pass a bad one.
 
 **4.2 The phantom supply** (XH-004).
 - *Do:* measure pins 2 and 3 against pin 1, first with nothing plugged in, then with the test plug. Read sub-slot 23.
 - *Good:* open 12.05 V; loaded 10.37 V on each pin [sim, and calc for this plug]. The two pins alike within 0.1 %. Sub-slot 23 reads `0x3030`, 48 (4.8 mA) in each
   byte, within 2 (the amplifier's 1 % and the MCU's supply; the limit is the builder's call).
   Whether 680 Ω a leg is what the P12 standard asks is UNVERIFIED.
+- *This is the plug's own check.* Do not go on to 4.3 or 4.4 before sub-slot 23 is right.
 - *If not:* one pin low: a feed resistor. Both low: the clamp D715 or D716, or the 10 Ω shunt.
 
 **4.3 A2: gain and band** (XH-020). Do it before A1, which uses the gain.
@@ -371,9 +380,11 @@ From here the hub runs on its packs, joined to the bench by fiber only. No USB c
 - *Good:* PASS: **2.8 µV rms or less**, input-referred, A-weighted [target, §13]. Expect 2.34 µV typical and 2.78 µV at
   the worst [calc], so there is little room.
 - *If not:* **tell the PI**: it trades against the gain he chose. First rule out the bench: other gear off, plugs swapped
-  between the inputs. Then look at the spectrum for single tones: a tone that moves with the ADC's clock is
+  between the inputs. Then the plug: put two 8.66 kΩ metal film in parallel for each 4.32 kΩ, from another maker. The
+  same reading clears the plug; a lower one means its resistors were part of it (XH-093). Then look at the
+  spectrum for single tones: a tone that moves with the ADC's clock is
   the phantom sense lines' coupling (XH-087); hum at the converters' beat is XH-024; noise that falls when
-  the phantom draw is removed is the +12 V feed (XH-069).
+  the phantom draw is lowered (not under 3.1 mA) is the +12 V feed (XH-069).
 
 ---
 
@@ -452,15 +463,16 @@ wl-sync's budget waits on it.
 - *If not:* the I²C lines or the ambient cable (XH-046).
 
 **5.10 P2: a whole discharge, once for each pack type** (XH-010).
-- ***Fix the script first* (XH-091).** `p2_discharge.py` wants the recording to end with the bay empty. A hub on one pack
-  stops first and sends nothing more, so the script would refuse a day's recording. It also holds the whole recording in memory:
-  about 120 bytes a frame [measured, 4 million made-up frames], some 400 GB for 20 h [calc].
 - *Need:* a pack whose maker states over-discharge protection, full. 8 GB of free disk [calc]. Someone near at the end.
-- *Do:* one pack, alone in bay A, with the session's load. Record `--test p2` until the hub stops. This is the one run
+- *Do:* one pack, alone in bay A, with the session's load. Record until the hub stops, with more seconds than it can last:
+  `python3 tools/standin.py record --test p2 <port> 200000 p2.rec`. This is the one run
   that goes past "critical" on purpose. **When it stops, take the pack out at once.** Read its voltage then, and after 1, 10 and
-  60 minutes.
+  60 minutes. **Leave the recording running for 10 s or more after the stop, then end it with one Ctrl-C:** it closes with a
+  command that proves it outlasted the hub. Without that the script cannot tell a stop from a recording cut short, and refuses
+  the run. `python3 tools/p2_discharge.py --bay A --pack "<model>" p2.rec`.
 - *Good:* a runtime and a table; no limit is set (about 20 h, [calc] from assumed currents). "Critical" showed before the hub
-  stopped. The hub stopped once. **At rest the pack stays under 6.73 V**, the lowest start voltage [calc]: how far
+  stopped. The hub stopped once: the script says "STARTED AGAIN" if not.
+  **At rest the pack stays under 6.73 V**, the lowest start voltage [calc]: how far
   cells recover is UNVERIFIED, and this reading settles it. The pack is not under its maker's limit.
 - *If not:* a pack that recovers past 6.73 V could make a hub start, stop and start again: raise the start voltage before any session.
   A pack that cuts off before the hub does is safe, but set "critical" above it.
@@ -474,10 +486,10 @@ wl-sync's budget waits on it.
 crossing **as installed** (XH-006).
 
 **6.1 L1: the link's margin, and 8 hours** (XH-008).
-- ***Fix the script first* (XH-091):** 8 h is 1.4 billion frames, some 130 GB of memory in `l1_link_margin.py` as written [calc].
 - *Do:* scope the eye at both receivers' outputs (the hub's is TP401). Measure from the sampling instant to the nearer edge.
-  Then run 8 h. The script reads the stand-in's recording; with the rev B board, use the board's own counters
-  too.
+  Then run 8 h: `python3 tools/standin.py record --test l1 <port> 28900 l1.rec`, then
+  `python3 tools/l1_link_margin.py --eye-margin-ns <ns> l1.rec`. The script reads the stand-in's
+  recording; with the rev B board, use the board's own counters too.
 - *Good:* the eye open at the sampling instant with room to spare (wl-sync calculates 3.22 ns at 25 MBd), and **no CRC error in
   8 h** [target, §13].
 - *If not:* clean, then shorten the fiber. If it stays marginal, both ends go to 12.5 MBd with the alternate layout. The hub does not
@@ -632,4 +644,5 @@ volts = run.channels[channel].astype(float) * bench.CODE_V
 print(f"channel {channel}: {bench.tone_rms(volts, run.t(), hz):.6f} V rms at {hz:g} Hz")
 ```
 
-Both hold the recording in memory, about 120 bytes a frame: keep these recordings under a few minutes.
+The scripts for P1, P2 and L1 read a recording piece by piece, however long it is. These two hold it in memory, about 120
+bytes a frame: keep their recordings under a few minutes.

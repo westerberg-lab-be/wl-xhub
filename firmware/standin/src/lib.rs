@@ -13,7 +13,7 @@
 //! (12 Mb/s, RP2350 data sheet §12.7.1) (ARITH). So a bench test names the part of each frame it
 //! reads with a CAPTURE record (`xhub_link::record::Capture`; `tools/standin.py`'s `SUBSETS`), and
 //! the stand-in sends SAMPLES records of consecutive frames with only that part: the two mics'
-//! samples take 215 kB/s (ARITH, `tools/standin.py`'s `subset_rate`). Records that still do not
+//! samples and the slow word take 323 kB/s (ARITH, `tools/standin.py`'s `subset_rate`). Records that still do not
 //! fit the ring are not sent, and a LOST record counts them before the next record that is.
 
 #![no_std]
