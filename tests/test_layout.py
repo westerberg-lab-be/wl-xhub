@@ -1342,7 +1342,8 @@ def test_crystal_and_core_regulator_at_their_pins():
 
 TEST_POINT_NETS = {"VBUS", "+5V0", "+14V", "-14V", "+12V_A", "-12V_A", "+12V_PH", "+5V_A", "+3V3", "+1V1",
                    "AGND", "GND", "CONVST", "ADC_CS", "ADC_SCLK", "ADC_BUSY", "ADC_RESET", "ADC_DOUTA",
-                   "TICK_RX", "LINK_TX", "PD1_TIA", "PD2_TIA", "BOOTH_5V", "AMB_5V"}
+                   "TICK_RX", "LINK_TX", "PD1_TIA", "PD2_TIA", "BOOTH_5V", "AMB_5V",
+                   "MCU_RUN"}
 # The AGND and GND test points from the star point: a pair either side of the split just past the
 # corridor's front end (gen_pcb.hub_plan), 8.9 mm from NT301, so a probe's clip and tip reach both.
 PROBE_PAIR_MM = 10.0
@@ -1769,6 +1770,46 @@ def test_third_review_minors_at_their_pins():
                 bad.append(f"{net}: {len(caps)} 10 uF to GND")
             elif net.endswith("_IN") and _gap(feed, caps[0]) > LINK_INPUT_CAP_MM:
                 bad.append(f"{net}: its 10 uF {_gap(feed, caps[0]):.2f} mm from {ind}")
+    assert not bad, "\n".join(bad)
+
+
+CLAMP_MM = 6.0  # a phantom feed's clamp to the nearest part on its node, copper to copper
+
+
+def test_fourth_review_minors():
+    """(Review 4's m-1, m-3, m-5, I-1) Only CASE's copper within board_rules.STUD_KEEP of the case stud
+    on the outer layers; the PCA9615's cable-side supply (U1002 pin 10) and each mic's INA181 supply
+    (U701, U703 pin 6) with a 100 nF of its own within THIRD_REVIEW_CAP_MM, no capacitor counted
+    twice; and each phantom feed's clamp on the analog side, its cathode within CLAMP_MM of the shunt
+    or the sense amplifier."""
+    b = board("hub")
+    stud = b["fps"]["H301"]
+    c = (stud["x"], stud["y"])
+    keep = board_rules.STUD_KEEP
+    bad = [f"{net} track on {layer} by H301" for net, layer, w, a, b_ in b["tracks"]
+           if net != "CASE" and layer in ("F.Cu", "B.Cu") and _on_seg(c, a, b_, keep + w / 2 - 0.01)]
+    bad += [f"{v['net']} via by H301" for v in b["vias"]
+            if v["net"] != "CASE" and math.dist(c, (v["x"], v["y"])) < keep + v["d"] / 2 - 0.01]
+    used = set()
+    for ic, pin, net, ground in (("U1002", "10", "AMB_5V", "GND"), ("U701", "6", "+5V_A", "AGND"),
+                                 ("U703", "6", "+5V_A", "AGND")):
+        p = _pad(ic, pin)
+        assert p["net"] == net, (ic, p)
+        near = min((r for r, fp in b["fps"].items() if r.startswith("C") and r not in used and fp["value"] == "100n"
+                    and {q["net"] for q in fp["pads"]} == {net, ground}), key=lambda r: _gap(p, _pads_on(r, net)[0]))
+        used.add(near)
+        d = _gap(p, _pads_on(near, net)[0])
+        if d > THIRD_REVIEW_CAP_MM:
+            bad.append(f"{ic} pin {pin}: {near} {d:.2f} mm")
+    split = b["fps"]["NT301"]["x"]
+    for mic, ina in (("MIC1", "U701"), ("MIC2", "U703")):
+        node = f"{mic}_PH"
+        clamps = [r for r, fp in b["fps"].items() if r.startswith("D") and {q["net"] for q in fp["pads"]} == {node, "AGND"}]
+        assert len(clamps) == 1, (node, clamps)
+        k = _pads_on(clamps[0], node)[0]
+        d = min(_gap(k, q) for r in b["fps"] if r[0] in "RU" for q in _pads_on(r, node))
+        if d > CLAMP_MM or any(q["x"] >= split for q in b["fps"][clamps[0]]["pads"]):
+            bad.append(f"{node}: {clamps[0]} {d:.1f} mm from its feed")
     assert not bad, "\n".join(bad)
 
 

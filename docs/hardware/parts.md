@@ -81,7 +81,10 @@ mm pins 2.54 mm apart 5.08 mm behind them (the footprint's 2.01 and 0.89 mm dril
 UNEF thread 8.9 mm long, the panel cut-out Ø12.83 mm with a flat at 11.7 mm, the axis 8.18 mm above
 the board; its body's face stands 7.37 mm in front of the posts, 0.25 mm behind the board's edge
 where the footprint sets the B6252HB's (ARITH; the drawing's 7.37 is +-0.3 mm), so the panel would
-meet it through a 0.25 mm shim or with the five BNCs set 0.25 mm forward. The footprint stays. Read
+meet it through a 0.25 mm shim or with the five BNCs set 0.25 mm forward. The footprint stays. **For
+the order's BOM notes** (hardware review 4's m-6): RS UK 700-9433 and Farnell/CPC CN20171 list
+B6252HB-NPP3G-50, RS with stock (search extracts of 2026-12-23, neither page opened: UNVERIFIED); give
+PCBWay the RS number, and name Amphenol RF 31-5431 the approved alternate. Read
 since (Task 15e, 2026-12-20): the XLR's drawing, Neutrik ST-NC3FAAH2 index B (17.11.08), whose
 "PCB-Layout (component side)" puts pin 2 7.62 mm across and 0.635 mm behind pin 1, pin 3 3.81 across
 and 4.45 behind, G 4.44 the other way and 5.72 forward, the two 1.6 mm posts at 8.89 and 3.81 mm
@@ -99,7 +102,7 @@ PANEL THICKNESS=3.2mm", so the 2.4 mm panel fits, with 8.7 mm of 1/2-28 UNEF thr
 Ø12.83 mm with a flat at 11.7 mm. That holds for the -50 part only if its body is the same, which
 its own drawing would show: UNVERIFIED until it is read (XH-031). Task 13's unread
 parts (XH-031): the BNC (its own drawing) and RJ45 receptacles, the booth face connector's nut and
-its harness, the 1N4004GP, 1N4148W and BAT54S diodes, and the 22 uF electrolytics. The P12 feed
+its harness, and the 1N4004GP, 1N4148W and BAT54S diodes. The P12 feed
 resistors' value is IEC 61938's, which was not read (XH-004).
 
 ## ADC: TI ADS8588S
@@ -181,8 +184,12 @@ cycles, microseconds against 25 ns.
   tCONV, both edge timings): tDZ_CNCS 33-60 ns against 10; tDZ_CSBSY 200-402 ns against 40;
   tSU_CSCK 20 ns against 8; tHT_CKCS 53.3 ns against 10; the R = 3 reads of a frame end 2524-2528
   cycles after its first CONVST, inside its 3000. The ADC is reset at start (tPH_RST 50 ns, then
-  tD_RSTCN 25 us, p.13) and checked once (one conversion, BUSY, FRSTDATA high at CS and low after the
-  16th SCLK fall, p.14): a failure is reason 5 on every ADC channel (`firmware/hub/src/selfcheck.rs`).
+  tD_RSTCN 25 us, p.13) and checked (one conversion, BUSY, FRSTDATA high at CS and low after the 16th
+  SCLK fall, p.14), first 100 ms after the firmware starts, since +5V_A's soft start is 14 ms (SBVS121E
+  Eq. 1 with C139's 10 nF, ARITH) and the ADC "must always be reset after power-up", its supplies
+  settled (SBAS642A 8.4.1.6, p.35); then every 50 ms until two checks in a row pass, ten at the most:
+  failing those is reason 5 on every ADC channel (`firmware/hub/src/selfcheck.rs`, hardware review 4's
+  I-2).
 - **Latency it costs:** the sample taken at the tick is read during the next conversion and is in the
   MCU about 6.667 + 3.453 = 10.1 us after the tick (ARITH); core 0 waits for it at most 12.174 us
   from reading the tick word (`RECORD_WAIT_NS`, ARITH), else reason 4. Add the on-chip filter's 19 us group delay
@@ -577,13 +584,25 @@ PD at the NI, 10 kHz: hub +0.10 + board -0.66 = -0.56 dB worst (-0.77 at -10 % A
 - "Minimum Resistive Load ... 2 kOhm", "Maximum Capacitive Load ... 300 pF" (p.3): the filter's first
   2.15 kOhm is its load, its 2.2 nF behind that resistor.
 - **Phantom protection** (p.7, Figure 5, "Recommended 1510 / 1512 Circuit with Phantom Power"), drawn
-  as given: 22 uF blocking capacitors with + at the jack; "R3 and R4 should be at least 10 Ohm to limit
+  as given but for the blocking capacitors, which are bipolar (next item): 22 uF; "R3 and R4 should be at least 10 Ohm to limit
   destructive currents" (p.5): 10 ohm; D1-D4 "conventional rectifier diodes like the 1N4004 (the
   glass-passivated GP version)" (footnote 4, p.5) from each input to both supplies; D5, D6 small-signal
   diodes "in parallel with the internal diodes" (same footnote): 1N4148W, anode RG1 to -In and anode
   RG2 to +In; 470 pF from each leg to a node and 47 pF from it to the case. "The 'Ref' pin ... is
   normally connected to analog ground ... the source impedance driving the 'Ref' pin should be under
   1 Ohm" (p.7): AGND.
+- **The coupling capacitors, C707, C708, C720 and C721** (hardware review 4's I-1): Wurth Elektronik
+  WCAP-ASNP **865250543005**, a bipolar aluminum electrolytic, 22 uF +-20 %, 35 V (surge 40.25 V), 6.3 x
+  5.5 mm, leakage 38.5 uA at most, dissipation factor 15 %, -40 to +85 C (data sheet rev 002.000,
+  2022-06-03, read 2026-12-23; DigiKey's listing "Active", 20,819 in stock, the same day), on the data
+  sheet's own land (`hub_lib.asnp_footprint_text`). Figure 5's polarized parts, + at the jack, would
+  stand 15 V in reverse for as long as a pin is held at -15 V, which design section 5 asks each input to
+  take; this one stands it either way round, at 43 % of its rating (ARITH). The value is Figure 5's, so
+  nothing else moves: each leg's corner into 10 kOhm + 10 kOhm is 0.72 Hz, 0.90 Hz at -20 % (the two
+  capacitors in series into 20 kOhm, ARITH), -0.01 dB at 20 Hz. Two 20 % parts at opposite limits turn 58
+  ohm of a 50 Hz common mode into signal against the T-bias's 54 kOhm: about -59 dB (ARITH), as before.
+  At its greatest leakage the 10 kOhm legs differ by 0.39 V, which the 1512 passes at its DC gain of 0.5:
+  0.19 V at its output (ARITH; the limit is stated at 35 V, the bias here is 12 V).
 - **The T-bias** is 10 kOhm + 10 kOhm + 22 kOhm, not Figure 5's 1k2 + 1k2: with 1360 ohm of P12 feed
   across the input, 1k2 legs would load the mic with 868 ohm, under its 1 kOhm minimum (design section
   5.1); 20 kOhm gives 1273 ohm (ARITH). The bias current, "4.8 ... 14 uA" (p.3), through 10 kOhm is
@@ -627,6 +646,16 @@ PD at the NI, 10 kHz: hub +0.10 + board -0.66 = -0.56 dB worst (-0.77 at -10 % A
   V" (p.7) and "Gain error ... +-0.1% +-1%" (p.8); "Operating supply voltage 2.7 5 5.5 V" (p.7):
   +5V_A. A mic drawing far below 4.8 mA makes its channel not measured (design section 5.1; the
   threshold is firmware's, Task 16).
+- **The hub off** (hardware review 4's I-1): a pin held at -15 V then pulls 15 V / 690 ohm = 21.7 mA a leg
+  out of the unpowered +12V_PH, 43.5 mA with both legs (ARITH), and unclamped takes the feed's node and
+  the rail far below ground. The TPS7A4901's output may go 0.3 V under it (SBVS121E, absolute maximum
+  ratings), the INA181's inputs 0.3 V, or farther at 5 mA or less (SBOS793H, the same table, note 3). A
+  DFLS140-7 a mic, D715 and D716, from AGND to the feed's node carries it: about 0.31 V at 44 mA and 25
+  C, less when warm, 0.28 V with one leg (DS30446 Rev. 9-2, Fig. 1, typical; read off the curve). It
+  stands ahead of the 10 ohm shunt, so the INA181's IN- sees that voltage and the rail less. **So the
+  worst case, both pins at once and cold, sits at the 0.3 V limit, not under it with margin**; the diode
+  sheet gives no maximum at 44 mA (UNVERIFIED). In use the diode is 10 V in reverse and leaks under 1 uA
+  (Fig. 2, 25 C), 10 uV across the shunt (ARITH).
 - Pins (Table 5-1, p.4, DBV): 1 OUT, 2 GND, 3 IN+, 4 IN-, 5 REF, 6 VS. KiCad's `INA181` names pin 1
   "" and is replaced by the hub's own.
 - Loads on the rails (ARITH): +12V_A gains two 1512s (7.9 mA each, most) and six OPA2197s (two
@@ -1010,12 +1039,13 @@ its limit. A hub's own figures come from the bench tests (A2, A4, P1).
 - **The pack swap** (`swap_a.cir`, `swap_b.cir`; sheet power whole, at the full estimated load,
   `gen_benches.LOADS`: every part at its data sheet's maximum, both booth switches at their current
   limits, 0.71 A from an 8.4 V pack, 5.96 W): the supplying pack pulled, the other at 7.2 V, the bus
-  falls to 7.011 V and the buck's EN to 1.125 V; at XH-010's 6.6 V, 6.393 V and 1.026 V, against EN's
+  falls to 6.609 V and the buck's EN to 1.061 V; at XH-010's 6.6 V, 5.943 V and 0.954 V, against EN's
   0.93 V maximum falling threshold (SLVSFP4B p.5; the bus at 5.79 V, ARITH). No rail moves by 1 %:
   +5V0 4.984 V (the TPS7A2033 needs 3.445 V, the TPS65131 2.7 V), +3V3 3.300 V (the RP2350's VREG_AVDD
   needs 3.135 V), +14V 13.945 V and -14V -13.978 V (the LDOs need 12.65 V and -12.76 V with their
   600 mV dropouts), +12V_A 12.028 V, +12V_PH 12.028 V, +5V_A 5.056 V, -12V_A -12.156 V. Each pack 0.2
-  ohm inside, and the converters' stand-ins hold their outputs while they have headroom (XH-035).
+  ohm inside and 0.44 ohm of fuse and resistor in its cable (case design section 7; without them the bus
+  fell to 7.011 and 6.393 V), and the converters' stand-ins hold their outputs while they have headroom (XH-035).
 
 
 ### LTspice cross-check (Task 15b)
@@ -1197,6 +1227,12 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     line's width inside such a via's pad, from its center to each track end under it, and deletes the
     via (`route_pcb._bridge_via`). The sixth is the committed board: no DRC error, no open
     connection, schematic parity, no dangling copper, every check in `tests/test_layout.py` passing.
+    Task 15i (review 4) routed it again, once, none open: the feeds' clamps D715 and D716 beside their
+    legs' resistors, C718 at U701's supply pin, C1005 at U1002's pin 10 (joined there straight), the
+    MCU_RUN test pad TP202 by C219, and a rule area of 4.5 mm round H301 that only CASE's copper enters
+    (`board_rules.CASE_STUD`); R715, R718 and R730 moved by up to 2.2 mm with the mics' new land, every
+    other part stayed. **For PCBWay:** `hardware/gen/assembly_drawing.py` draws
+    `hardware/hub/fab/hub-assembly.pdf` from the board, every designator and each part's direction.
   - **The EMC check** (kicad-happy 2.1.0, on the routed board; Task 15e's run, 87 findings against
     Task 15d's 92): no ADC digital line off its plane; no BNC, XLR or booth-header ESD finding
     (ES-001 gone: the booth's ESD parts now stand at J901's pins, XH-055 closed); the USB pair on

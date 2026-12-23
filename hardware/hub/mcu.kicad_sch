@@ -7190,5 +7190,49 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
+	(symbol
+		(lib_id "Connector:TestPoint")
+		(at 83.82 317.5 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(dnp no)
+		(uuid "2f42e5ef-3be9-5c28-bd59-c084b2ce5be1")
+		(property "Reference" "TP202"
+			(at 85.85199999999999 317.5 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "MCU_RUN"
+			(at 85.85199999999999 320.04 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "TestPoint:TestPoint_Pad_D1.5mm"
+			(at 83.82 317.5 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 83.82 317.5 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "6817a1da-8690-5d00-8513-fbbb64bc5d12"))
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be/473cf641-29b8-59fe-8b11-a3182bd06512"
+					(reference "TP202") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "MCU_RUN"
+		(shape bidirectional)
+		(at 83.82 317.5 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "3a24c5d6-5a70-548b-bb95-53f91a01031c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 83.82 317.5 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
 	(embedded_fonts no)
 )

@@ -588,13 +588,31 @@ def ep_vias_footprint_text(name: str) -> str:
     return body[:i] + "\n".join(new) + "\n" + body[i:]
 
 
+# The mics' coupling capacitors, Wurth WCAP-ASNP 865250543005 (hardware review 4, I-1), on the data
+# sheet's "Recommended Land Pattern" (revision 002.000, 2022-06-03, p.1): 3.5 x 1.6 mm pads 2.1 mm
+# apart; body 6.6 mm square, 5.5 mm high. Bipolar: no polarity mark.
+ASNP_PAD, ASNP_GAP, ASNP_BODY = (3.5, 1.6), 2.1, 6.6
+ASNP_COURTYARD = (4.7, 3.55)  # half: 0.15 mm past the pads, 0.25 mm past the nominal body
+
+
+def asnp_footprint_text() -> str:
+    b, (cx, cy) = ASNP_BODY / 2, ASNP_COURTYARD
+    return "\n".join([
+        *_head("C_Wurth_WCAP-ASNP_6.3x5.5", "Wurth WCAP-ASNP bipolar aluminum electrolytic, 6.3 x 5.5 mm, the land of "
+               "865250543005's data sheet (rev 002.000, 2022-06-03) p.1", "capacitor electrolytic bipolar", "smd",
+               -cy - 1.0, cy + 1.0),
+        _rect(-b, -b, b, b, "F.Fab", 0.1), _rect(-cx, -cy, cx, cy, "F.CrtYd", 0.05),
+        *_smd_pads((ASNP_GAP + ASNP_PAD[0]) / 2, ASNP_PAD), "\t(embedded_fonts no)", ")", ""])
+
+
 # Each footprint written here: file name -> text.
 def footprints() -> dict[str, str]:
     out = {"HFBR_ST.kicad_mod": hfbr_footprint_text(), "DTS0008A.kicad_mod": dts_footprint_text(),
            "L_TDK_B82462G4.kicad_mod": b82462g4_footprint_text(),
            "C_0402_1005Metric_RPiWide.kicad_mod": rpi_cap_footprint_text(),
            "L_Abracon_AOTA-B201610.kicad_mod": rpi_inductor_footprint_text(),
-           "L_Bourns_SRP3212A.kicad_mod": srp3212a_footprint_text()}
+           "L_Bourns_SRP3212A.kicad_mod": srp3212a_footprint_text(),
+           "C_Wurth_WCAP-ASNP_6.3x5.5.kicad_mod": asnp_footprint_text()}
     out.update({f"{name}.kicad_mod": ep_vias_footprint_text(name) for name in EP_VIAS})
     return out
 

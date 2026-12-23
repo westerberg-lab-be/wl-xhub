@@ -614,6 +614,9 @@ LOADS = (
 PACK_FULL_V = 8.4
 PACK_LOW_V = (7.2, 6.6)  # nominal 3.6 V a cell, and XH-010's "critical" placeholder 6.60 V
 PACK_R = 0.2
+# Each bay's cable (case design section 7, hardware review 4, I-3): the 0.39 ohm +5 % resistor and the
+# 3 A fuse's 31.1 mOhm typical cold resistance (Littelfuse ATOF data sheet, 09/27/2024, p.2). (ARITH)
+CABLE_R = 0.39 * 1.05 + 0.0311
 PULL_AT, PULL_AT_S = "2m", 2e-3
 # The buck's EN/SYNC falling threshold at its maximum, so the bench turns it off at the highest bus
 # voltage it could (SLVSFP4B p.5: VL_EN 0.87 0.90 0.93 V).
@@ -635,7 +638,7 @@ def bench_swap(net, rails, pulled: str):
     stim = [f"* The packs: {pulled} supplying at {PACK_FULL_V} V and pulled at {PULL_AT}; {other} present at .param VLOW."]
     stim += [f".param VLOW={PACK_LOW_V[0]}"]
     for bay, v in ((pulled, f"{PACK_FULL_V}"), (other, "{VLOW}")):
-        stim += [f"Vpack_{bay} cell_{bay} 0 dc {v}", f"Rpack_{bay} cell_{bay} contact_{bay} {PACK_R}"]
+        stim += [f"Vpack_{bay} cell_{bay} 0 dc {v}", f"Rpack_{bay} cell_{bay} contact_{bay} {PACK_R + CABLE_R:.4g}"]
     stim += [f"Spull contact_{pulled} {node('BAY_' + pulled)} pull 0 SW_PULL",
              f"Vpull pull 0 pwl(0 1 {PULL_AT} 1 {PULL_AT_S + 1e-6:.6g} 0)",
              f"Rcontact contact_{other} {node('BAY_' + other)} 1m",
@@ -661,6 +664,7 @@ def bench_swap(net, rails, pulled: str):
                 f"wrdata swap_{pulled.lower()}_{i}.data {vecs} i(Vpack_{pulled}) i(Vpack_{other})"]
     about = [f"Sheet power, the pack swap (design section 9): bay {pulled} supplies (it is the higher pack) and is pulled",
              f"at {PULL_AT}; bay {other} stays, at each of {', '.join(str(v) for v in PACK_LOW_V)} V. To 10 ms.",
+             f"Each pack {PACK_R} ohm inside and its cable's fuse and resistor, {CABLE_R:.3g} ohm.",
              "Loads per rail (mA, LOADS): " + ", ".join(f"{k} {v:g}" for k, v in totals.items()) + "."]
     # Every rail is made on this sheet, by the parts the bench runs: none is an ideal source here.
     return deck(f"wl-xhub bench: pack swap, bay {pulled} pulled", net, r, about, stim, ctl, {}, params)

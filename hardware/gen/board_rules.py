@@ -145,6 +145,12 @@ def fill_area(net: str) -> str:
     return "FILL_" + net.replace("+", "P").replace("-", "N")
 
 
+# The case stud's room (hardware review 4, m-1): gen_pcb.py draws a rule area round H301 on the outer
+# layers, STUD_KEEP from its center, which no net's track or via but CASE's enters: a washer or a
+# screw's head wider than the 6.4 mm pad then meets CASE's copper or none (+12V_A and -12V_A ran
+# 3.44 to 3.56 mm from the center, under a standard M3 washer's 3.5 mm radius).
+CASE_STUD = "CASE_STUD"
+STUD_KEEP = 4.5
 GUARDS = {"PD1": ("PD1_GUARD", ("PD1_SJ", "PD1_TIA", "PD1_IN", "AGND")),
           "PD2": ("PD2_GUARD", ("PD2_SJ", "PD2_TIA", "PD2_IN", "AGND"))}
 # Layers the analog classes keep off (Task 15c): In2.Cu lies 0.175 mm from In3.Cu's supply fills and
@@ -226,7 +232,12 @@ def _six_layers(board: str) -> str:
   (condition "A.intersectsArea('{fill_area(net)}') && A.NetName != '{net}'")
   (constraint disallow track via))
 
-""" for net in FILL_NETS.get(board, ()))
+""" for net in FILL_NETS.get(board, ())) + f"""# Only CASE's copper round the case stud (hardware review 4, m-1).
+(rule "{CASE_STUD} only its own net"
+  (condition "A.intersectsArea('{CASE_STUD}') && A.NetName != 'CASE'")
+  (constraint disallow track via))
+
+"""
 
 
 # Spacing between tracks of nets that must not run close (Task 15g, hardware review 3): rule name ->

@@ -543,6 +543,8 @@ def test_every_analog_connector_is_protected(netlists):
                         continue
                     elif part == "TestPoint":  # a bare pad for a probe (Task 15e, M-7): no part to harm
                         continue
+                    elif part == "D_Schottky":  # the feed's clamp from AGND (review 4, I-1), nothing else
+                        assert func == "K" and _two(net, ref, p) == "AGND", f"{name}: {ref} {func} on {here}"
                     elif part == "TPS2553":
                         assert func == "OUT", f"{name}: {ref} {func}"  # the current-limited supply itself
                     elif part == "INA181":
@@ -632,6 +634,25 @@ def test_phantom_feed_matches_parts_md(netlists):
         ina = _on(net, node, "INA181")
         assert len(ina) == 1 and ina[0][2] == "IN-", ina
         assert net.net_of(ina[0][0], "3") == "+12V_PH"
+
+
+def test_a_held_minus_15_v_harms_no_mic_part(netlists):
+    """(Review 4's I-1, design section 5) Each XLR leg reaches its preamplifier through one bipolar
+    capacitor rated above 15 V, so -15 V held on a pin never reverse-biases a polarized one; and each
+    feed's node has a Schottky from AGND, cathode on the node, for the same fault with the hub off."""
+    net = netlists["hub"]
+    for j in net.refs_of("XLR3_Ground"):
+        for pin in ("2", "3"):
+            node = net.net_of(j, pin)
+            assert not _on(net, node, "C_Polarized"), f"{j} pin {pin}: a polarized capacitor"
+            series = [r for r, _, _, _ in _on(net, node, "C") if net.parts[r]["value"].startswith("22u")]
+            assert len(series) == 1, f"{j} pin {pin}: {series}"
+            part = net.parts[series[0]]
+            assert part["value"] == "22u 35V bipolar" and part["fields"]["MPN"] == "865250543005", part
+            fr = [far for _, v, far in _resistors(net, node) if v < 1e3]
+            mid = [far for _, v, far in _resistors(net, fr[0]) if far != node]
+            clamps = [r for r, pp, _, _ in _on(net, mid[0], "D_Schottky") if pp == "1" and net.net_of(r, "2") == "AGND"]
+            assert len(clamps) == 1, f"{j} pin {pin}: {mid} clamped by {clamps}"
 
 
 def _booth(net: Netlist) -> tuple[str, dict[str, str]]:

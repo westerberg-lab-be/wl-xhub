@@ -125,3 +125,4 @@ def build(s: Sheet) -> None:
     s.note("USB VBUS powers nothing: programming over USB needs a pack seated.",
            "Watchdog: the RP2354A's own (design section 8), started by firmware; no external part.")
     test_point(s, "+1V1")  # Task 15e, review M-7: a bring-up test point, last so no reference moves
+    test_point(s, "MCU_RUN")  # review 4, m-4: shorted to GND, it restarts the hub without pulling both packs

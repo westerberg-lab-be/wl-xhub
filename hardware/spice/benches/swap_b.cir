@@ -5,6 +5,7 @@ wl-xhub bench: pack swap, bay B pulled
 *
 * Sheet power, the pack swap (design section 9): bay B supplies (it is the higher pack) and is pulled
 * at 2m; bay A stays, at each of 7.2, 6.6 V. To 10 ms.
+* Each pack 0.2 ohm inside and its cable's fuse and resistor, 0.441 ohm.
 * Loads per rail (mA, LOADS): +3V3 125.5, +5V0 471, +12V_A 31.4, -12V_A 31.4, +12V_PH 9.9, +5V_A 24.52.
 *
 * Parts and the model each runs on (resistors, capacitors and inductors are ideal, at their drawn value):
@@ -121,9 +122,9 @@ XU107 0 N_P14V N_P5VA_FB N_P14V N_unconnected__U107_NC_Pad3_ N_P5VA_NR N_unconne
 * The packs: B supplying at 8.4 V and pulled at 2m; A present at .param VLOW.
 .param VLOW=7.2
 Vpack_B cell_B 0 dc 8.4
-Rpack_B cell_B contact_B 0.2
+Rpack_B cell_B contact_B 0.6406
 Vpack_A cell_A 0 dc {VLOW}
-Rpack_A cell_A contact_A 0.2
+Rpack_A cell_A contact_A 0.6406
 Spull contact_B N_BAY_B pull 0 SW_PULL
 Vpull pull 0 pwl(0 1 2m 1 0.002001 0)
 Rcontact contact_A N_BAY_A 1m

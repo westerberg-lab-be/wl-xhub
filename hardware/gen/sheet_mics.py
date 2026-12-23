@@ -2,11 +2,12 @@
 preamps at x34 and the mics' anti-alias filter in front of the ADC (design sections 5.1 and 6).
 
     +12V_PH -> 10 ohm (MICn_PH_I's shunt, INA181A1 across it) -> MICn_PH -> 2 x 340 ohm to pin 2, 2 x 340 ohm to pin 3
-    XLR pin 2 (+) / pin 3 (-) -> 22 uF -> 10 ohm -> THAT 1512 +In / -In  (THAT 600031 Rev 09, Figure 5)
+    XLR pin 2 (+) / pin 3 (-) -> 22 uF bipolar -> 10 ohm -> THAT 1512 +In / -In  (THAT 600031 Rev 09, Figure 5)
     THAT 1512 Out (x 33.8) -> unity-gain Sallen-Key, 49.9 kHz, Q 0.74 -> ADC_MICn
 
 The input network is THAT's recommended phantom circuit (Figure 5, p.7): the 22 uF blocking
-capacitors, 10 ohm in each leg, 1N4004GP diodes from each input to both supplies, 1N4148 diodes
+capacitors (bipolar here, not Figure 5's polarized ones: a pin held at -15 V reverses them; review 4,
+I-1), 10 ohm in each leg, 1N4004GP diodes from each input to both supplies, 1N4148 diodes
 around the input stage (anode RG1 to -In, anode RG2 to +In), the 470 pF / 470 pF / 47 pF RF network
 at the jack, and the T-bias, here 10 kOhm + 10 kOhm + 22 kOhm so that the mic sees at least its 1 kOhm
 minimum load (design section 5.1; ARITH in parts.md). RG is AC-coupled through CG (p.5) so the output's
@@ -23,6 +24,7 @@ XLR pin 1 is AGND, the star point's net (design section 11); the receptacle's sh
 from __future__ import annotations
 
 from hub_common import Sheet
+from sheet_power import RECTIFIER
 
 TITLE = "mics"
 FILE = "mics.kicad_sch"
@@ -31,10 +33,14 @@ C0603 = "Capacitor_SMD:C_0603_1608Metric"
 C0805 = "Capacitor_SMD:C_0805_2012Metric"
 C1206 = "Capacitor_SMD:C_1206_3216Metric"
 R1206 = "Resistor_SMD:R_1206_3216Metric"
-ELEC = "Capacitor_SMD:CP_Elec_6.3x7.7"
+# The coupling capacitors (hardware review 4, I-1): bipolar, so a pin held at -15 V (design section 5)
+# does not reverse-bias them: Wurth WCAP-ASNP 865250543005, 22 uF +-20 %, 35 V, on its maker's land.
+ELEC = "wl-xhub:C_Wurth_WCAP-ASNP_6.3x5.5"
+COUPLING = "22u 35V bipolar"
 # CG: a bipolar electrolytic on its own radial land (review 3, BL-1: Panasonic SU, 10 x 16 mm, 5.0 mm)
 CG_FP = "Capacitor_THT:C_Radial_D10.0mm_H16.0mm_P5.00mm"
 DO41 = "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal"
+CLAMP_FP = "Diode_SMD:D_PowerDI-123"  # pin 1 the cathode
 FEED_PROPS = {"Tolerance": "0.1%", "Power": "1W", "Note": "P12 feed, half a leg; value UNVERIFIED (XH-004)"}
 
 # The values tools/frontend_response.py and tools/a1_noise_budget.py compute from, and that
@@ -84,9 +90,9 @@ def _mic(s: Sheet, n: int, opamp_pins: tuple[str, str, str]) -> dict[str, str]:
     s.r("10k", f"{m}_PHI_OUT", f"{m}_PH_I")
     s.c("100n", f"{m}_PH_I", "GND", C0603)
     s.newline()
-    # The phantom-blocking capacitors, + at the jack (Figure 5's C4, C5), and 10 ohm per leg.
-    s.cp("22u 50V", hot, f"{m}_HOT_C", ELEC)
-    s.cp("22u 50V", cold, f"{m}_COLD_C", ELEC)
+    # The phantom-blocking capacitors (Figure 5's C4, C5), bipolar, and 10 ohm per leg.
+    s.two("C", COUPLING, hot, f"{m}_HOT_C", ELEC, "C", {"Note": "bipolar electrolytic"})
+    s.two("C", COUPLING, cold, f"{m}_COLD_C", ELEC, "C", {"Note": "bipolar electrolytic"})
     s.r(LEG, f"{m}_HOT_C", f"{m}_INP")
     s.r(LEG, f"{m}_COLD_C", f"{m}_INM")
     # D1-D4 (1N4004GP): each input to both supplies.
@@ -141,3 +147,9 @@ def build(s: Sheet) -> None:
     for m in ("MIC1", "MIC2"):
         for pin in ("HOT", "COLD"):
             s.r(FEED_HALF, f"{m}_{pin}_FEED", f"{m}_{pin}", R1206, FEED_PROPS)
+    # Hardware review 4 (I-1), last so no reference moves: a Schottky from AGND to each feed's node.
+    # With the hub off, a pin held at -15 V pulls 22 mA a leg out of the unpowered +12V_PH; clamped
+    # here, ahead of the shunt, neither the INA181's inputs nor the regulator's output follows it down
+    # (parts.md, "The phantom feed and its sense").
+    for m in ("MIC1", "MIC2"):
+        s.two("D_Schottky", RECTIFIER[0], f"{m}_PH", "AGND", CLAMP_FP, "D", RECTIFIER[1])

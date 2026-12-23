@@ -146,6 +146,11 @@
   (condition "A.intersectsArea('FILL_N14V') && A.NetName != '-14V'")
   (constraint disallow track via))
 
+# Only CASE's copper round the case stud (hardware review 4, m-1).
+(rule "CASE_STUD only its own net"
+  (condition "A.intersectsArea('CASE_STUD') && A.NetName != 'CASE'")
+  (constraint disallow track via))
+
 # Task 15g (hardware review 3): raw rails apart, 0.5 mm.
 (rule "raw rails apart"
   (condition "A.Type == 'Track' && (B.Type == 'Track' || B.Type == 'Via') && (A.NetName == '+14V' || A.NetName == '-14V') && (B.NetName == '+5V_A' || B.NetName == '+12V_A' || B.NetName == '-12V_A' || B.NetName == '+12V_PH' || B.NetName == 'CONVST')")

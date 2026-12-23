@@ -194,7 +194,7 @@ MAKERS = (
     ("IRLML0030", "Infineon Technologies"), ("MCP4728", "Microchip Technology"), ("NC3FAAH2", "Neutrik"),
     ("PCA9615", "NXP Semiconductors"), ("RP2354A", "Raspberry Pi"), ("SRP3212A", "Bourns"),
     ("USBLC6", "STMicroelectronics"), ("B4B-XH", "JST"), ("SM03B-SRSS", "JST"), ("BM08B-GHS", "JST"),
-    ("USB4105", "GCT"), ("61301221121", "Wurth Elektronik"), ("KMR2", "C&K"), ("CHS-01", "Nidec Components"),
+    ("USB4105", "GCT"), ("61301221121", "Wurth Elektronik"), ("8652505", "Wurth Elektronik"), ("KMR2", "C&K"), ("CHS-01", "Nidec Components"),
 )
 
 
@@ -253,7 +253,10 @@ _CAPS = {
     ("3.3n", "Capacitor_SMD:C_0603_1608Metric"): "GCM1885C1H332JA16D",
     ("150n", "Capacitor_SMD:C_1206_3216Metric"): "GRM31C5C1H154JE02L",
     ("470u 25V", "Capacitor_THT:CP_Radial_D10.0mm_P5.00mm"): "EEU-FR1E471",
-    ("22u 50V", "Capacitor_SMD:CP_Elec_6.3x7.7"): "EEE-FK1H220P",
+    # Review 4, I-1: the mics' coupling capacitors, bipolar. Wurth WCAP-ASNP 865250543005 (data sheet
+    # revision 002.000, 2022-06-03, status Valid): 22 uF +-20 %, 35 V, 6.3 x 5.5 mm; DigiKey "Active",
+    # 20,819 in stock on 2026-12-23.
+    ("22u 35V bipolar", "wl-xhub:C_Wurth_WCAP-ASNP_6.3x5.5"): "865250543005",
     # Review 3, BL-1: THAT's CG, a bipolar electrolytic. Panasonic SU ECE-A1AN471U, 470 uF +-20 %, 10 V,
     # bipolar, 10 x 16 mm radial on 5.0 mm, DigiKey "Active", 455 in stock on 2026-12-21.
     ("470u 10V bipolar", "Capacitor_THT:C_Radial_D10.0mm_H16.0mm_P5.00mm"): "ECE-A1AN471U",

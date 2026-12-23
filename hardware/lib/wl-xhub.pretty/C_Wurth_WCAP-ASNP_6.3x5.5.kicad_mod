@@ -1,0 +1,59 @@
+(footprint "C_Wurth_WCAP-ASNP_6.3x5.5"
+	(version 20241229)
+	(generator "wl-xhub-gen")
+	(layer "F.Cu")
+	(descr "Wurth WCAP-ASNP bipolar aluminum electrolytic, 6.3 x 5.5 mm, the land of 865250543005's data sheet (rev 002.000, 2022-06-03) p.1")
+	(tags "capacitor electrolytic bipolar")
+	(property "Reference" "REF**"
+		(at 0 -4.55 0)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "C_Wurth_WCAP-ASNP_6.3x5.5"
+		(at 0 4.55 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(attr smd)
+	(fp_rect
+		(start -3.3 -3.3)
+		(end 3.3 3.3)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+	)
+	(fp_rect
+		(start -4.7 -3.55)
+		(end 4.7 3.55)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+	)
+	(pad "1" smd rect
+		(at -2.8 0)
+		(size 3.5 1.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+	)
+	(pad "2" smd rect
+		(at 2.8 0)
+		(size 3.5 1.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+	)
+	(embedded_fonts no)
+)

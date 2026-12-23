@@ -691,6 +691,27 @@ TIA_TRACK_W = 0.2
 TIA_GUARDS = {"PD1": (-11.6, -3.0, -1.45, 1.3), "PD2": (1.45, -1.5, 11.6, 3.0)}
 
 
+# Hardware review 4's parts, placed after every other so that none of those moves: `late_parts` finds
+# them on the netlist, hub_plan places each at the pin it serves. m-5: C718 (one of the two 100 nF at
+# the mics' INA181s) set at U701's supply pin (6), C705 staying at U703's (C718_AT; mic 1's nearest
+# stood 4.7 mm off).
+C718_AT = (25.9, 58.6, 90)
+
+
+def late_parts(comps) -> dict[str, str]:
+    """The role of each part review 4 added: the feeds' clamps, U1002's 100 nF, MCU_RUN's test pad."""
+    out = {}
+    for m in ("MIC1", "MIC2"):
+        (ref,) = [r for r, c in comps.items() if r.startswith("D") and c.pads == {"1": f"{m}_PH", "2": "AGND"}]
+        out[f"{m} clamp"] = ref
+    caps = sorted((r for r, c in comps.items() if r.startswith("C") and c.value == "100n"
+                   and set(c.pads.values()) == {"AMB_5V", "GND"}), key=_refkey)
+    assert len(caps) == 2, caps
+    out["U1002"] = caps[-1]
+    (out["RUN"],) = [r for r, c in comps.items() if r.startswith("TP") and c.pads == {"1": "MCU_RUN"}]
+    return out
+
+
 def _decouplers(comps, fixed) -> list[tuple[str, str, str, str, str]]:
     """Each decoupling capacitor not yet placed: (cap, its supply pad, the IC, that IC's pin, the net).
     A decoupling capacitor is a surface two-pad C from a supply (board_rules' POWER, RAIL and ASUPPLY
@@ -921,10 +942,11 @@ def hub_plan(comps):
         and not set(comps[ref].pads.values()) & {"GND"} else digital_side
 
     regions = {}
+    review4 = late_parts(comps)
 
     def put(refs, r):  # the first block a part is put in is its block
         for ref in refs:
-            if ref not in p.at and ref not in regions:
+            if ref not in p.at and ref not in regions and ref not in review4.values():
                 regions[ref] = r
 
     sheet = lambda n: [r for r in comps if _refkey(r)[1] // 100 == n or (n == 10 and _refkey(r)[1] >= 1000)]
@@ -1103,7 +1125,7 @@ def hub_plan(comps):
     # Decoupling at its pins (XH-050): each capacitor at its IC's pin, by its own sheet's rule above.
     # The ambient cable's 5 V capacitor (C1002, at the load switch's output) first: with the booth's
     # ESD part and its capacitor beside the load switch since Task 15e, it found room only 7.3 mm out.
-    for ref, pad, ic, pin, net in sorted(_smallest_first(comps, _decouplers(comps, p.at)),
+    for ref, pad, ic, pin, net in sorted(_smallest_first(comps, _decouplers(comps, {*p.at, *review4.values()})),
                                          key=lambda d: d[0] not in ("C1002",)):
         reg = analog_side if "AGND" in comps[ref].pads.values() and comps[ic].sheetfile != "power.kicad_sch" else digital_side
         if ic == "U301":
@@ -1114,6 +1136,19 @@ def hub_plan(comps):
         p.place_near(ref, [[(pad, _pin_target(comps, p.at, ic, n))] for n in [pin, *others]], reg, radius=7.0)
         p.relax(ic, SATELLITE_MARGIN.get(ic, SATELLITE_GAP), +1)
     p.place_free({r: v for r, v in regions.items() if r not in p.at})
+    # Hardware review 4's (LATE parts, above), in the room left.
+    del p.at["C718"]
+    p.fix("C718", *C718_AT)
+    for m in ("MIC1", "MIC2"):  # each clamp at whichever part of its feed's node has room beside it
+        node = [r for r in sorted(p.at, key=_refkey) if r[0] in "RC" and f"{m}_PH" in comps[r].pads.values()]
+        p.place_near(review4[f"{m} clamp"], [[("1", pad_at(r, f"{m}_PH"))] for r in node], rect(0, 21, mic_r, H),
+                     radius=5.0, penalty=0.0)
+    # U1002's beside its corner pin 10, the capacitor's AMB_5V pad on the pin's line, clear of
+    # AMB_DSCLP's lane above the pins (joined straight, below)
+    p10 = kp.place_point(*p.at["U1002"], *geometry(comps["U1002"].lib, comps["U1002"].mod)[1]["10"][0])
+    assert p.at["U1002"][2] == 90 and comps[review4["U1002"]].pads["1"] == comps["U1002"].pads["10"] == "AMB_5V"
+    p.fix(review4["U1002"], p10[0] - 1.6, p10[1] + 0.775, 270)
+    p.place_near(review4["RUN"], [[("1", pad_at("C219", "MCU_RUN"))]], digital_side, radius=6.0)
     missing = set(comps) - set(p.at)
     assert not missing, f"not placed: {sorted(missing)}"
     for ref, (fx, fy) in (FIDUCIALS(W, H) | MOUNTS(W, H)).items():
@@ -1179,6 +1214,13 @@ def hub_plan(comps):
                       f"{ref} mount", 0))
         zones.append((NO_POUR, ("F.Cu", "B.Cu"), [(mx - k, my - k), (mx + k, my - k), (mx + k, my + k), (mx - k, my + k)],
                       f"{ref} mount no-pour", 0))
+    # The case stud's room on the outer layers, CASE's alone (board_rules.CASE_STUD): an octagon whose
+    # sides stand STUD_KEEP from its center.
+    hx, hy, _ = p.at["H301"]
+    k, t = board_rules.STUD_KEEP, board_rules.STUD_KEEP * math.tan(math.pi / 8)
+    zones.append((None, ("F.Cu", "B.Cu"), [(hx + dx, hy + dy) for dx, dy in
+                                           ((-t, -k), (t, -k), (k, -t), (k, t), (t, k), (-t, k), (-k, t), (-k, -t))],
+                  board_rules.CASE_STUD, 0))
     # No ground under the core regulator's switching node on In1.Cu (RP2350 data sheet section 6.3.8.1
     # and its Figure 27; fanout.CORE_LX_KEEPOUT).
     zones.append((NO_POUR, ("In1.Cu",), [(mcu[0] + dx, mcu[1] + dy) for dx, dy in fanout.CORE_LX_KEEPOUT],
@@ -1365,6 +1407,7 @@ def hub_plan(comps):
     assert comps["D1002"].pads["1"] == comps["U1002"].pads["7"] == "AMB_DSCLP" and u7[0] > d[0] + 3.0
     d0, y1 = (d[0], d[1] + 0.45), u7[1] - 1.25
     fanout.power_joins(cu, [("AMB_DSCLP", [d, d0, (d0[0] + y1 - d0[1], y1), (u7[0], y1), u7], board_rules.TRACK["hub"])])
+    join("AMB_5V", [pad["U1002", "10"], pad[review4["U1002"], "1"]], board_rules.CLASSES["hub"]["RAIL"][0])
     # Each ideal-diode controller's second anode pin (3, beside VOUT's pin 4) out toward the bays'
     # connector J101, so VBUS cannot wrap round it (Task 15e's trials 4 and 5 boxed U102's in).
     for ref, bay in (("U101", "BAY_A"), ("U102", "BAY_B")):

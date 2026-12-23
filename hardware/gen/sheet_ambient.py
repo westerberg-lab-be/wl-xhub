@@ -66,6 +66,9 @@ def build(s: Sheet) -> None:
     s.note("Ambient light sensor's cable: shielded Cat 5, locking RJ45 plugs; the sensor board is hardware/amb/.",
            "AMB_FAULT_N low = the cable's 5 V is limiting (a short): ambient light not measured, reason 2.")
     test_point(s, "AMB_5V")  # Task 15e, review M-7: a bring-up test point, last so no reference moves
+    # Hardware review 4 (m-3), last so no reference moves: the PCA9615's cable-side supply (pin 10) its
+    # own 100 nF, dic_end()'s standing at the load switch since Task 15g.
+    s.c("100n", "AMB_5V", "GND", C0603)
 
 
 def build_board(s: Sheet) -> None:
