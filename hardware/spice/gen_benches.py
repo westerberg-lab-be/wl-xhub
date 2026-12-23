@@ -18,6 +18,7 @@ The benches (`hardware/spice/benches/`, written by this file, never by hand):
 - `joystick.cir`: joystick X, Y and the lever's position to their codes (`.ac`, for group delay).
 - `pd1.cir`: photodiode 1, its TIA, filter and edge comparator (`.noise` at the TIA's output; then
   `.tran` of a 1 ms ramp through the threshold with that noise added).
+- `mic_fault.cir`: -15 V put suddenly on every mic pin, and how far -12V_A and -14V follow (`.tran`).
 - `swap_a.cir`, `swap_b.cir`: sheet "power" whole, at the full estimated load (`LOADS`), the
   supplying pack pulled (`.tran`).
 
@@ -89,7 +90,9 @@ SPECS: dict[tuple[str, str], Spec] = {
     ("wl-xhub", "TPS65131"): Spec({"": [str(i) for i in range(1, 26)]}, "TPS65131_SI", "standin"),
     ("Regulator_Linear", "TPS7A20xxxDBV"): Spec({"": ["1", "2", "3", "4", "5"]}, "TPS7A2033_SI", "standin"),
 }
-DIODES = {"1N4004GP": "D_RECT_SI", "1N4148W": "D_SIG_SI", "DFLS140": "D_SCHOTTKY_SI"}
+DIODES = {"1N4004GP": "D_RECT_SI", "1N4148W": "D_SIG_SI", "DFLS140": "D_SCHOTTKY_SI",
+          "MBR0520L": "D_SCHOTTKY_SI", "SMBJ12A": "D_TVS12_SI"}
+DIODE_SYMBOLS = ("D", "D_Schottky", "D_Zener")
 TWO_PIN = {("Device", "R"): "R", ("Device", "C"): "C", ("Device", "C_Polarized"): "C", ("Device", "L"): "L"}
 
 
@@ -109,7 +112,7 @@ def units_of(p: nl.Part) -> dict[str, list[str]]:
     spec = SPECS.get((p.lib, p.part))
     if spec is not None:
         return spec.units
-    if (p.lib, p.part) in TWO_PIN or p.part in ("D", "D_Schottky"):
+    if (p.lib, p.part) in TWO_PIN or p.part in DIODE_SYMBOLS:
         return {"": ["1", "2"]}
     raise KeyError(f"{p.ref} ({p.lib}:{p.part}, {p.value}) on sheet {p.sheet} has no model in gen_benches.py")
 
@@ -205,7 +208,7 @@ def lines_for(net: nl.Netlist, ref: str, unit: str, params: dict[str, str]) -> l
     kind = TWO_PIN.get((p.lib, p.part))
     if kind:
         return [f"{kind}{ref} {n[0]} {n[1]} {_num(p.value)}"]
-    if p.part in ("D", "D_Schottky"):
+    if p.part in DIODE_SYMBOLS:
         if p.value not in DIODES:
             raise KeyError(f"{ref}: no diode stand-in for {p.value}")
         return [f"D{ref} {n[1]} {n[0]} {DIODES[p.value]}"]  # pin 2 anode, pin 1 cathode
@@ -220,7 +223,7 @@ def model_of(net: nl.Netlist, ref: str) -> str:
         return "stand-in ADS8588S_AIN"
     if (p.lib, p.part) in TWO_PIN:
         return "ideal"
-    if p.part in ("D", "D_Schottky"):
+    if p.part in DIODE_SYMBOLS:
         return f"stand-in {DIODES[p.value]}"
     spec = SPECS[(p.lib, p.part)]
     if spec.source == "standin":
@@ -579,6 +582,58 @@ def bench_pd(net, rails):
     return deck("wl-xhub bench: photodiode 1", net, r, about, stim, ctl, rails)
 
 
+FAULT_AT = 100e-6
+
+
+def bench_mic_fault(net, rails):
+    """A stiff -15 V put suddenly on both pins of both mics (hardware review 5, m-3)."""
+    def on(rail):
+        """The capacitance from a rail to ground, all its fitted capacitors, in farads."""
+        return sum(nl.number(p.value) for p in net.parts.values() if p.part == "C" and not p.dnp
+                   and rail in p.pins.values() and set(p.pins.values()) - {rail} <= GROUNDS)
+    body = []
+    for mic, sheet in ((1, ("D702", "D703", "D704", "D705")), (2, ("D709", "D710", "D711", "D712"))):
+        for leg, inp in (("HOT", "INP"), ("COLD", "INM")):
+            pin, cap, amp = (node(f"MIC{mic}_{n}") for n in (leg, f"{leg}_C", inp))
+            for a, b, part in ((pin, cap, "C"), (cap, amp, "R")):
+                refs = [k for k, p in net.parts.items() if p.part == part and {node(x) for x in p.pins.values()} == {a, b}]
+                assert len(refs) == 1, (a, b, refs)
+                v = nl.number(net.parts[refs[0]].value)
+                # the coupling capacitor at its +20 %, charged to the phantom feed's 12 V as in use
+                body.append(f"C{refs[0]} {a} {b} {1.2 * v:.6g} ic={rails['+12V_PH']:.6g}" if part == "C"
+                            else f"R{refs[0]} {a} {b} {v:.6g}")
+            low = [k for k in sheet if net.parts[k].pins["1"] == f"MIC{mic}_{inp}" and net.parts[k].pins["2"] == "-12V_A"]
+            assert len(low) == 1, (mic, inp, low)
+            body += lines_for(net, low[0], "", {})
+            body += [f"V{mic}{leg} {pin} 0 pwl(0 {rails['+12V_PH']:.6g} {FAULT_AT:.6g} {rails['+12V_PH']:.6g} "
+                     f"{FAULT_AT + 1e-7:.7g} -15)"]
+    guards = [k for k, p in net.parts.items() if p.part in DIODE_SYMBOLS
+              and "-12V_A" in p.pins.values() and set(p.pins.values()) <= GROUNDS | {"-12V_A", "-14V"}]
+    assert len(guards) == 2, guards
+    for k in guards:
+        body += lines_for(net, k, "", {})
+    load = sum(ma for rail, ma, _ in LOADS if rail == "-12V_A") / 1000
+    for rail in ("-12V_A", "-14V"):
+        body.append(f"Crail_{node(rail)[2:]} {node(rail)} 0 {on(rail):.6g} ic={rails[rail]:.6g}")
+    body.append(f"Rload {node('-12V_A')} 0 {abs(rails['-12V_A']) / load:.6g}")
+    ctl = ["tran 1u 20m uic"]
+    for name, rail in (("m12", "-12V_A"), ("m14", "-14V")):
+        ctl += [f"meas tran {name} min v({node(rail)})", f"echo RESULT {name} $&{name}"]
+    ctl += [f"let above = v({node('-14V')}) - v({node('-12V_A')})", "meas tran ldo max above", "echo RESULT ldo $&ldo",
+            "meas tran back when above=0.3 fall=last", f"let ldo_ms = (back - {FAULT_AT:.6g}) * 1000",
+            "echo RESULT ldo_ms $&ldo_ms"]
+    text = [
+        "* wl-xhub bench: a sudden -15 V on both mics", HEADER, "*",
+        "* Both pins of both XLRs go from the phantom feed's 12 V to a stiff -15 V in 0.1 us, the hub on (hardware",
+        "* review 5, m-3): each leg's coupling capacitor (+20 %), its 10 ohm and its lower clamp, the capacitance",
+        "* on -12V_A and -14V as the netlist sums it, -12V_A's own load, and the two guards. Left out, each on the",
+        "* safe side or noted: the capacitors' resistance; the regulators, which can only pull their rails back up",
+        "* toward ground by the load; U108's body diode, which would only help D104. The TVS stands at its",
+        "* highest breakdown (standins.lib).", "*", ".include ../standins.lib", *body, ".control",
+        *ctl, ".endc", ".end"]
+    return "\n".join(text) + "\n"
+
+
 def _tia_rf(net) -> str:
     rs = [ref for ref, p in net.parts.items()
           if p.part == "R" and not p.dnp and set(p.pins.values()) == {"PD1_TIA", "PD1_SJ"}]
@@ -679,6 +734,7 @@ def build(net: nl.Netlist | None = None) -> dict[Path, str]:
         BENCHES / "shook.cir": bench_shook(net, rails),
         BENCHES / "joystick.cir": bench_joystick(net, rails),
         BENCHES / "pd1.cir": bench_pd(net, rails),
+        BENCHES / "mic_fault.cir": bench_mic_fault(net, rails),
         BENCHES / "swap_a.cir": bench_swap(net, rails, "A"),
         BENCHES / "swap_b.cir": bench_swap(net, rails, "B"),
     }

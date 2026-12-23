@@ -6,7 +6,7 @@
 
 So threshold code t is t x 0.5 mV / 0.40964 = t x 1.2206 mV at the TIA, t x 5.000 V / 4096 to
 0.01 % (ARITH, parts.md "Edges"). A 2 MOhm feedback gives the comparator about 24 mV of hysteresis
-at the TIA on top of its own. The LED's light is a comparator's alone: no MCU pin reaches the FET,
+at the TIA on top of its own; 100 pF at +IN holds off what a near edge couples in. The LED's light is a comparator's alone: no MCU pin reaches the FET,
 the LED or the 43 ohm (tests/test_schematic.py).
 """
 
@@ -58,4 +58,9 @@ def build(s: Sheet) -> None:
     # resistor, the FET and this capacitor at the LED's pins), not through the +5V0 trace.
     s.c("100n", "+5V0", "GND", C0603)
     s.c("100n", "+5V0", "GND", C0603)
+    # Task 15j (hardware review 5, I-1), last so no reference moves: 100 pF C0G at each comparator's signal
+    # input, so an ADC line's edge coupled into the ~6 kohm node divides against 110 pF, not 9.5. It delays the edge by
+    # 0.6 us (CALC, parts.md "Edges"); the 2 Mohm's DC hysteresis is unchanged.
+    for n in (1, 2):
+        s.c("100p", f"PD{n}_CMP", "GND", C0603, {"Dielectric": "C0G", "Tolerance": "5%"})
     s.note("PD1_TIA and PD2_TIA come from the transimpedance stages (sheet analog), before the photodiodes' anti-alias filter.")

@@ -21,6 +21,7 @@ wl-xhub bench: photodiode 1
 .include ../models/fetched/tlv3501/tlv3501.lib
 
 * --- the region, from the netlist ---
+CC507 N_PD1_CMP 0 1e-10
 CC806 N_PD1_TIA N_PD1_SJ 1e-11
 CC807 N_PD1_SKN N_ADC_PD1 3.3e-09
 CC808 N_PD1_SKP 0 1e-09

@@ -1751,7 +1751,7 @@
 			(at 106.68 55.88 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "PCA9615DPJ"
+		(property "MPN" "PCA9615DPZ"
 			(at 106.68 55.88 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2430,7 +2430,7 @@
 			(at 629.92 45.72 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "ESD2CAN24QDBZRQ1"
+		(property "MPN" "ESD2CAN24DBZRQ1"
 			(at 629.92 45.72 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2504,7 +2504,7 @@
 			(at 35.56 88.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "ESD2CAN24QDBZRQ1"
+		(property "MPN" "ESD2CAN24DBZRQ1"
 			(at 35.56 88.9 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)

@@ -47,7 +47,7 @@ def _bnc(s: Sheet, net: str, function: str) -> None:
            {"MPN": "B6252HB-NPP3G-50", "Function": function,
             "Note": "its own drawing unread; its 75 ohm sibling's read (XH-031)"})
     s.part("wl-xhub", "ESD2CAN24", "ESD2CAN24", {"1": net, "2": None, "3": "AGND"},
-           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24QDBZRQ1"})
+           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24DBZRQ1"})
 
 
 def follower_input(s: Sheet, inp: str, buf_in: str) -> None:

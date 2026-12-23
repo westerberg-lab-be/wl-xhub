@@ -83,7 +83,12 @@ def kid(node, tag):
 @lru_cache(maxsize=None)
 def board(name: str) -> dict:
     """The committed board: its outline, its footprints (with their pads) and its zones."""
-    tree = parse_sexpr((HARDWARE / name / f"{name}.kicad_pcb").read_text())
+    return read_board(HARDWARE / name / f"{name}.kicad_pcb")
+
+
+def read_board(path: Path) -> dict:
+    name = path.stem
+    tree = parse_sexpr(path.read_text())
     assert tree[0] == "kicad_pcb"
     fps = {}
     for fp in kids(tree, "footprint"):

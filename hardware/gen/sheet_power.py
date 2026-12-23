@@ -3,7 +3,7 @@ pre-regulators and the low-noise linear regulators (design section 9). Values an
 in docs/hardware/parts.md ("Power"); the arithmetic is there too.
 
     bay A, bay B -> LM74700-Q1 + IRLML0030 each -> VBUS (6.0-8.4 V, the pack bus)
-    VBUS -> TPS62913 buck, 2.2 MHz fixed, enabled above about 6.3 V -> +5V0
+    VBUS -> TPS62913 buck, 2.2 MHz fixed, on above about 7.1 V, off below 5.3 V -> +5V0
     +5V0 -> TPS65131 boost and inverter, power save off -> +14V, -14V
     +14V -> TPS7A4901 x3 -> +12V_A (analog), +12V_PH (phantom, sheet "mics"), +5V_A (ADC)
     -14V -> TPS7A3001 -> -12V_A
@@ -35,6 +35,9 @@ COUT = "22u 25V"
 # 40 V VRRM and 1.1 A IF(AV) (p.2), PowerDI123, the large pad the cathode (p.4, "Suggested Pad
 # Layout": X1 2.40 cathode, X 1.05 anode), KiCad's D_PowerDI-123 alike.
 RECTIFIER = ("DFLS140", {"MPN": "DFLS140-7"})
+BACKFEED = ("MBR0520L", {"MPN": "MBR0520LT1G"})
+# SMBJ12A (Vishay 88392): 12 V standoff, 13.3 to 14.7 V at 1 mA, 19.9 V at 30.2 A.
+TVS = ("SMBJ12A", {"MPN": "SMBJ12A-E3/52"})
 # The TPS65131's inductors, TDK's B82462G4 (6.3 x 6.3 x 3.0 mm; Isat 1.8 A min, 2.2 A typ; 40 mOhm max;
 # B82462G4 data sheet, June 2026, p.4), on TDK's own land pattern (p.3; hardware review 2, B-1).
 L_SWITCHER = "wl-xhub:L_TDK_B82462G4"
@@ -82,7 +85,7 @@ def build(s: Sheet) -> None:
 
     # TPS62913 buck to +5V0. S-CONF to VIN: 2.2 MHz, no spread spectrum, no sync (SLVSFP4B Table 7-1).
     s.part("Regulator_Switching", "TPS62913", "TPS62913",
-           {"6": "VBUS", "1": "P5V0_EN", "2": "P5V0_SW", "3": "+5V0", "4": "GND", "5": None,
+           {"6": "VBUS", "1": "P5V0_EN", "2": "P5V0_SW", "3": "+5V0", "4": "GND", "5": "P5V0_PG",
             "7": "GND", "8": "P5V0_NRSS", "9": "P5V0_FB", "10": "VBUS"},
            "Package_DFN_QFN:Texas_RPU0010A_VQFN-HR-10_2x2mm_P0.5mm", "U", {"MPN": "TPS62913RPUR"})
     s.c("10u 25V", "VBUS", "GND", C1206)
@@ -94,9 +97,11 @@ def build(s: Sheet) -> None:
     s.r("52.3k", "+5V0", "P5V0_FB")  # VOUT = 0.8 V x (1 + 52.3k/10k) = 4.98 V (ARITH)
     s.r("10k", "P5V0_FB", "GND")
     s.c("4.7n", "P5V0_NRSS", "GND")
-    # EN/SYNC as the hub's undervoltage lockout: on at 1.01 V x 6.23 = 6.29 V, off at 5.61 V (ARITH).
-    s.r("52.3k", "VBUS", "P5V0_EN")
-    s.r("10k", "P5V0_EN", "GND")
+    # EN/SYNC as the hub's undervoltage lockout (Task 15j, hardware review 5's m-4; ARITH in parts.md, "The
+    # rails"): off at 0.90 V x 5.89 = 5.30 V at the bus (5.10 to 5.52 V worst case). On at 7.1 V (6.75 to
+    # 7.43): PG, low until +5V0 is up, sets the third resistor (the sheet's last) across the lower one.
+    s.r("49.9k", "VBUS", "P5V0_EN", props={"Tolerance": "0.1%"})
+    s.r("10.2k", "P5V0_EN", "GND", props={"Tolerance": "0.1%"})
     s.flag("+5V0")
     s.newline()
 
@@ -176,3 +181,14 @@ def build(s: Sheet) -> None:
     s.c(COUT, "+5V0", "GND", C1210)
     for net in ("VBUS", "+5V0", "+14V", "-14V", "+3V3", "GND"):
         test_point(s, net)
+    # Task 15j (hardware review 5), last so no earlier reference moves.
+    # m-4: the lockout's hysteresis: PG (open drain, low while the buck is off or its output is low) to EN.
+    s.r("46.4k", "P5V0_EN", "P5V0_PG")
+    # m-2: a mic pin at +15 V feeds +12V_PH back; with the hub off its regulator's OUT may stand only 0.3 V
+    # above IN (SBVS121E section 6.1). MBR0520LT1G: 0.300 V maximum at 100 mA (MBR0520LT1/D Rev. 7, October 2024,
+    # p.2), against the 40 mA two pins feed.
+    s.two("D_Schottky", BACKFEED[0], "+14V", "+12V_PH", "Diode_SMD:D_SOD-123", "D", BACKFEED[1])  # K, A
+    # m-3: a mic pin forced to -15 V at once empties 44 uF of coupling capacitors into -12V_A: held by a
+    # 12 V TVS, and its regulator's body by a Schottky to -14V, so U104's VNEG stays inside -17 V.
+    s.two("D_Schottky", RECTIFIER[0], "-12V_A", "-14V", "Diode_SMD:D_PowerDI-123", "D", RECTIFIER[1])  # K, A
+    s.two("D_Zener", TVS[0], "AGND", "-12V_A", "Diode_SMD:D_SMB", "D", TVS[1])  # K, A

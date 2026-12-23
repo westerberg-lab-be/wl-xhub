@@ -77,11 +77,11 @@ def build(s: Sheet) -> None:
     s.newline()
     # ESD at the connector: the three digital inputs and the supply to GND, the position to AGND.
     s.part("wl-xhub", "ESD2CAN24", "ESD2CAN24", {"1": "BOOTH_BUTTON", "2": "BOOTH_BUTTON_PRES", "3": "GND"},
-           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24QDBZRQ1"})
+           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24DBZRQ1"})
     s.part("wl-xhub", "ESD2CAN24", "ESD2CAN24", {"1": "BOOTH_LEVER_PRES", "2": "BOOTH_5V", "3": "GND"},
-           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24QDBZRQ1"})
+           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24DBZRQ1"})
     s.part("wl-xhub", "ESD2CAN24", "ESD2CAN24", {"1": "LEVER_POS", "2": None, "3": "AGND"},
-           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24QDBZRQ1"})
+           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24DBZRQ1"})
     s.newline()
     for pin_net, mcu_net in INPUTS.items():
         s.r(PULLUP, "BOOTH_5V", pin_net)

@@ -497,7 +497,13 @@ def test_comparator_watches_the_tia_before_the_filter(netlists):
             # The comparator's input divider: its upper resistor's far end is a TIA's output itself.
             sources = [far for _, _, far in _resistors(net, node) if far in tias]
             assert len(sources) == 1, f"{cmp_ref} {name} on {node}: fed from {sources}, not one TIA output"
-            assert not [n for n in net.nets[node] if net.parts[n[0]]["part"] == "C"], f"{node} is filtered"
+            # Only the 100 pF against the clock lines' kicks (Task 15j): through the divider's 6 kohm it
+            # delays an edge by under a microsecond (design section 5.4), where the filter would by 10.
+            caps = [r for r, _, _, _ in _on(net, node, "C")]
+            assert [net.parts[r]["value"] for r in caps] == ["100p"] and _two(net, caps[0], "1") in (node, "GND")
+            (_, r_top, _), = [x for x in _resistors(net, node) if x[2] in tias]
+            (_, r_low, _), = [x for x in _resistors(net, node) if x[2] in ("AGND", "GND")] or [(0, float("inf"), 0)]
+            assert 1 / (1 / r_top + 1 / r_low) * (100e-12 + 10e-12) < 1e-6, node
             watched.add(sources[0])
     assert watched == set(tias), f"TIAs no comparator watches: {sorted(set(tias) - watched)}"
     for out in tias:
@@ -636,6 +642,77 @@ def test_phantom_feed_matches_parts_md(netlists):
         assert net.net_of(ina[0][0], "3") == "+12V_PH"
 
 
+# TPS62913 (SLVSFP4B p.5), minimum, typical, maximum: EN's thresholds, and the leakages that move them.
+EN_ON, EN_OFF = (0.97, 1.01, 1.04), (0.87, 0.90, 0.93)
+EN_LEAK, PG_LEAK = 160e-9, 500e-9  # IEN,LKG and IPG,LKG, maximum
+EN_PULLDOWN = (500e3, 330e3)  # RPD inside EN/SYNC while the buck is off, typical and minimum
+# The greatest load, every part at its maximum, and what lies between a pack's cells and VBUS (design
+# section 9; hardware/spice/gen_benches.py's LOADS, PACK_R and CABLE_R at their greatest with the FET).
+LOCKOUT_LOAD_W, LOCKOUT_LOOP_R = 5.96, 0.79
+CRITICAL_V = 6.60  # firmware/core/src/battery.rs PROVISIONAL
+
+
+def _pack_for(bus: float) -> float:
+    """The pack voltage behind LOCKOUT_LOOP_R that leaves `bus` at the greatest load."""
+    return bus + LOCKOUT_LOAD_W / bus * LOCKOUT_LOOP_R
+
+
+def test_the_lockout_stops_below_critical_and_restarts_only_on_a_better_pack(netlists):
+    """(Task 15j; hardware review 5, m-4) The hub turns itself off below the "critical" warning at any
+    load and with every part at its worst, never draws a pack under 2.5 V a cell, and, once off, waits
+    for more than an empty pack recovers to: PG pulls the divider down through R122 while the buck is off."""
+    net = netlists["hub"]
+    (buck,) = net.refs_of("TPS62913")
+    pins = {name: num for num, (name, _) in net.pins_of(buck).items()}
+    en, pg = net.net_of(buck, pins["EN/SYNC"]), net.net_of(buck, pins["PG"])
+    r = {far: (ref, v) for ref, v, far in _resistors(net, en)}
+    assert set(r) == {"VBUS", "GND", pg}, r
+    assert {x[0] for x in net.nets[pg]} == {buck, r[pg][0]}, "PG drives the hysteresis resistor alone"
+    for far in ("VBUS", "GND"):
+        assert net.parts[r[far][0]]["fields"]["Tolerance"] == "0.1%", far
+    top, low, hys = r["VBUS"][1], r["GND"][1], r[pg][1]
+    tol, htol = 1.001, 1.01
+
+    def bus(vth, t, b, leak):
+        return vth * (1 + t / b) + t * leak
+
+    off = (bus(EN_OFF[0], top / tol, low * tol, -EN_LEAK), bus(EN_OFF[1], top, low, 0),
+           bus(EN_OFF[2], top * tol, low / tol, EN_LEAK + PG_LEAK))
+
+    def par(k, h, pulldown):
+        return 1 / (1 / (low * k) + 1 / (hys * h) + pulldown)
+
+    on = (bus(EN_ON[0], top / tol, par(tol, htol, 0), -EN_LEAK), bus(EN_ON[1], top, par(1, 1, 1 / EN_PULLDOWN[0]), 0),
+          bus(EN_ON[2], top * tol, par(1 / tol, 1 / htol, 1 / EN_PULLDOWN[1]), EN_LEAK))
+    # 1. it never stops before "critical" has shown: a pack at rest whose reading, 3 % high at worst, is only
+    #    just above 6.60 V still carries the greatest load put on it at once
+    lowest_running = _pack_for(off[2])
+    assert lowest_running < CRITICAL_V / 1.03, (off, lowest_running)
+    # 2. it never takes a pack under 2.5 V a cell, even at no load (the bus then is the pack)
+    assert off[0] / 2 >= 2.5, off
+    # 3. once off, the pack comes back at most to what stopped it at the greatest load: 0.3 V to spare for
+    #    the cells' own recovery
+    assert on[0] - lowest_running >= 0.3, (on, lowest_running)
+    # 4. a pack at its nominal 7.2 V starts a typical hub
+    assert on[1] < 7.2
+    text = " ".join((ROOT / "docs" / "hardware" / "parts.md").read_text(encoding="utf-8").split())
+    said = "off at {:.2f} V typical ({:.2f} to {:.2f}), on at {:.2f} V typical ({:.2f} to {:.2f})".format(
+        off[1], off[0], off[2], on[1], on[0], on[2])
+    assert said in text, said
+
+
+def test_the_mic_rails_are_held_through_a_fault(netlists):
+    """(Task 15j; hardware review 5, m-2 and m-3) +12V_PH returns to +14V through a Schottky, so +15 V on
+    a pin of a hub that is off cannot stand U106's output over its input; -12V_A returns to -14V the same
+    way, and a 12 V TVS from AGND holds it when a mic pin goes to -15 V at once."""
+    net = netlists["hub"]
+    for part, anode, cathode in (("MBR0520L", "+12V_PH", "+14V"), ("DFLS140", "-14V", "-12V_A"),
+                                 ("SMBJ12A", "-12V_A", "AGND")):
+        got = [r for r, p in net.parts.items() if p["value"] == part
+               and (net.net_of(r, "2"), net.net_of(r, "1")) == (anode, cathode)]
+        assert len(got) == 1, (part, anode, cathode, got)
+
+
 def test_a_held_minus_15_v_harms_no_mic_part(netlists):
     """(Review 4's I-1, design section 5) Each XLR leg reaches its preamplifier through one bipolar
     capacitor rated above 15 V, so -15 V held on a pin never reverse-biases a polarized one; and each
@@ -770,7 +847,7 @@ def test_each_booth_input_has_a_presence_pin(netlists):
 # --------------------------------------------------------------------------------------------------
 
 # The boards PCBWay assembles (the order is 5 boards, 1 assembled, of each): their BOM as kicad-cli writes it.
-ORDERED = {"hub": HUB, "amb": AMB}
+ORDERED = {"hub": HUB, "amb": AMB, "standin": STANDIN}
 # A part number as its maker writes it: letters, digits, - / . and at most one space before a last block
 # (C&K's "KMR211NG LFS"). A note in the field ("(UNVERIFIED, ...)", "; a harness ...") cannot pass.
 MPN_FORM = re.compile(r"[A-Z0-9][A-Za-z0-9\-/.]*(?: [A-Z0-9]+)?")

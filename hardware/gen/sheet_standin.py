@@ -38,7 +38,7 @@ def _edge(s: Sheet, n: int) -> None:
 
 def build(s: Sheet) -> None:
     s.part("MCU_Module", "RaspberryPi_Pico", "Pico 2", PICO, "Module:RaspberryPi_Pico_Common_THT", "U",
-           {"Note": "on two 1x20 sockets"})
+           {"MPN": "SC1631", "Note": "on two 1x20 sockets"})
     s.newline()
     transmitter(s, "TICK_OUT", "+3V3", "SI_VCCT", "GND")
     receiver(s, "FRAME_IN", "+3V3", "SI_VCCR", "GND")

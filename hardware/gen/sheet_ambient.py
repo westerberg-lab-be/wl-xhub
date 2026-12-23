@@ -44,7 +44,7 @@ def dic_end(s: Sheet, side: str, vdd_a: str, vdd_b: str, sda: str, scl: str, shi
     s.part("Interface", "PCA9615DP", "PCA9615", {"1": vdd_a, "2": sda, "3": vdd_a, "4": scl, "5": "GND",
                                                   "6": d["DSCLM"], "7": d["DSCLP"], "8": d["DSDAP"],
                                                   "9": d["DSDAM"], "10": vdd_b},
-           "Package_SO:TSSOP-10_3x3mm_P0.5mm", "U", {"MPN": "PCA9615DPJ"})
+           "Package_SO:TSSOP-10_3x3mm_P0.5mm", "U", {"MPN": "PCA9615DPZ"})
     s.c("100n", vdd_a, "GND", C0603)
     s.c("100n", vdd_b, "GND", C0603)
     for p, m in (("DSCLP", "DSCLM"), ("DSDAP", "DSDAM")):
@@ -52,15 +52,15 @@ def dic_end(s: Sheet, side: str, vdd_a: str, vdd_b: str, sda: str, scl: str, shi
         s.r(R_TERM, d[p], d[m], props={"Tolerance": "1%"})
         s.r(R_BIAS, d[m], "GND", props={"Tolerance": "1%"})
     s.part("wl-xhub", "ESD2CAN24", "ESD2CAN24", {"1": d["DSCLP"], "2": d["DSCLM"], "3": "GND"},
-           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24QDBZRQ1"})
+           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24DBZRQ1"})
     s.part("wl-xhub", "ESD2CAN24", "ESD2CAN24", {"1": d["DSDAP"], "2": d["DSDAM"], "3": "GND"},
-           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24QDBZRQ1"})
+           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24DBZRQ1"})
 
 
 def build(s: Sheet) -> None:
     current_limited_switch(s, "AMB_5V", "AMB_FAULT_N")
     s.part("wl-xhub", "ESD2CAN24", "ESD2CAN24", {"1": "AMB_5V", "2": None, "3": "GND"},
-           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24QDBZRQ1"})
+           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24DBZRQ1"})
     s.newline()
     dic_end(s, "AMB", "+3V3", "AMB_5V", "I2C_SDA", "I2C_SCL", "CASE")
     s.note("Ambient light sensor's cable: shielded Cat 5, locking RJ45 plugs; the sensor board is hardware/amb/.",

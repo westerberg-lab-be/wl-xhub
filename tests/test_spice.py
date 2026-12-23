@@ -201,6 +201,19 @@ def test_pd_comparator_one_edge_on_a_slow_ramp():
 
 
 # ------------------------------------------------------------------------------------------------
+# -15 V put suddenly on every mic pin (design §5; hardware review 5, m-3)
+# ------------------------------------------------------------------------------------------------
+
+def test_a_sudden_minus_15_v_on_the_mics_stays_inside_the_converters_ratings():
+    """The TPS65131's VNEG stands -17 V (SLVS493E p.4). The TPS7A30's OUT may stand 0.3 V below its IN
+    (SBVS125D p.5): D104, a Schottky, carries the current past its body diode and passes that figure
+    for some 25 us only (simulation; docs/hardware/parts.md says what is left)."""
+    r = bench("mic_fault").results
+    assert -16 < r["m14"] < -13 and -16 < r["m12"] < -13, r
+    assert r["ldo"] < 0.6 and 0 < r["ldo_ms"] < 0.1, r
+
+
+# ------------------------------------------------------------------------------------------------
 # Pack swap (design §9)
 # ------------------------------------------------------------------------------------------------
 

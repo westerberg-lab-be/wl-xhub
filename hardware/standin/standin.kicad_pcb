@@ -177,6 +177,30 @@
 				)
 			)
 		)
+		(property "MPN" "RC0603FR-07470RL"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "31c3e758-2caf-5914-9c62-cd8af6d70d0a")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "87850742-a326-54b7-bde7-c978bc9b323c")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
 		(path "/6e3fa334-2bc5-56dc-96ae-c32206ecf998")
 		(sheetname "/")
 		(sheetfile "standin.kicad_sch")
@@ -310,6 +334,30 @@
 			(layer "F.Fab")
 			(hide yes)
 			(uuid "602a4a71-0bc8-5f22-b926-06ea3da096ab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "MPN" "GRM21BZ71C106KE15L"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "7080b5c9-c531-5f0d-862d-323aca62ed82")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "8050af8c-e26c-5768-b5dc-312ceb5806ab")
 			(effects
 				(font
 					(size 1 1)
@@ -457,6 +505,30 @@
 				)
 			)
 		)
+		(property "MPN" "RC0603FR-07470RL"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "5b6a8c63-77d7-55f9-8079-a84d26495f52")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "ec2febea-5380-5bc1-9610-984f399bd98a")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
 		(path "/97f4e4c2-89d9-5473-b3c0-a6b19f7ce5f9")
 		(sheetname "/")
 		(sheetfile "standin.kicad_sch")
@@ -597,11 +669,35 @@
 				)
 			)
 		)
+		(property "MPN" "SC1631"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "91bb6ecc-a410-545e-8f3c-c005058d5152")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
 		(property "Note" "on two 1x20 sockets"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "07091766-6919-549c-9240-e686765c3576")
+			(uuid "0f7b2546-3f23-5f6c-818f-ebb0849c9947")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Manufacturer" "Raspberry Pi"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "163f4c11-5d9a-58ee-88a6-483233bcfd54")
 			(effects
 				(font
 					(size 1 1)
@@ -2188,6 +2284,30 @@
 				)
 			)
 		)
+		(property "MPN" "LQM21PN1R0MC0D"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "9098422e-c410-5558-863f-c18d0d5ed862")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "c1f8543e-c2d3-563e-bf6c-7231be9c1bfd")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
 		(path "/d4e059e0-b450-5760-8451-5894a49b98cd")
 		(sheetname "/")
 		(sheetfile "standin.kicad_sch")
@@ -2328,6 +2448,30 @@
 				)
 			)
 		)
+		(property "MPN" "GRM21BZ71C106KE15L"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "8690269c-8543-5461-b344-a7f945b6d339")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "5d961766-9519-5b9f-92ee-b7089a9fbe04")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
 		(path "/3374f4e9-9673-5449-9698-48a6902d5507")
 		(sheetname "/")
 		(sheetfile "standin.kicad_sch")
@@ -2461,6 +2605,30 @@
 			(layer "F.Fab")
 			(hide yes)
 			(uuid "246f8a40-9786-5026-97bd-615e0e2dc684")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "MPN" "LQM21PN1R0MC0D"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "209e836e-4c4c-57cd-9cea-95498236d099")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "ee0398ed-c2e4-54d6-9e17-adae2b15e41d")
 			(effects
 				(font
 					(size 1 1)
@@ -5304,6 +5472,30 @@
 				)
 			)
 		)
+		(property "MPN" "GCM188R71H104KA57D"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "8e392be1-9d26-5f1b-ac0b-fa204b45a0e9")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "f5c62db9-8301-5cef-8e13-826628f2a98b")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
 		(path "/61f40043-0735-5cb2-bf84-e9844275c7ef")
 		(sheetname "/")
 		(sheetfile "standin.kicad_sch")
@@ -5437,6 +5629,30 @@
 			(layer "F.Fab")
 			(hide yes)
 			(uuid "406bd525-d538-52a7-a971-5cd6b75d3bcb")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "MPN" "GCM188R71H104KA57D"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "6330c768-1199-5d1a-8ed9-9a07ac18ae73")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "2dbe1dec-d74b-5df1-a3b2-94fbaae980d7")
 			(effects
 				(font
 					(size 1 1)
@@ -5584,6 +5800,30 @@
 				)
 			)
 		)
+		(property "MPN" "RC0603FR-074K7L"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "54832439-ba3c-57af-a59d-f6294ae9ac9a")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Manufacturer" "YAGEO"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "419bbb16-8f5b-5b45-9803-eed8b2516c91")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
 		(path "/8707a22a-3a65-51ba-b243-3a53b71ed251")
 		(sheetname "/")
 		(sheetfile "standin.kicad_sch")
@@ -5724,6 +5964,30 @@
 				)
 			)
 		)
+		(property "MPN" "GCM188R71H104KA57D"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "e3084be9-273f-5c48-ae62-9afa70b5f865")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "032a31ae-2256-53a5-aca9-b2e05b6a1720")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
 		(path "/cba0f2ba-5a9c-586d-a4e1-b734eed89e45")
 		(sheetname "/")
 		(sheetfile "standin.kicad_sch")
@@ -5857,6 +6121,30 @@
 			(layer "F.Fab")
 			(hide yes)
 			(uuid "eb64400c-934e-5548-863d-c816d6454c99")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "MPN" "GCM188R71H104KA57D"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "72d4f22d-df77-5133-8843-cc3d1fd14741")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Manufacturer" "Murata Electronics"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "cf5bb5ea-d410-5278-b129-95226f9d37d3")
 			(effects
 				(font
 					(size 1 1)

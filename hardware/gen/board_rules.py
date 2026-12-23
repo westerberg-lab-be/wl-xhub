@@ -273,6 +273,76 @@ def _spacing(board: str) -> str:
 """)
     return "".join(out)
 
+# -- noise beside a sensitive trace (Task 15j, hardware review 5's I-1) -----------------------------
+# The one place these limits are stated: `coupling.py` measures the routed board against them
+# (tests/test_coupling.py) and `_coupling` below writes the same spacings as DRC rules, which the
+# router reads. DRC knows no length, so its rules hold the spacing from the first tenth of a
+# millimeter; the check allows the short run a pin's way out needs, and it alone sees two layers with
+# no plane between them.
+#
+# The numbers (CALC, the review's 2D field solution on HUB_STACKUP, 0.15 mm tracks on In2.Cu): the
+# coupling capacitance per millimeter of parallel run is 0.030 pF at 0.15 mm of spacing, 0.012 at 0.3 and
+# 0.0042 at 0.5 over the planes, and 0.050, 0.031 and 0.020 pF where the split leaves no plane.
+# - A comparator input (~6 kohm; the threshold DAC's output is slow, so as high at an edge's speed): review
+#   5 found 2.3 mm at 0.15 to 0.2 mm giving a 42 mV kick, and 2.1 mm giving 12 mV, against 9.9 mV of hysteresis
+#   and the chip's own 6. With 100 pF at the pin, 0.5 mm of run at the worst 0.05 pF/mm is 0.9 mV.
+# - Every other sensitive net is driven or filtered: 1 mm at 0.05 pF/mm puts 0.17 pC on it an edge.
+# - The phantom senses are DC lines (100 nF at the MCU), a way for noise into the mics' area more than
+#   victims: 2 mm, the length of the MCU's own fan-out beside their pins.
+COUPLE_MM = 0.5
+NOISY = {"hub": {
+    "ADC lines": ("CONVST", "ADC_SCLK", "ADC_CS", "ADC_DOUTA", "ADC_DOUTB", "ADC_FRSTDATA", "ADC_BUSY", "ADC_RESET"),
+    "SPI and I2C": ("EXP_SCLK", "EXP_MOSI", "EXP_MISO", "EXP_CS", "I2C_SCL", "I2C_SDA"),
+    "link data": ("TICK_RX", "LINK_TX"),
+    "comparator outputs and LED drives": ("EDGE1_GATE", "EDGE2_GATE", "EDGE1_K", "EDGE2_K", "EDGE1_A", "EDGE2_A"),
+    "switch nodes": ("P5V0_SW", "P14_LP", "P14_LN", "MCU_VREG_LX"),
+    "raw rails": ("+14V", "-14V", "P14_VIN", "VBUS", "+5V0"),
+}}
+_MIC_IN = ("CG", "COLD", "COLD_C", "COLD_FEED", "HOT", "HOT_C", "HOT_FEED", "INM", "INP", "PRE", "RF", "RG1", "RG2",
+           "SKN", "SKP", "TB")
+# group -> (nets, the longest run allowed closer than COUPLE_MM, in mm, summed over each pair of nets)
+SENSITIVE = {"hub": {
+    "comparator inputs": (("PD1_CMP", "PD2_CMP", "PD1_THR", "PD2_THR"), 0.5),
+    "photodiode amplifiers": (tuple(f"PD{i}_{s}" for i in (1, 2) for s in ("IN", "SJ", "TIA", "SKN", "SKP")), 1.0),
+    "mic pairs and filters": (tuple(f"MIC{i}_{s}" for i in (1, 2) for s in _MIC_IN), 1.0),
+    "phantom sense": (tuple(f"MIC{i}_{s}" for i in (1, 2) for s in ("PHI_OUT", "PH_I")), 2.0),
+    "ADC inputs and reference": (("ADC_MIC1", "ADC_MIC2", "ADC_PD1", "ADC_PD2", "ADC_JOYX", "ADC_JOYY", "ADC_LEVER",
+                                  "ADC_SHOOK", "ADC_REFCAP", "ADC_REFIO", "ADC_REGCAP1", "ADC_REGCAP2"), 1.0),
+    "sensor inputs": (("SHOOK_IN", "SHOOK_BUF_IN", "SHOOK_BUF", "JOYX_IN", "JOYX_BUF_IN", "JOYY_IN", "JOYY_BUF_IN",
+                       "LEVER_POS", "LEVER_BUF_IN"), 1.0),
+}}
+# A comparator's own output beside its own signal input is its hysteresis (the 2 Mohm joins them): not a
+# fault. Beside its threshold input it is the opposite, and counts.
+# The senses' MCU halves end at the RP2354A's own 0.4 mm pins, beside its fan-out: no DRC spacing there,
+# the check's length limit alone.
+COUPLE_NO_DRC = ("MIC1_PH_I", "MIC2_PH_I")
+COUPLE_ALLOWED = {("PD1_CMP", "EDGE1_GATE"), ("PD2_CMP", "EDGE2_GATE")}
+
+
+def noisy_nets(board: str) -> tuple[str, ...]:
+    return tuple(n for nets in NOISY.get(board, {}).values() for n in nets)
+
+
+def _coupling(board: str) -> str:
+    """The spacing rules of the table above, a rule a group (COUPLE_NO_DRC's nets apart)."""
+    out = []
+    for group, (nets, _) in SENSITIVE.get(board, {}).items():
+        allowed = {}
+        for n in (n for n in nets if n not in COUPLE_NO_DRC):
+            allowed.setdefault(tuple(m for m in noisy_nets(board) if (n, m) not in COUPLE_ALLOWED), []).append(n)
+        for k, (noisy, mine) in enumerate(allowed.items(), 1):
+            a = " || ".join(f"A.NetName == '{n}'" for n in mine)
+            b = " || ".join(f"B.NetName == '{n}'" for n in noisy)
+            name = f"noise off the {group}" + (f" {k}" if len(allowed) > 1 else "")
+            out.append(f"""# Task 15j (hardware review 5, I-1): {name}, {COUPLE_MM} mm (coupling.py holds the lengths).
+(rule "{name}"
+  (condition "(A.Type == 'Track' || A.Type == 'Via') && (B.Type == 'Track' || B.Type == 'Via') && ({a}) && ({b})")
+  (constraint clearance (min {COUPLE_MM}mm)))
+
+""")
+    return "".join(out)
+
+
 
 def canary_rule(board: str) -> str:
     return f"{board}.kicad_dru in force"
@@ -372,7 +442,7 @@ def dru_text(board: str) -> str:
   (condition "A.Type == 'Track'")
   (constraint track_width (min {TRACK_MIN}mm)))
 
-{_own_holes(board)}{_class_widths(board)}{_analog_area(board)}{_six_layers(board)}{_spacing(board)}{_spokes(board)}
+{_own_holes(board)}{_class_widths(board)}{_analog_area(board)}{_six_layers(board)}{_spacing(board)}{_coupling(board)}{_spokes(board)}
 # Copper to the board edge.
 (rule "edge"
   (constraint edge_clearance (min {EDGE}mm)))

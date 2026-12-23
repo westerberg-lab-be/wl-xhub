@@ -68,7 +68,7 @@ def _mic(s: Sheet, n: int, opamp_pins: tuple[str, str, str]) -> dict[str, str]:
            {"MPN": "NC3FAAH2", "Function": f"mic {n}, XLR pin 2 +",
             "Note": "the panel fit read from Neutrik's ST-NC3FAAH2 drawing (parts.md)"})
     s.part("wl-xhub", "ESD2CAN24", "ESD2CAN24", {"1": hot, "2": cold, "3": "AGND"},
-           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24QDBZRQ1"})
+           "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24DBZRQ1"})
     # RF network at the jack (Figure 5's C1, C2, C3): 470 pF across each leg to a node, 47 pF to the case.
     s.c("470p", cold, f"{m}_RF", C0603)
     s.c("470p", f"{m}_RF", hot, C0603)

@@ -519,7 +519,7 @@ def switcher_fills(at) -> list:
     f = [
         # U103: SW (pin 2) to L101; VIN (pins 6 and 10) to C107 and C108; VOS (pin 3) to L101's output.
         ("P5V0_SW", rel("U103", rect(-3.8, -0.05, -0.7, 0.55))),
-        ("VBUS", rel("U103", rect(0.9, -0.55, 3.2, 0.05))),
+        ("VBUS", rel("U103", [(0.9, -0.55), (3.7, -0.55), (3.7, 0.05), (2.0, 0.05), (2.0, -0.16), (0.9, -0.16)])),
         ("VBUS", rel("U103", rect(-1.0, -2.75, -0.55, -0.95))),
         ("+5V0", rel("U103", rect(-8.85, 0.68, -0.55, 3.0))),
         # Task 15e (review I-6): the output capacitors under it, the first (C110) with its ground pad
@@ -626,6 +626,10 @@ HUB_USB = fanout.UsbPlan(pitch=0.4, width=board_rules.CLASSES["hub"]["USB"][0], 
 # 0.5 mm, on F.Cu and B.Cu), and keeps each crossing's return detour through NT301 under about 6 mm, a
 # tenth of the 28 to 63 mm the review measured on Task 15d's board.
 CORRIDOR = 6.0
+# The comparator inputs' two lanes across it, from its north edge, and how far down the outer layers stay
+# empty over the gap beside them (Task 15j): the second lane, half a track and most of COUPLE_MM.
+CMP_LANES = (0.2, 0.65)
+CMP_KEEP = 1.2
 # Three fiducials (review M-6; PCBWay asks for them with fine-pitch parts): 1 mm copper in a 2 mm mask
 # opening, near three corners and not symmetric, so the board cannot be read turned round.
 FIDUCIAL = ("Fiducial", "Fiducial_1mm_Mask2mm")
@@ -698,8 +702,12 @@ TIA_GUARDS = {"PD1": (-11.6, -3.0, -1.45, 1.3), "PD2": (1.45, -1.5, 11.6, 3.0)}
 C718_AT = (25.9, 58.6, 90)
 
 
+LATE_PADS = {"PG": {"1": "P5V0_EN", "2": "P5V0_PG"}, "+12V_PH backfeed": {"1": "+14V", "2": "+12V_PH"},
+             "-12V_A backfeed": {"1": "-12V_A", "2": "-14V"}, "-12V_A clamp": {"1": "AGND", "2": "-12V_A"}}
+
+
 def late_parts(comps) -> dict[str, str]:
-    """The role of each part review 4 added: the feeds' clamps, U1002's 100 nF, MCU_RUN's test pad."""
+    """The role of each part reviews 4 and 5 added: the feeds' clamps, U1002's 100 nF, MCU_RUN's test pad."""
     out = {}
     for m in ("MIC1", "MIC2"):
         (ref,) = [r for r, c in comps.items() if r.startswith("D") and c.pads == {"1": f"{m}_PH", "2": "AGND"}]
@@ -708,6 +716,11 @@ def late_parts(comps) -> dict[str, str]:
                    and set(c.pads.values()) == {"AMB_5V", "GND"}), key=_refkey)
     assert len(caps) == 2, caps
     out["U1002"] = caps[-1]
+    # Task 15j: the comparator inputs' 100 pF, the lockout's PG resistor and the three fault diodes
+    for n in (1, 2):
+        (out[f"PD{n}_CMP cap"],) = [r for r, c in comps.items() if r.startswith("C") and f"PD{n}_CMP" in c.pads.values()]
+    for role, pads in LATE_PADS.items():
+        (out[role],) = [r for r, c in comps.items() if c.pads == pads and r[0] in "RD" and c.value != "1N4004GP"]
     (out["RUN"],) = [r for r, c in comps.items() if r.startswith("TP") and c.pads == {"1": "MCU_RUN"}]
     return out
 
@@ -904,11 +917,12 @@ def hub_plan(comps):
     # at its INN pins and at L102, and two -14 V capacitors at D102's anode (review I-7).
     p.fix("U103", W - 18.0, 82.0, 0)              # buck, rear right corner
     p.fix("L101", W - 22.55, 82.25, 180)          # SW pad (1) at U103's pin 2
-    p.fix("C107", W - 13.0, 81.75, 0)             # VBUS pad at U103's pin 6
+    p.fix("C107", W - 12.5, 81.75, 0)             # VBUS pad at U103's pin 6
     # and a 100 nF straight across VIN (6) and PGND (4), the input loop's smallest (Task 15f, review 2's
     # N-15; SLVSFP4B, March 2021, section 10.1: "The input capacitor or capacitors should be placed as
     # close as possible to the VIN and PGND pins of the device"), upright beside them past pin 5
-    p.fix("C109", W - 16.0, 82.25, 270)
+    # (Task 15j: half a millimeter out, and C107 with it, so pin 5, PG, has a via's room before it)
+    p.fix("C109", W - 15.5, 82.25, 270)
     # and its NR/SS capacitor straight above pin 8, its pad on the pin's line (Task 15f's first trial
     # left the pin boxed in by C109 and the pins' own joins)
     p.fix("C112", W - 18 + BUCK_NRSS_CAP[0], 82.0 + BUCK_NRSS_CAP[1], BUCK_NRSS_CAP[2])
@@ -1149,6 +1163,18 @@ def hub_plan(comps):
     assert p.at["U1002"][2] == 90 and comps[review4["U1002"]].pads["1"] == comps["U1002"].pads["10"] == "AMB_5V"
     p.fix(review4["U1002"], p10[0] - 1.6, p10[1] + 0.775, 270)
     p.place_near(review4["RUN"], [[("1", pad_at("C219", "MCU_RUN"))]], digital_side, radius=6.0)
+    # Task 15j (hardware review 5). The comparator's 100 pF at U502's inputs (rotation 90: pins 1 to 4
+    # facing the rear), PD1's left of the part, PD2's below pin 3, clear of the thresholds' ways out.
+    ux, uy, urot = p.at["U502"]
+    assert urot == 90
+    p.fix(review4["PD1_CMP cap"], ux - 2.55, uy + 1.4, 90)
+    p.fix(review4["PD2_CMP cap"], ux + 1.625, uy + 3.0, 0)
+    p.place_near(review4["PG"], [[("1", pad_at(q, "P5V0_EN"))] for q in ("R108", "R107")], digital_side, radius=4.0)
+    for role, k_ref, k_net, a_ref, a_net in (
+            ("+12V_PH backfeed", ldo_caps(comps, "U106")[0], "+14V", ldo_caps(comps, "U106")[1], "+12V_PH"),
+            ("-12V_A backfeed", ldo_caps(comps, "U108")[1], "-12V_A", ldo_caps(comps, "U108")[0], "-14V")):
+        p.place_near(review4[role], [[("1", pad_at(k_ref, k_net)), ("2", pad_at(a_ref, a_net))]], corner_low, radius=12.0)
+    p.place_near(review4["-12V_A clamp"], [[("2", pad_at(ldo_caps(comps, "U108")[1], "-12V_A"))]], analog_side, radius=12.0)
     missing = set(comps) - set(p.at)
     assert not missing, f"not placed: {sorted(missing)}"
     for ref, (fx, fy) in (FIDUCIALS(W, H) | MOUNTS(W, H)).items():
@@ -1188,6 +1214,10 @@ def hub_plan(comps):
     zones.append((None, ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"),
                   [(split - 0.5, e), (split + 0.5, e), (split + 0.5, H - e), (split - 0.5, H - e)],
                   board_rules.ANALOG_SPLIT, 0))
+    # Over and under the comparator inputs' crossing, where the gap leaves no plane between the layers
+    # (Task 15j; hub_plan's PDn_CMP lanes): no track on the two outer layers.
+    zones.append((KEEPOUT, ("F.Cu", "B.Cu"), [(split - 0.8, lo), (split + 0.8, lo), (split + 0.8, lo + CMP_KEEP),
+                                              (split - 0.8, lo + CMP_KEEP)], "CMP crossing", 0))
     # Each TIA summing junction's guard (review I-3): an AGND fill on F.Cu over In1.Cu's AGND, and a
     # rule area of the same outline that only the channel's own nets and AGND may enter.
     for ch, (x0, y0, x1, y1) in TIA_GUARDS.items():
@@ -1287,15 +1317,25 @@ def hub_plan(comps):
     # 10, SW at pin 2): each laid at the part's neck out of its pin, then at the class's width to its
     # capacitor's or the inductor's pad, as it stands (rotation 0, gen_pcb's fixed placement).
     neck = board_rules.NECKS["hub"][("POWER", "U103")]
+    pgnd = pad["U103", "4"]
     sw, vin, vin10 = pad["U103", "2"], pad["U103", "6"], pad["U103", "10"]
     assert p.at["U103"][2] == 0 and pad["L101", "1"][0] < sw[0] and pad["C107", "1"][0] > vin[0] \
         and pad["C108", "1"][1] < vin10[1]
     fanout.power_joins(cu, [
         ("P5V0_SW", [sw, (sw[0] - 1.0, sw[1])], neck), ("P5V0_SW", [(sw[0] - 1.0, sw[1]), pad["L101", "1"]], wide),
-        ("VBUS", [vin, (vin[0] + 1.1, vin[1])], neck), ("VBUS", [(vin[0] + 1.1, vin[1]), pad["C107", "1"]], wide),
+        ("VBUS", [vin, (vin[0] + 0.3, vin[1] - 0.06), (vin[0] + 1.4, vin[1] - 0.06)], neck),
+        ("VBUS", [(vin[0] + 1.4, vin[1] - 0.06), pad["C107", "1"]], wide),
         ("VBUS", [vin10, (vin10[0], pad["C108", "1"][1])], neck),
-        ("GND", [pad["U103", "4"], pad["C109", "2"]], neck),
+        ("GND", [pgnd, (pgnd[0] + 0.3, pgnd[1] + 0.06), (pad["C109", "2"][0], pgnd[1] + 0.06)], neck),
     ])
+    # The lockout's hysteresis (Task 15j): PG, pin 5, boxed in by the input loop, to a via midway between
+    # its neighbors' joins, the router's from there to its resistor beside EN's.
+    pg = pad["U103", "5"]
+    assert comps["U103"].pads["5"] == "P5V0_PG"
+    vg = (pg[0] + 0.69, pg[1])
+    assert cu.via_ok("P5V0_PG", *vg, *fanout.SMALL_VIA), "U103: no via for PG"
+    cu.add_seg("P5V0_PG", "F.Cu", 0.2, pg, vg)
+    cu.add_via("P5V0_PG", *vg, *fanout.SMALL_VIA)
     # Pins boxed in by the capacitors now at their pins (Task 15f's first trial left each open), each
     # laid on F.Cu at the Default width, or the class's, clear by fanout.REG_CLEAR:
     # - each analog regulator's NR pin (6) in under the part and up past pin 8 to its capacitor
@@ -1358,28 +1398,57 @@ def hub_plan(comps):
                 assert cu.seg_ok("CASE", layer, gw, s0, s1), f"CASE on {layer} from {s0} to {s1}"
                 cu.add_seg("CASE", layer, gw, s0, s1)
     join("+5V0", [pad["C1001", "1"], pad["U1001", "1"]], wide)
-    # PD1's comparator input (PD1_CMP), from its divider's top resistor R502 at the corridor's north
-    # mouth to U502's pin 1 across the split (Task 15h's second trial: +14V, routed first, took the
-    # mouth and left it open): the way Task 15g's router found, via In2.Cu through the corridor.
-    assert comps["R502"].pads["2"] == comps["U502"].pads["1"] == "PD1_CMP"
-    r5, u5 = pad["R502", "2"], pad["U502", "1"]
+    # The comparator's inputs (PDn_CMP), from their dividers' top resistors at the corridor's north mouth
+    # to U502 across the split, laid before anything else (Task 15h: +14V, routed first, had taken the
+    # mouth). Task 15j (hardware review 5, I-1: CONVST lay 0.15 mm from PD1's, ADC_FRSTDATA from PD2's):
+    # both on In2.Cu along the corridor's north edge, PD1's outermost, so that every other crossing keeps
+    # board_rules.COUPLE_MM to the south; and over the gap, where no plane lies between the layers, a
+    # keep-out over and under them (CMP_KEEP, below the zones).
     sv, sd = board_rules.SIGNAL_VIA["hub"]
     tw = board_rules.TRACK["hub"]
-    va, vb = (r5[0], r5[1] + 1.0), (u5[0] - 0.025, u5[1] + 1.262)
-    y_x = r5[1] + 2.775  # where it crosses the split, inside the corridor
-    assert lo <= y_x <= hi, "PD1_CMP's crossing must stay in the corridor"
-    cmp_path = [("F.Cu", [r5, va]),
-                ("In2.Cu", [va, (va[0], y_x - 0.6), (va[0] + 0.6, y_x), (vb[0] - 1.6, y_x), (vb[0] - 0.8, y_x - 0.8),
-                            (vb[0] - 0.8, vb[1] + 0.8), vb]),
-                ("F.Cu", [vb, (vb[0], u5[1] + 0.062), u5])]
-    for x, y in (va, vb):
-        assert cu.via_ok("PD1_CMP", x, y, sv, sd), f"PD1_CMP via at {(x, y)}"
-        cu.add_via("PD1_CMP", x, y, sv, sd)
-    for layer, pts in cmp_path:
-        for s0, s1 in zip(pts, pts[1:]):
-            if math.dist(s0, s1) > 1e-6:
-                assert cu.seg_ok("PD1_CMP", layer, tw, s0, s1), f"PD1_CMP on {layer} from {s0} to {s1}"
-                cu.add_seg("PD1_CMP", layer, tw, s0, s1)
+    r5, r7, u1, u3 = pad["R502", "2"], pad["R507", "2"], pad["U502", "1"], pad["U502", "3"]
+    c1, c2 = on(review4["PD1_CMP cap"], "PD1_CMP"), on(review4["PD2_CMP cap"], "PD2_CMP")
+    assert comps["U502"].pads["1"] == "PD1_CMP" and comps["U502"].pads["3"] == "PD2_CMP"
+    y1, y2 = lo + CMP_LANES[0], lo + CMP_LANES[1]
+    va, vb = (r5[0], r5[1] + 1.0), (u1[0] - 0.025, u1[1] + 1.262)
+    wa, wb = (r7[0], r7[1] + 1.0), (u3[0] - 0.25, u3[1] + 3.35)
+    for net, vias, path in (
+            ("PD1_CMP", (va, vb), [("F.Cu", [r5, va]),
+                                   ("In2.Cu", [va, (va[0], y1 - 0.3), (va[0] + 0.3, y1), (vb[0] - 1.6, y1),
+                                               (vb[0] - 0.8, y1 - 0.8), (vb[0] - 0.8, vb[1] + 0.8), vb]),
+                                   ("F.Cu", [vb, (vb[0], u1[1] + 0.062), u1]), ("F.Cu", [vb, (c1[0], vb[1])])]),
+            ("PD2_CMP", (wa, wb), [("F.Cu", [r7, wa]),
+                                   ("In2.Cu", [wa, (wa[0], y2 - 0.6), (wa[0] + 0.6, y2), (wb[0] - 0.8, y2),
+                                               (wb[0], y2 - 0.8), wb]),
+                                   ("F.Cu", [wb, (wb[0], c2[1] + 0.25), (u3[0], c2[1]), u3]), ("F.Cu", [(u3[0], c2[1]), c2])])):
+        for x, y in vias:
+            assert cu.via_ok(net, x, y, sv, sd), f"{net} via at {(x, y)}"
+            cu.add_via(net, x, y, sv, sd)
+        for layer, pts in path:
+            for s0, s1 in zip(pts, pts[1:]):
+                if math.dist(s0, s1) > 1e-6:
+                    assert cu.seg_ok(net, layer, tw, s0, s1), f"{net} on {layer} from {s0} to {s1}"
+                    cu.add_seg(net, layer, tw, s0, s1)
+    # Three joins the first trial of Task 15j left open, laid here so nothing is routed through them: PD1's
+    # divider's lower resistor to its hysteresis resistor; PD2's hysteresis and pull-down resistors to the
+    # comparator's output, under PD1's input on In2.Cu; and the inverter's compensation, pin 18 to C120.
+    e6, e9, e10 = pad["U502", "6"], pad["R509", "1"], pad["R510", "1"]
+    ea, eb = (e9[0] + 0.775, e9[1] - 0.55), (e6[0] + 0.625, e6[1] - 1.5)
+    k4, k3 = pad["R504", "2"], pad["R503", "1"]
+    n18, n1 = pad["U104", "18"], pad["C120", "1"]
+    for net, vias, path in (
+            ("PD1_CMP", (), [("F.Cu", [k4, k3])]),
+            ("EDGE2_GATE", (ea, eb), [("F.Cu", [e10, (e9[0], e10[1] - 0.6), e9]), ("F.Cu", [e9, (ea[0] - 0.3, e9[1]), ea]),
+                                      ("In2.Cu", [ea, (ea[0], eb[1] + 2.05), (ea[0] - 2.05, eb[1]), eb]),
+                                      ("F.Cu", [eb, (e6[0], eb[1] + 0.625), e6])]),
+            ("P14_CN", (), [("F.Cu", [n18, (n18[0] + 3.75, n18[1] - 3.75), (n1[0] - 1.725, n18[1] - 3.75), n1])])):
+        for x, y in vias:
+            assert cu.via_ok(net, x, y, sv, sd), f"{net} via at {(x, y)}"
+            cu.add_via(net, x, y, sv, sd)
+        for layer, pts in path:
+            for s0, s1 in zip(pts, pts[1:]):
+                assert cu.seg_ok(net, layer, tw, s0, s1), f"{net} on {layer} from {s0} to {s1}"
+                cu.add_seg(net, layer, tw, s0, s1)
     # MIC2's phantom sense output's divider (R716 to R726) and filter capacitor (C719), side by side
     # and stacked (Task 15g's trials left one or the other join open three times in four)
     assert comps["C719"].pads["1"] == comps["R726"].pads["1"] == comps["R716"].pads["2"] == "MIC2_PH_I"

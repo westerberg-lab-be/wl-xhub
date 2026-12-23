@@ -146,6 +146,9 @@ keep that fallback or drop it is decided after test L1 (XH-008).
 
 The hub's front ends condition each sensor so that the 16-bit code it sends is the voltage the board
 should recreate (§8.3). Every analog input is protected against ±15 V and ESD at its connector **[call]**.
+Since Task 15j that holds for the mic inputs with the hub off too (either sign), and for −15 V put suddenly on
+every mic pin at once, but for some 25 µs outside one regulator's rating (SIMULATION; `docs/hardware/parts.md`, "The
+phantom feed and its sense").
 
 ### 5.1 Microphones 1 and 2 (XLR)
 - **Decided (PI):** XLR, balanced all the way into the hub; **"12 V phantom in hub"**; fixed gain
@@ -216,7 +219,9 @@ should recreate (§8.3). Every analog input is protected against ±15 V and ESD 
   about −0.2 dB nominally. The hub's waveform delay is 32 µs at 1 kHz, the ADC's filter included
   (ARITH, `docs/hardware/parts.md`).
 - **Edge path [call]:** the comparator watches the TIA output **before** the anti-alias filter, so the
-  edge carries no filter delay. Fixed hysteresis, chosen so a slow edge cannot chatter, and recorded
+  edge carries no filter delay. 100 pF at the comparator's input, against the clock lines' kicks,
+  delays both edges by **0.7 µs (CALC**, Task 15j; the HFBR parts add their own, below), inside the edge
+  delay test A4 measures and far under the 1 ms edge-dead window. Fixed hysteresis, chosen so a slow edge cannot chatter, and recorded
   per unit. Its threshold comes from a 12-bit DAC set by `PD_THRESH` (§8.5).
 - **Edge transmitter:** HFBR-1414TZ, 820 nm, threaded ST, 50/125 µm glass fiber. **Fiber lit = light
   above threshold**, so a dark fiber reads "no light" at the board, as wl-sync's rev B specifies. The
@@ -756,8 +761,7 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
   Task 14 simulates the pull at the full estimated load (every part at its data sheet's maximum, both
   booth switches at their current limits: 5.96 W, far above the typical load below), the other pack at
   7.2 V and at 6.6 V: each cable's fuse and resistor
-  in place (case design §7): the bus stays above the buck's enable threshold and every rail within 1 %
-  (SIMULATION, converters as averaged stand-ins; `docs/hardware/parts.md`, "Simulation").
+  in place (case design §7): the bus stays above the buck's turn-off threshold and every rail within 1 % (SIMULATION, converters as averaged stand-ins; `docs/hardware/parts.md`, "Simulation").
   Test P1 measures it.
 - **Load:** about 1.5–2 W (ARITH from assumed currents, unmeasured), about 20 h per large pack. The
   fiber LEDs are a large share; the PD edge LEDs draw only while lit. Test P2 replaces the estimate.
@@ -767,7 +771,11 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
 - **Reporting:** each bay's voltage measured by the MCU; charge estimated from a voltage table taken
   from a bench discharge at the hub's load (test P2); presence and which bay supplies.
 - **Warnings [call], set from that discharge curve:** "low" near 15 % of a pack, "critical" near 5 %,
-  each per bay; the hub's own undervoltage lockout above the packs' protection cut-off. A pack the hub
+  each per bay; the hub's own undervoltage lockout above the packs' protection cut-off. *Task 15j:* the
+  hub turns itself off when its bus falls to 5.30 V (5.11 to 5.52 V worst case), below "critical" at any load,
+  and starts again only on a pack above 7.14 V (6.73 to 7.43 V), so an empty pack cannot make it stop and
+  start by itself (ARITH; parts.md, "The rails"). A pack too low to start a hub still carries a running
+  one. A pack the hub
   cannot read (no voltage) is reported absent.
 
 ## 10. Case and placement

@@ -38,8 +38,8 @@ footprint's pads, so a symbol, a footprint and this page cannot disagree silentl
 | Op amp x6 | Texas Instruments | OPA2197IDR | SBOS737C, January 2016, revised March 2018 | mics, analog |
 | Phantom current sense x2 | Texas Instruments | INA181A1IDBVR | SBOS793H, April 2017, revised November 2023 | mics |
 | Current-limited switch x2 | Texas Instruments | TPS2553DBVR | SLVS841G, November 2008, revised October 2026 | booth, ambient |
-| ESD diode (every connector) | Texas Instruments | ESD2CAN24QDBZRQ1 | SLVSFW5D, April 2022, revised March 2026 | mics, analog, booth, ambient, amb |
-| Differential I2C buffer x2 | NXP | PCA9615DPJ | PCA9615 Product data sheet Rev. 2, 16 September 2021 | ambient, amb |
+| ESD diode (every connector) | Texas Instruments | ESD2CAN24DBZRQ1 | SLVSFW5D, April 2022, revised March 2026 | mics, analog, booth, ambient, amb |
+| Differential I2C buffer x2 | NXP | PCA9615DPZ | PCA9615 Product data sheet Rev. 2, 16 September 2021 | ambient, amb |
 | Ambient light sensor | Texas Instruments | OPT4001DTSR | SBOS993A, December 2021, revised December 2022 | amb |
 | Pico 2 (adapter) | Raspberry Pi | Pico 2 | Raspberry Pi Pico 2 Datasheet, build d4e0f1799616, 03/07/2026 | adapter |
 
@@ -428,7 +428,10 @@ Pins (p.3, "TLV3502: DCN and D Packages"): 1 +IN A, 2 -IN A, 3 +IN B, 4 -IN B, 5
 `tools/a4_photodiodes.py`'s 5/4096 V a code holds, nominally. Per unit, the DAC's reference (+-2 %),
 gain error (+-1.25 %) and offset (to 20 mV, 49 mV at the TIA) move it: the threshold in volts is
 known to a few per cent unless measured (test A4 reads the waveform, not the code).
-**Hysteresis**: 2 MOhm from the output to +IN, against the divider's 6.02 kOhm: 3.3 V x 6.02k /
+**100 pF at each signal input** (C507, C508; Task 15j, hardware review 5's I-1): with the divider's 6.02 kOhm
+and about 10 pF of pin and trace it delays the edge by 0.7 us (CALC: one time constant, a ramp's lag; the
+same rising and falling), and a clock line's kick falls to a tenth. The comparator still sees the TIA before
+the anti-alias filter. **Hysteresis**: 2 MOhm from the output to +IN, against the divider's 6.02 kOhm: 3.3 V x 6.02k /
 2.006M = 9.9 mV at the comparator, 24 mV at the TIA, on top of the comparator's own.
 
 ## Power
@@ -463,12 +466,30 @@ rating GATE to ANODE 15 V". EN tied to ANODE: always on.
 | -12V_A | TPS7A3001 | Table 2: 93.1k / 10k | -12 V |
 | +3V3 | TPS7A2033 | fixed | 3.3 V |
 
+- **The undervoltage lockout** (Task 15j, hardware review 5's m-4; ARITH, `tests/test_schematic.py::test_the_lockout_stops_below_critical_and_restarts_only_on_a_better_pack`):
+  EN/SYNC from 49.9k over 10.2k, both 0.1 %, on VBUS, and 46.4k from EN to PG. PG is open while +5V0 is good
+  and low while the buck is off or its output is under 88 to 93 % (p.5, p.20), so it sets the hysteresis:
+  the bus turns the hub **off at 5.30 V typical (5.11 to 5.52), on at 7.14 V typical (6.73 to 7.43)**. The worst cases take
+  EN's thresholds at their limits (0.87 to 0.93 and 0.97 to 1.04 V), the resistors', EN's 160 nA and PG's 500 nA of leakage,
+  and EN's own pull-down while off (500 kOhm, 330 least).
+
+  | | Typical | Worst case |
+  |---|---|---|
+  | Pack that still carries the greatest load, 5.96 W through 0.79 ohm | 6.19 V | 6.37 V |
+  | The pack when "critical" shows (6.60 V read, the reading 3 % high at worst) | 6.60 V | 6.41 V |
+  | Lowest pack the hub ever draws on, at next to no load | 5.30 V, 2.65 V a cell | 5.11 V, 2.55 V a cell |
+  | Pack that starts a stopped hub | 7.14 V | 6.73 to 7.43 V |
+
+  So "critical" always shows first; the hub stops once and stays off, since a pack that stopped it at the greatest load
+  comes back to at most 6.37 V and the cells' own recovery, against 6.73 V (0.36 V to spare; how far NP-F
+  cells recover is UNVERIFIED, test P2). 2.5 V a cell is taken as the safe least (UNVERIFIED for these packs,
+  XH-010). The price: **a pack under about 7.1 V (7.43 V at worst) keeps a running hub going but does not start one.**
+  PG and not +5V0 sets it because +5V0 falls slowly after the buck stops, and would hold the lower
+  threshold long enough to start it again.
 - **TPS62913** (SLVSFP4B): input 3-17 V (p.4); "VH_EN High-level input-threshold voltage at EN/SYNC
   0.97 1.01 1.04 V", "VL_EN ... 0.87 0.9 0.93 V" (p.5); "VFB Feedback regulation accuracy ... 0.792 0.8
   0.808 V" (p.6); S-CONF to VIN: "2.2 MHz OFF OFF No" (spread spectrum, discharge, synchronization;
-  Table 7-1, p.18). EN/SYNC from 52.3k over 10k on VBUS is the hub's undervoltage lockout: on at 1.01 x
-  6.23 = 6.29 V, off at 0.90 x 6.23 = 5.61 V (ARITH). Whether 5.61 V sits above the packs' own cut-off
-  is XH-010's question. Not synchronized to the frame rate (design section 9, "if the builder can"):
+  Table 7-1, p.18). EN/SYNC from VBUS is the hub's undervoltage lockout (below). Not synchronized to the frame rate (design section 9, "if the builder can"):
   the MCU that would clock EN/SYNC is powered by this converter (XH-024). Output capacitance
   (Task 15e, the hardware review's I-6): "minimum effective output capacitance 40 uF" (section 6.3;
   8.2.2.2.3, p.25, three 22 uF in its example), so three 22 uF 25 V X7R 1210 (C110, C111, C148), the
@@ -661,6 +682,28 @@ PD at the NI, 10 kHz: hub +0.10 + board -0.66 = -0.56 dB worst (-0.77 at -10 % A
 - Loads on the rails (ARITH): +12V_A gains two 1512s (7.9 mA each, most) and six OPA2197s (two
   amplifiers each at "1 1.3 mA" per amplifier, p.8): 31.4 mA at most; +12V_PH 9.6 mA with both mics,
   70.6 mA with both shorted. Each TPS7A4901 is rated 150 mA (SBVS121E p.1).
+
+- **A pin at +15 V with the hub off** (hardware review 5's m-2, Task 15j): up to 40 mA (CALC, that review) runs
+  through the feed's resistors into the unpowered +12V_PH, whose TPS7A4901 may have its output at most 0.3 V
+  above its input (SBVS121E p.5, "OUT pin to IN pin -36 0.3 V"). **D103, MBR0520LT1G, from +12V_PH to +14V**
+  carries it: at most 0.300 V at 100 mA and 25 C and 0.220 V at 100 C (onsemi MBR0520LT1/D Rev. 7,
+  October 2024, p.2; DigiKey "Active", 1,864 in stock, 2026-12-23), so less at 40 mA; its cold figure is
+  not given (UNVERIFIED). In use it stands 1.9 V in reverse. Its leakage (75 uA at most at 10 V and 25 C,
+  5 mA at 100 C; about 230 uA at 45 C, ARITH by the same slope) flows into +12V_PH, whose own divider and the
+  INA181s' inputs draw more, and upstream of both shunts, so the current sense does not see it.
+- **D715 and D716 stay DFLS140-7.** The DFLS130L-7 fits the same land and drops less (about 0.19 V at 44 mA),
+  but leaks about 0.1 mA at 12 V and 25 C, and at 45 C about 0.4 mA typical and 1.2 mA worst (ARITH from
+  DS30492 Rev. 5-2's curves and maximum, doubling every 10 C). The sense must tell a mic drawing 4.8 mA from one drawing under
+  3.0, 1.8 mA apart, and a fifth of that is 0.36 mA. The DFLS140 leaks about 0.9 uA at 25 C and 60 uA at 85 C (DS30446
+  Rev. 9-2, Fig. 2, typical). 45 C inside the case is assumed: the design states no highest temperature.
+- **A sudden, stiff -15 V on every mic pin, the hub on** (review 5's m-3): the coupling capacitors empty into
+  -12V_A, which without a guard is driven to -20.5 V and -14V to -19.9 V (SIMULATION), past the TPS65131's
+  -17 V at VNEG (SLVS493E p.4). **D105, SMBJ12A-E3/52**, a 12 V TVS from AGND to -12V_A (Vishay 88392,
+  Rev. 09-Jan-2024: 13.3 to 14.7 V at 1 mA, 19.9 V at 30.2 A, 5 uA at 12 V), and **D104, DFLS140-7**, from
+  -14V to -12V_A round the regulator, hold them to **-15.5 and -15.3 V** (`mic_fault.cir`, SIMULATION, the TVS
+  at its highest breakdown). D104 stands 0.54 V at the peak and over the TPS7A3001's 0.3 V (SBVS125D p.5)
+  for 24 us: outside that rating, briefly, in a fault no test applies on purpose; without D104 the
+  regulator's own body diode would carry the whole current (XH-088).
 
 ### The mic anti-alias filter
 
@@ -1034,13 +1077,15 @@ its limit. A hub's own figures come from the bench tests (A2, A4, P1).
   (XH-021).
 - **Photodiode 1's edge** (`pd1.cir`): the TIA's own noise, 142.9 uV rms at its output (`.noise`, 1 Hz
   to 100 MHz, the op amps' and resistors'); the ramp, 0 to 2 V at the TIA in 1 ms and back, with
-  176.9 uV rms of noise added: one rising edge, at 1.008 ms with the TIA at 1.008 V (PD_THRESH 819, the
+  202.9 uV rms of noise added: one rising edge, at 1.008 ms with the TIA at 1.009 V (PD_THRESH 819, the
   default), and one falling.
+- **A sudden -15 V on every mic pin** (`mic_fault.cir`, Task 15j): -12V_A to -15.5 V and -14V to -15.3 V
+  ("The phantom feed and its sense", above).
 - **The pack swap** (`swap_a.cir`, `swap_b.cir`; sheet power whole, at the full estimated load,
   `gen_benches.LOADS`: every part at its data sheet's maximum, both booth switches at their current
   limits, 0.71 A from an 8.4 V pack, 5.96 W): the supplying pack pulled, the other at 7.2 V, the bus
-  falls to 6.609 V and the buck's EN to 1.061 V; at XH-010's 6.6 V, 5.943 V and 0.954 V, against EN's
-  0.93 V maximum falling threshold (SLVSFP4B p.5; the bus at 5.79 V, ARITH). No rail moves by 1 %:
+  falls to 6.609 V and the buck's EN to 1.122 V; at XH-010's 6.6 V, 5.943 V and 1.009 V, against EN's
+  0.93 V maximum falling threshold (SLVSFP4B p.5; Task 15j's divider, before it 0.954 V). No rail moves by 1 %:
   +5V0 4.984 V (the TPS7A2033 needs 3.445 V, the TPS65131 2.7 V), +3V3 3.300 V (the RP2350's VREG_AVDD
   needs 3.135 V), +14V 13.945 V and -14V -13.978 V (the LDOs need 12.65 V and -12.76 V with their
   600 mV dropouts), +12V_A 12.028 V, +12V_PH 12.028 V, +5V_A 5.056 V, -12V_A -12.156 V. Each pack 0.2
@@ -1069,6 +1114,134 @@ The droop at 10 kHz is the ADC's filter stand-in (16 kHz, 3rd order), -0.227 dB,
 wl-sync's photodiode figure assumes (ruling 182; XH-021, test L4); the photodiode path's TIA lifts it
 to +0.226 dB there.
 
+
+## What PCBWay buys (Task 15j)
+
+Every line of the three boards' turnkey BOMs (`hardware/<board>/fab/`, written by `hardware/gen/gen_fab.py`):
+the part number and maker from the schematic, whether PCBWay may offer a substitute from
+`hardware/gen/parts_bought.csv`, and DigiKey's record of the part, status and stock, read 2026-12-23. "No
+stock figure" is what its interface returned for that part, not a zero: look again on the order's day.
+Two part numbers were wrong until this table was made: TI's ESD2CAN24 in SOT-23 is ESD2CAN24**DBZRQ1**
+(SLVSFW5D's ordering table), not "...QDBZRQ1", and NXP discontinued PCA9615DPJ; PCA9615DPZ is its "drop in
+replacement" (PCA9615 Rev. 2, Table 2, note 2). 1N4004GP is not for new designs, but stocked.
+The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets.
+
+| Part number | Maker | Substitute | DigiKey, 2026-12-23 |
+|---|---|---|---|
+| 1512S08-U | THAT Corporation | No | no listing; Farnell and element14 1354163 as THAT1512S08-U (a search extract, their stock not read: UNVERIFIED) |
+| 1N4004GP-E3/54 | Vishay General Semiconductor | No | Not For New Designs, 8,582 |
+| 1N4148W-7-F | Diodes Incorporated | No | Active, no stock figure |
+| 61301221121 | Wurth Elektronik | Yes | Active, 2,053 |
+| 865250543005 | Wurth Elektronik | No | Active, 20,819 |
+| ABM8-272-T3 | Abracon | No | Active, 15,446 |
+| ADS8588SIPMR | Texas Instruments | No | Active, 859 |
+| AFBR-1624Z | Broadcom | No | Active, 6,312 |
+| AFBR-2624Z | Broadcom | No | Active, 2,969 |
+| AOTA-B201610S3R3-101-T | Abracon | No | Active, 43,128 |
+| APT1608EC | Kingbright | No | Active, 433,463 |
+| B4B-XH-A | JST | No | Active, 66,655 |
+| B6252HB-NPP3G-50 | Amphenol RF | No | no listing (the alternate below) |
+| B82462G4472M000 | TDK Electronics | No | Active, 34,731 |
+| BAT54S-7-F | Diodes Incorporated | No | Active, no stock figure |
+| BM08B-GHS-TBT | JST | No | Active, 37,410 |
+| C0603C100J5GACTU | KEMET | Yes | Active, 243,383 |
+| C0603C470J5GACTU | KEMET | Yes | Active, 194,312 |
+| C0603C689D5GACTU | KEMET | Yes | Active, 4,324 |
+| C0603C759D5GACTU | KEMET | Yes | Active, 6,507 |
+| CHS-01TB | Nidec Components | No | Active, 55,222 |
+| DFLS140-7 | Diodes Incorporated | No | Active, no stock figure |
+| ECE-A1AN471U | Panasonic Electronic Components | No | Active, 454 |
+| EEU-FR1E471 | Panasonic Electronic Components | No | Active, 3,670 |
+| ERA-3AEB1022V | Panasonic Electronic Components | No | Active, no stock figure |
+| ERA-3AEB1472V | Panasonic Electronic Components | No | Active, 9,322 |
+| ERA-3AEB151V | Panasonic Electronic Components | No | Active, 39,601 |
+| ERA-3AEB4992V | Panasonic Electronic Components | No | Active, 108,351 |
+| ESD2CAN24DBZRQ1 | Texas Instruments | No | Active, no stock figure |
+| GCM1885C1H101JA16D | Murata Electronics | Yes | Active, 1,515,855 |
+| GCM1885C1H102JA16D | Murata Electronics | Yes | Active, 104,609 |
+| GCM1885C1H222JA16D | Murata Electronics | Yes | Active, 462,132 |
+| GCM1885C1H332JA16D | Murata Electronics | Yes | Active, 42,113 |
+| GCM1885C1H471JA16D | Murata Electronics | Yes | Active, 14,559 |
+| GCM188R71E105KA64D | Murata Electronics | Yes | Active, 233,060 |
+| GCM188R71H103KA37D | Murata Electronics | Yes | Active, 4,444,782 |
+| GCM188R71H104KA57D | Murata Electronics | Yes | Active, 3,117,125 |
+| GCM188R71H472KA37D | Murata Electronics | Yes | Active, 308,760 |
+| GCM21BR71H105KA03L | Murata Electronics | Yes | Active, 109,691 |
+| GCM31CR71E475KA55K | Murata Electronics | Yes | Active, 28,770 |
+| GRM1555C1H150JA01D | Murata Electronics | Yes | Active, 53,245 |
+| GRM155R71C104KA88D | Murata Electronics | Yes | Active, 10,910,223 |
+| GRM188R71H224KAC4D | Murata Electronics | Yes | Active, 60,518 |
+| GRM21BR71C475KE51L | Murata Electronics | Yes | Active, 75,728 |
+| GRM21BZ71C106KE15L | Murata Electronics | Yes | Active, 16,353 |
+| GRM31C5C1H154JE02L | Murata Electronics | Yes | Active, 8,425 |
+| GRM31CR71E106KA12L | Murata Electronics | Yes | Active, 58,048 |
+| GRM32ER71E226KE15L | Murata Electronics | No | Active, 29,820 |
+| HFBR-1414TZ | Broadcom | No | Active, 3,020 |
+| HFBR-2412TZ | Broadcom | No | Active, 1,998 |
+| HRG3216P-3400-B-T1 | Susumu | No | Active, 750 |
+| INA181A1IDBVR | Texas Instruments | No | Active, no stock figure |
+| IRLML0030TRPBF | Infineon Technologies | No | Active, 4,063 |
+| KAM05CR71A105KH | KYOCERA AVX | Yes | Active, 714 |
+| KMR211NG LFS | C&K | No | Active, 28,699 |
+| LM74700QDBVRQ1 | Texas Instruments | No | Active, no stock figure |
+| LQM21PN1R0MC0D | Murata Electronics | No | Active, 126,626 |
+| MBR0520LT1G | onsemi | No | Active, 1,864 |
+| MCP4728-E/UN | Microchip Technology | No | Active, 3,376 |
+| NC3FAAH2 | Neutrik | No | Active, 4,478 |
+| OPA2197IDR | Texas Instruments | No | Active, no stock figure |
+| OPT4001DTSR | Texas Instruments | No | Active, no stock figure |
+| PCA9615DPZ | NXP Semiconductors | No | Active, no stock figure |
+| PPTC201LFBN-RC | Sullins Connector Solutions | Yes | Active, 19,625 |
+| RC0402FR-071KL | YAGEO | Yes | Active, 2,048,000 |
+| RC0402FR-0727RL | YAGEO | Yes | Active, 396,017 |
+| RC0402FR-0733RL | YAGEO | Yes | Active, 1,397,311 |
+| RC0603FR-07100KL | YAGEO | Yes | Active, no stock figure |
+| RC0603FR-07100RL | YAGEO | Yes | Active, 73,621 |
+| RC0603FR-07105KL | YAGEO | Yes | Active, no stock figure |
+| RC0603FR-0710KL | YAGEO | Yes | Active, 748,242 |
+| RC0603FR-0710RL | YAGEO | Yes | Active, 30,930 |
+| RC0603FR-07120RL | YAGEO | Yes | Active, 586,212 |
+| RC0603FR-07180KL | YAGEO | Yes | Active, 96,094 |
+| RC0603FR-071KL | YAGEO | Yes | Active, 915,000 |
+| RC0603FR-071M21L | YAGEO | Yes | Active, 198,172 |
+| RC0603FR-071ML | YAGEO | Yes | Active, 1,082,860 |
+| RC0603FR-071RL | YAGEO | Yes | Active, 1,188,307 |
+| RC0603FR-07210KL | YAGEO | Yes | Active, 5,785 |
+| RC0603FR-0722KL | YAGEO | Yes | Active, 223,608 |
+| RC0603FR-072K15L | YAGEO | Yes | Active, 2,134 |
+| RC0603FR-072K2L | YAGEO | Yes | Active, no stock figure |
+| RC0603FR-072ML | YAGEO | Yes | Active, 66,432 |
+| RC0603FR-0732K4L | YAGEO | Yes | Active, 32,430 |
+| RC0603FR-0733KL | YAGEO | Yes | Active, 253,330 |
+| RC0603FR-07390KL | YAGEO | Yes | Active, 34,443 |
+| RC0603FR-073K83L | YAGEO | Yes | Active, 94,171 |
+| RC0603FR-0746K4L | YAGEO | Yes | Active, 465,909 |
+| RC0603FR-07470RL | YAGEO | Yes | Active, 1,017,924 |
+| RC0603FR-074K7L | YAGEO | Yes | Active, 1,704,139 |
+| RC0603FR-0752K3L | YAGEO | Yes | Active, 9,706 |
+| RC0603FR-075K1L | YAGEO | Yes | Active, 1,106,823 |
+| RC0603FR-07604RL | YAGEO | Yes | Active, 219,619 |
+| RC0603FR-0786K6L | YAGEO | Yes | Active, no stock figure |
+| RC0603FR-07909KL | YAGEO | Yes | Active, 59,502 |
+| RC0603FR-0790K9L | YAGEO | Yes | Active, 760,000 |
+| RC0603FR-0793K1L | YAGEO | Yes | Active, 29,080 |
+| RC2010FK-0743RL | YAGEO | Yes | Active, no stock figure |
+| RJHSE5380 | Amphenol ICC | No | Active, 230 |
+| RP2354A | Raspberry Pi | No | listed as SC1511-A4, Active, 4,385 |
+| SC1631 | Raspberry Pi | No | Active, 17,876 |
+| SM03B-SRSS-TB | JST | No | Active, 63,805 |
+| SMBJ12A-E3/52 | Vishay General Semiconductor | No | Active, 30,655 |
+| SRP3212A-2R2M | Bourns | No | Active, 21,452 |
+| TLV3502AIDCNR | Texas Instruments | No | Active, no stock figure |
+| TPS2553DBVR | Texas Instruments | No | Active, no stock figure |
+| TPS62913RPUR | Texas Instruments | No | Active, 2,662 |
+| TPS65131RGER | Texas Instruments | No | Active, 298 |
+| TPS7A2033PDBVR | Texas Instruments | No | Active, no stock figure |
+| TPS7A3001DGNR | Texas Instruments | No | Active, no stock figure |
+| TPS7A4901DGNR | Texas Instruments | No | Active, 9,600 |
+| USB4105-GF-A | GCT | No | Active, 283,381 |
+| USBLC6-2SC6 | STMicroelectronics | No | Active, 67,055 |
+| ZRB15XR61A475ME01D | Murata Electronics | No | Active, 52,824 |
 
 ## The boards (Task 15)
 
@@ -1233,6 +1406,11 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     (`board_rules.CASE_STUD`); R715, R718 and R730 moved by up to 2.2 mm with the mics' new land, every
     other part stayed. **For PCBWay:** `hardware/gen/assembly_drawing.py` draws
     `hardware/hub/fab/hub-assembly.pdf` from the board, every designator and each part's direction.
+    Task 15j (review 5) routed it once more, none open: the noisy nets 0.5 mm from the sensitive ones by
+    DRC rule (`board_rules.py`; `coupling.py` measures it on the finished board: 16 pairs on the board before,
+    none now); PD1_CMP's and PD2_CMP's crossings, U502's hysteresis joins and U104's compensation net are
+    laid by `gen_pcb.py`, not by the router; C507, C508, D103 to D105 and R122 added. CONVST is 99.9 mm with
+    6 vias (118.7 mm with 7 before).
   - **The EMC check** (kicad-happy 2.1.0, on the routed board; Task 15e's run, 87 findings against
     Task 15d's 92): no ADC digital line off its plane; no BNC, XLR or booth-header ESD finding
     (ES-001 gone: the booth's ESD parts now stand at J901's pins, XH-055 closed); the USB pair on

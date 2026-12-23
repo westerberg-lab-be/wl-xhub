@@ -45,6 +45,9 @@ R2 IO2 GND 24G
 .model D_RECT_SI D(Is=10n N=1.9 Rs=0.03 Cjo=15p BV=400 IBV=5u)
 .model D_SIG_SI D(Is=2.5n N=1.75 Rs=0.6 Cjo=2p BV=75 IBV=1u)
 .model D_SCHOTTKY_SI D(Is=20u N=1.05 Rs=0.05 Cjo=50p BV=20 IBV=100u)
+* SMBJ12A (Vishay 88392, Rev. 09-Jan-2024): breakdown 13.3 to 14.7 V at 1 mA, 19.9 V at most at 30.2 A. At
+* its highest breakdown, and Rs through the clamping point (ARITH: (19.9 - 14.7) / 30.2 = 0.172 ohm).
+.model D_TVS12_SI D(Is=1e-14 BV=14.7 IBV=1m Rs=0.172 Cjo=2n)
 
 * HFBR-1414TZ's LED (AV02-0176EN p.20, "VF 1.48 1.70 2.09 V IF = 60 mA dc", typical 1.84 V at
 * 100 mA): STAND-IN, a diode through both typical points (ARITH: N = 2 chosen, then Rs = 2.84 ohm
@@ -100,13 +103,17 @@ Bg ANODE GATE I = min(max(1.2m*(V(ANODE,CATHODE)-0.02), -26u), 3m)
 * VSW IL / (EFF VIN). Enabled while EN/SYNC is above VEN_OFF, the falling threshold (pass the
 * data sheet's maximum, 0.93 V, p.5, for the earliest turn-off). VSET is passed in by the bench,
 * computed from the FB divider in the netlist and the 0.8 V reference (p.6).
-* Leaves out: switching and its ripple, the control loop's dynamics, soft start, current limit.
+* PG is high-impedance, as it is while the output is good (p.20), so the hysteresis resistor from EN to PG
+* floats, as it does on a running hub. Leaves out: PG's low state and the rising EN threshold (design
+* section 9 works the lockout out by arithmetic), switching and its ripple, the control loop's
+* dynamics, soft start, current limit.
 .subckt TPS62913_SI EN SW VO PGND PG VIN PSNS NRSS FB SCONF params: VSET=5 VEN_OFF=0.93 RL=0.1 EFF=0.85
 * Averaged: the switch node's mean voltage behind the high side's on-resistance and the inductor's
 * resistance in series (RL, as the drawn inductor is ideal). In regulation the source rises by the
 * drop at the current, low-passed at 1 kHz (well below the output filter's resonance, so that series
 * resistance damps it as the real loop would), so VO sits at VSET at DC; in dropout it is VIN, so
 * VO = VIN - IOUT (RDS(on) + RL), the 100 % mode's Equation 2 (p.21), RDS(on) 95 mOhm maximum (p.6).
+Rpg PG PGND 1G
 Bsw swi PGND V = V(EN,PGND) > VEN_OFF ? max(min(VSET + V(ilf,PGND)*(0.095+RL), V(VIN,PGND)), 0) : 0
 Rser swi swr {0.095+RL}
 Vil swr SW 0

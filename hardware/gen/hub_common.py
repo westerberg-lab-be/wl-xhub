@@ -166,11 +166,11 @@ class Sheet:
 
 
 # -- what PCBWay's turnkey assembly buys (hardware review 3, BL-1) -------------------------------
-# PCBWay buys every part by its MPN and its maker (the order is 5 boards, 1 assembled), so on the boards
-# it assembles, the hub and the ambient sensor's, an MPN field holds an orderable part number and nothing
+# PCBWay buys every part by its MPN and its maker (the order is 5 boards, 1 assembled), so on every board
+# (the stand-in too since Task 15j) an MPN field holds an orderable part number and nothing
 # else (a note goes in the symbol's Note field), and every part with one carries its Manufacturer. A bare
 # test pad, a net tie and the case stud are on the board but bought by no one: out of the BOM.
-ORDERED = ("hub", "amb")
+ORDERED = ("hub", "amb", "standin")
 NOT_BOUGHT = ("TP", "NT", "H")
 # A maker's part number: letters, digits and - / . , and at most one space before a last block (C&K's
 # "KMR211NG LFS" is written so by its maker and by DigiKey). A note ("(UNVERIFIED ...)", "; a harness
@@ -189,10 +189,11 @@ MAKERS = (
     ("LM74700", "Texas Instruments"), ("OPT4001", "Texas Instruments"), ("1512S08", "THAT Corporation"),
     ("ABM8-", "Abracon"), ("AOTA-", "Abracon"), ("AFBR-", "Broadcom"), ("HFBR-", "Broadcom"),
     ("APT1608", "Kingbright"), ("B6252HB", "Amphenol RF"), ("RJHSE", "Amphenol ICC"),
-    ("B82462", "TDK Electronics"), ("DFLS140", "Diodes Incorporated"), ("1N4148W-7", "Diodes Incorporated"),
+    ("B82462", "TDK Electronics"), ("DFLS140", "Diodes Incorporated"), ("MBR0520", "onsemi"),
+    ("SMBJ12A-E3", "Vishay General Semiconductor"), ("1N4148W-7", "Diodes Incorporated"),
     ("BAT54S-7", "Diodes Incorporated"), ("1N4004GP", "Vishay General Semiconductor"),
     ("IRLML0030", "Infineon Technologies"), ("MCP4728", "Microchip Technology"), ("NC3FAAH2", "Neutrik"),
-    ("PCA9615", "NXP Semiconductors"), ("RP2354A", "Raspberry Pi"), ("SRP3212A", "Bourns"),
+    ("PCA9615", "NXP Semiconductors"), ("RP2354A", "Raspberry Pi"), ("SC1631", "Raspberry Pi"), ("SRP3212A", "Bourns"),
     ("USBLC6", "STMicroelectronics"), ("B4B-XH", "JST"), ("SM03B-SRSS", "JST"), ("BM08B-GHS", "JST"),
     ("USB4105", "GCT"), ("61301221121", "Wurth Elektronik"), ("8652505", "Wurth Elektronik"), ("KMR2", "C&K"), ("CHS-01", "Nidec Components"),
 )
@@ -219,6 +220,7 @@ PASSIVE_SYMBOLS = ("R", "C", "C_Polarized", "L")
 _YAGEO = {"Resistor_SMD:R_0603_1608Metric": "RC0603FR-07{}L", "Resistor_SMD:R_0402_1005Metric": "RC0402FR-07{}L"}
 _PRECISE = {("10.2k", "Resistor_SMD:R_0603_1608Metric"): "ERA-3AEB1022V",
             ("14.7k", "Resistor_SMD:R_0603_1608Metric"): "ERA-3AEB1472V",
+            ("49.9k", "Resistor_SMD:R_0603_1608Metric"): "ERA-3AEB4992V",
             ("150", "Resistor_SMD:R_0603_1608Metric"): "ERA-3AEB151V",
             # The P12 feed, two in series a leg (Task 15h): Susumu HRG3216P (thin film, 0.1 %, 1.0 W to
             # 70 C, 200 V; Susumu HRG series catalog pp. 31-32, read 2026-12-21), DigiKey "Active", 750 in
@@ -247,6 +249,8 @@ _CAPS = {
     ("10p", "Capacitor_SMD:C_0603_1608Metric"): "C0603C100J5GACTU",
     ("15p", "Capacitor_SMD:C_0402_1005Metric"): "GRM1555C1H150JA01D",
     ("47p", "Capacitor_SMD:C_0603_1608Metric"): "C0603C470J5GACTU",
+    # 100 pF (Task 15j): GCM1885C1H101JA16D, C0G, 5 %, 50 V; DigiKey "Active", 2026-12-23
+    ("100p", "Capacitor_SMD:C_0603_1608Metric"): "GCM1885C1H101JA16D",
     ("470p", "Capacitor_SMD:C_0603_1608Metric"): "GCM1885C1H471JA16D",
     ("1n", "Capacitor_SMD:C_0603_1608Metric"): "GCM1885C1H102JA16D",
     ("2.2n", "Capacitor_SMD:C_0603_1608Metric"): "GCM1885C1H222JA16D",
