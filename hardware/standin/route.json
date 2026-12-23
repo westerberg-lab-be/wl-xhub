@@ -11,6 +11,6 @@
     "0.1"
   ],
   "routed_first": [],
-  "placed_sha256": "ac27d15b16b5d585fa94936448bcce2de089bea9cb3d488bd693dc9884777230",
+  "placed_sha256": "2fc7a30a9544608fdb2981de7beeafdbe1fdc7ceeaea8eba383abdba0836e1ce",
   "zones_filled_by": "kicad-cli pcb drc --refill-zones --save-board"
 }

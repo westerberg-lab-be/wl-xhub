@@ -16,16 +16,17 @@ The floor plan of the hub (design sections 10 and 11; the plan's Task 15):
   ports, in that order from the left. Their bodies' fronts sit on the edge.
 - The analog half on the left, over a solid AGND plane: the mic front ends behind the XLR, the BNC
   front ends behind the BNC, the ADC at the half's right edge. The digital and power half on the
-  right, over GND. The split runs through the booth connector's header, at its spare pin 6: its
-  analog pins (7, AGND, and 8, LEVER_POS) stand over AGND, its digital pins (1 to 5) over GND, each
-  ESD part beside its own pins (Task 15e, review I-5; XH-055).
+  right, over GND. The split runs through the booth connector's header, at its spare pin 5: its
+  analog pins (6 to 9, the lever's) stand over AGND, its digital pins (1 to 4) over GND, each
+  ESD part beside its own pins (Task 15e, review I-5; XH-055). The lever's supply and windows (sheet
+  "booth") stand on the analog side behind it, the button's on the digital side.
 - The layers (the PI's ruling of 2026-12-19, Task 15b): In1.Cu is the solid ground plane, AGND and
   GND side by side, meeting only at NT301, the star point, beside the ADC; NT302 joins the case there
   too, with H301, the case stud. In2.Cu carries the supplies as fills: +12V_A under the analog half,
   +5V_A under the ADC's corner, +3V3 under the digital half. B.Cu carries -12V_A as a fill over the
   analog area. The analog area is also a rule area (ANALOG): no digital net's track or via enters
   it (board_rules.py, held by DRC and by tests/test_layout.py). Signals route on F.Cu and B.Cu only.
-  Every net that crosses the split crosses it within CORRIDOR of the star point (Task 15e, review
+  Every net that crosses the split crosses it within CORRIDOR (CORRIDOR_REAR to the rear) of the star point (Task 15e, review
   I-5): a rule area over the gap elsewhere (board_rules.SPLIT_AREAS).
 - The switching regulators and their inductors in the rear right corner, the farthest point from
   the mic inputs, their power pins joined by local F.Cu fills (switcher_fills); the analog linear
@@ -38,6 +39,7 @@ The floor plan of the hub (design sections 10 and 11; the plan's Task 15):
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import re
 import subprocess
@@ -57,6 +59,9 @@ import fanout  # noqa: E402
 import kicad_pcb as kp  # noqa: E402
 
 HARDWARE = HERE.parent
+# Where the parts the placer chose stood on Task 15j's routed board (with five moved by up to 0.5 mm, 2026-12-23),
+# all but the booth's sheet: a change to one sheet then moves no other sheet's parts.
+KEPT_PLACES = HERE / "kept_places.json"
 PLANE_NETS = {"GND", "AGND"}  # reached through the inner planes, not by placement
 
 
@@ -155,6 +160,15 @@ class Placer:
         self.occ = np.zeros((int(math.ceil(height / self.RES)), int(math.ceil(width / self.RES))), np.int32)
         self.at: dict[str, tuple[float, float, float]] = {}
         self.net_pads: dict[str, list[tuple[float, float]]] = {}
+        self.kept: set[str] = set()
+
+    def keep(self, places: dict[str, list]) -> None:
+        """Put each part of `places` not yet placed where that table has it; a later fix(), place_near()
+        or place_free() leaves it there."""
+        for ref, at in places.items():
+            if ref not in self.at:
+                self.fix(ref, *at)
+                self.kept.add(ref)
 
     def _cells(self, box):
         x0, y0, x1, y1 = box
@@ -167,6 +181,8 @@ class Placer:
         self.occ[r0:r1, c0:c1] += 1
 
     def fix(self, ref: str, x: float, y: float, rot: float = 0) -> None:
+        if ref in self.kept and ref in self.at:
+            return
         assert ref not in self.at, f"{ref} placed twice"
         c = self.comps[ref]
         box, pads = geometry(c.lib, c.mod)
@@ -204,6 +220,8 @@ class Placer:
         decoupling capacitor at its pin, or failing room there at another pin of its supply; an ESD
         part at its connector's pins). Inside `region` and within `radius` of the option's first
         target, a little further where that is full."""
+        if ref in self.kept:
+            return
         x0, y0, x1, y1 = region
         for grow in (1, 1.5, 2, 3):  # a crowded pin's capacitor goes a little further out
             found = []
@@ -305,6 +323,15 @@ def zone(net: str, code: int, layer: str, pts, name: str, priority: int = 0, cle
             f'\t\t(polygon\n\t\t\t(pts\n\t\t\t\t{body}\n\t\t\t)\n\t\t)\n\t)')
 
 
+# Each board's name and revision, the one line of text on its silkscreen: (text, x, y, size), on ground
+# clear of every pad and part (test_layout.py).
+NAME_LINE = {
+    "hub": ("wl-xmultitap rev A", 160.0, 111.0, 2.0),
+    "amb": ("wl-xmultitap ambient rev A", 17.0, 32.7, 1.1),
+    "standin": ("wl-xmultitap stand-in rev A", 44.5, 16.0, 1.2),
+}
+
+
 def write_board(name: str, comps: dict[str, Comp], at: dict, width: float, height: float, layers: int,
                 stackup: str, zones: list[tuple[str, str, list, str]], copper=None) -> str:
     kp.seed_uuids(f"wl-xhub/{name}")
@@ -355,6 +382,7 @@ def write_board(name: str, comps: dict[str, Comp], at: dict, width: float, heigh
         else:
             b.zones_text.append(zone(net, b.net_code(net), layer, pts, zname, priority,
                                      *ZONE_FILL.get(name, (0.2, 0.25))))
+    b.silk_text(*NAME_LINE[name])
     if copper is not None:  # the generated tracks and vias (fanout.py), before the zones
         b.graphics_text.append(copper.render(b.net_code))
     text = b.render()
@@ -456,10 +484,12 @@ HUB_H = 115.0
 # board keeps the receptacle's room along the front edge free: BOOTH_ROOM wide (its 28 mm across its
 # panel nut and a margin [call]; the nut's size is not in the bulletin, UNVERIFIED) and BOOTH_DEPTH
 # deep (its 11.8 mm behind the panel's inner face, the bulletin's 21 mm body less its 13.5 mm thread
-# plus its 4.3 mm cups, and a margin [call]). J901 stands behind that room where the old header stood,
-# so the split (its pin 6) does not move.
+# plus its 4.3 mm cups, and a margin [call]). J901 stands behind that room, its pin 5 on the split.
 BOOTH_ROOM = 28.0
 BOOTH_DEPTH = 13.0
+BOOTH_WINDOWS = (128.0, 30.0, 0)  # the lever's comparators (U903), in the room behind the TIA
+SPLIT_IN_ROOM = 5.355  # the split, from the room's left edge: where the 8-pin header's spare pin put it
+BOOTH_LDO = (-9.5, 33.0)  # the lever's regulator (U902): right of the split's x, from the front edge
 
 
 def pack_front(comps, front, gap, x0=2.0):
@@ -570,7 +600,7 @@ KEEPOUT = "<keep-out>"
 NO_POUR = "<no-pour>"  # a rule area no fill may pour into; tracks and vias allowed
 ALL_COPPER = ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu")
 GROUNDS = ("GND", "AGND")
-LDOS = ("U105", "U106", "U107", "U108")
+LDOS = ("U105", "U106", "U107", "U108", "U902")  # U902: the lever's, behind J901 (BOOTH_LDO)
 # The analog regulators' 10 uF input and output capacitors (Task 15f, review 2's N-3), from the
 # regulator's center (rotation 0): "Place the input and output capacitors as close to the pin as
 # possible, on the same side as the device; do not use vias between the capacitor and the pin"
@@ -615,6 +645,9 @@ def ldo_nr(comps, ref: str) -> str:
 # The room an IC keeps from its own decoupling capacitors: SATELLITE_GAP courtyard to courtyard, and on
 # the two fine-pitch parts enough for their pins' ways out and their plane vias (fanout.py).
 SATELLITE_GAP = 0.5
+PD_COMPARATOR = {"U502": (156.0, 52.0, 90), "R503": (162.5, 52.0, 90), "R504": (160.0, 52.0, 270),
+                 "R508": (162.0, 56.5, 0), "R509": (158.0, 56.5, 180), "R505": (160.0, 48.0, 90)}
+MCU_SERIES = 7.2  # the two series resistors' centers from the RP2354A's (XH-061)
 # The link's receptacles stand their pins 3 mm inside their courtyards: their capacitors may touch
 # the courtyard, or they would stand 4.5 mm from the supply pin (Task 15d, XH-050).
 SATELLITE_MARGIN = {"U201": 1.6, "U301": 1.2, "U401": 0.0, "U402": 0.0}
@@ -626,6 +659,9 @@ HUB_USB = fanout.UsbPlan(pitch=0.4, width=board_rules.CLASSES["hub"]["USB"][0], 
 # 0.5 mm, on F.Cu and B.Cu), and keeps each crossing's return detour through NT301 under about 6 mm, a
 # tenth of the 28 to 63 mm the review measured on Task 15d's board.
 CORRIDOR = 6.0
+# Its rear side is open 2 mm farther since the booth pass: the lever's fault line crosses as well, and no part
+# stands there. The longest detour is then about 8 mm.
+CORRIDOR_REAR = CORRIDOR + 2.0
 # The comparator inputs' two lanes across it, from its north edge, and how far down the outer layers stay
 # empty over the gap beside them (Task 15j): the second lane, half a track and most of COUPLE_MM.
 CMP_LANES = (0.2, 0.65)
@@ -819,15 +855,17 @@ def hub_plan(comps):
     room = front.pop(BOOTH_FACE)[0]
     j9 = comps["J901"]
     j9box = geometry(j9.lib, j9.mod)[0]
-    front["J901"] = (round(room - j9box[0], 3), round(BOOTH_DEPTH + j9box[3], 3), 180)  # its pins toward the room
+    # The planes split through the booth header at its spare pin 5 (Task 15e, review I-5): its analog
+    # pins (6 to 9, the lever's) at its left end stand over AGND, its digital pins (1 to 4) over GND.
+    # Its pins face the room; it stands clear of J805's courtyard, which its left end reaches past.
+    assert j9.pads["5"].startswith("unconnected-"), "the booth header's pin 5 is the split's spare pin"
+    split = round(room + SPLIT_IN_ROOM, 2)
+    j805 = placed_box(geometry(comps["J805"].lib, comps["J805"].mod)[0], *front["J805"])[3]
+    front["J901"] = (round(split + geometry(j9.lib, j9.mod)[1]["5"][0][0], 3), round(j805 + 0.6 + j9box[3], 3), 180)
     for ref, (x, y, rot) in front.items():
         p.fix(ref, x, y, rot)
     p.block((room, 0, room + BOOTH_ROOM, BOOTH_DEPTH))
     xs = {r: front[r][0] for r in front}
-    # The planes split through the booth header at its spare pin 6 (Task 15e, review I-5): its analog
-    # pins (7, AGND; 8, LEVER_POS) at its left end stand over AGND, its digital pins (1 to 5) over GND.
-    assert j9.pads["6"].startswith("unconnected-"), "the booth header's pin 6 is the split's spare pin"
-    split = round(kp.place_point(*front["J901"], *geometry(j9.lib, j9.mod)[1]["6"][0])[0], 2)
     mic_r = (xs["J702"] + xs["J801"]) / 2 - 1.0
     e = board_rules.EDGE
     for ref, (fx, fy) in FIDUCIALS(W, H).items():  # board-only marks: nothing else stands on them
@@ -853,7 +891,7 @@ def hub_plan(comps):
     # Every crossing of the split runs within CORRIDOR of the star point (review I-5): no part stands
     # in the corridor's mouth on the digital side, where the crossings fan out.
     lo, hi = star[1] - CORRIDOR, star[1] + CORRIDOR
-    p.block((split + 1.0, lo, split + 5.0, hi))
+    p.block((split + 1.0, lo, split + 5.0, star[1] + CORRIDOR_REAR))
     # A probe pair for bring-up, AGND and GND either side of the corridor's front end (review M-7).
     p.fix("TP305", split - 2.5, hi + 3.5, 0)
     # The photodiode comparator's top divider resistors (R502, R507) at the corridor's north mouth on the
@@ -882,6 +920,13 @@ def hub_plan(comps):
     r_dp = next(r for r, c in comps.items() if r.startswith("R") and set(c.pads.values()) == {"MCU_USB_DP", "USB_DP"})
     r_dm = next(r for r, c in comps.items() if r.startswith("R") and set(c.pads.values()) == {"MCU_USB_DM", "USB_DM"})
     assert comps[r_dp].pads["1"] == "MCU_USB_DP" and comps[r_dm].pads["1"] == "MCU_USB_DM"
+    # The two 33 ohm resistors at CONVST's and ADC_SCLK's pins (5 and 9, XH-061), upright just past the
+    # fan-out's vias, in line with their pins' ways out (dx: what the fan-out moves them), and room beyond them for their other ends' vias.
+    for ref, net, pin, dx in (("R213", "CONVST", "5", -0.119), ("R214", "ADC_SCLK", "9", -0.094)):
+        assert comps[ref].pads["1"] == comps["U201"].pads[pin] == net, ref
+        px, _ = kp.place_point(*mcu, *geometry(comps["U201"].lib, comps["U201"].mod)[1][pin][0])
+        p.fix(ref, px + dx, mcu[1] - MCU_SERIES, 90)
+    p.block((mcu[0] - 1.6, mcu[1] - MCU_SERIES - 2.6, mcu[0] + 2.4, mcu[1] - 4.0))
     p.fix(r_dp, *usb["R_DP"])
     p.fix(r_dm, *usb["R_DM"])
     p.fix("U202", *usb["U202"])
@@ -936,6 +981,7 @@ def hub_plan(comps):
     # (pins 5 and 8, on their right) cross the split, at the star point; their outputs (pin 1, on
     # their left) a short way from the analog fills, +5V_A's (the ADC's) first.
     ldo_x = ldo[0] + 4.0
+    p.fix("U902", split + BOOTH_LDO[0], BOOTH_LDO[1], 0)
     p.fix("U107", ldo_x, ldo[1] + 4.0, 0)         # +5V_A
     p.fix("U105", ldo_x, ldo[1] + 12.0, 0)        # +12V_A
     p.fix("U108", ldo_x, ldo[1] + 20.0, 0)        # -12V_A
@@ -983,7 +1029,9 @@ def hub_plan(comps):
     # resistors stay on the analog side because the TIA's outputs (class ANALOG) may not cross the
     # split. Not south-east of the mouth: the raw supplies and CASE run that way to the switchers
     # (Task 15f's first trial boxed the comparator in there).
-    put(["U502", "R503", "R504", "R508", "R509"], rect(split + 2.0, lo - 11.0, split + 14.0, lo - 1.5))
+    # Fixed where Task 15j's board had them, which the inputs' lanes below are drawn for.
+    for ref, at in PD_COMPARATOR.items():
+        p.fix(ref, *at)
     put([f"TP{n}" for n in range(301, 305)], corner_low)  # the analog rails' test points
     # the ADC's lines' test points north of the corridor's mouth, clear of the supplies' run south-east
     # from it to J601 and the switchers (Task 15e's eighth trial: south of it, two were left open)
@@ -998,8 +1046,13 @@ def hub_plan(comps):
     put(mic1, rect(0, 21, mid, H))
     put(mic2, rect(mid, 21, mic_r, H))
     put(sheet(7), rect(0, 21, mic_r, H))
-    put(sheet(8) + ["D903"], rect(mic_r, 16, split - 1, 52))
+    put(sheet(8), rect(mic_r, 16, split - 1, 52))
     put(sheet(3), rect(notch[0], notch[1], split - 1, H - 1))
+    # the booth's: the lever's supply and windows over AGND, the button's loop and the fault lines' parts
+    # over GND
+    lever = [r for r in sheet(9) if any(board_rules.net_class("hub", n) in ("ANALOG", "ASUPPLY") or n == "AGND"
+                                        for n in comps[r].pads.values())]
+    put(lever, rect(mic_r + 25, 16, split - 1, 52))
     put(sheet(9), rect(split + 1, 17, split + 22, 52))
     put(sheet(10), rect(split + 1, 17, xs["J1001"] + 16.8, 52))  # none over AGND
     put(sheet(4), rect(xs["U401"] - 4.6, 13, xs["U402"] + 10.2, 32))
@@ -1007,6 +1060,8 @@ def hub_plan(comps):
     put(sheet(2), rect(174, 54, 210, 90))
     put(sheet(6), rect(split + 8, H - 16, 202, H))
     put(sheet(1), rect(208, 58, W, H))
+    p.keep(json.loads(KEPT_PLACES.read_text()))
+    p.fix("U903", *BOOTH_WINDOWS)
     # Each ESD part at its connector first (the connectors are fixed), then the ICs, then each
     # decoupling capacitor at its IC's pin, then the rest.
     # Each ESD part at its connector's pins (XH-051): at the pads of the nets it shares with them.
@@ -1062,7 +1117,7 @@ def hub_plan(comps):
             p.place_near(ref, [pulls], below, radius=8.0)
         feed = next(kp.place_point(*p.at[res], *geometry(comps[res].lib, comps[res].mod)[1][k][0])
                     for k, v in comps[res].pads.items() if v == "+5V0")
-        cap = next(r for r in sorted(comps, key=_refkey) if r.startswith("C") and r not in p.at
+        cap = next(r for r in sorted(comps, key=_refkey) if r.startswith("C") and (r not in p.at or r in p.kept)
                    and comps[r].sheetfile == comps[led].sheetfile and set(comps[r].pads.values()) == {"+5V0", "GND"}
                    and comps[r].value == "100n")
         regions.pop(cap, None)
@@ -1206,7 +1261,7 @@ def hub_plan(comps):
              (None, ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"), area, board_rules.ANALOG_AREA, 0)]
     # Every net crosses the split only beside the star point (XH-052; Task 15e, review I-5): the gap
     # away from it is a keep-out for every net's tracks and vias, which the router reads as such.
-    for name, (y0, y1) in zip(board_rules.SPLIT_AREAS, ((e, lo), (hi, H - e))):
+    for name, (y0, y1) in zip(board_rules.SPLIT_AREAS, ((e, lo), (star[1] + CORRIDOR_REAR, H - e))):
         zones.append((KEEPOUT, ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"),
                       [(split - 0.5, y0), (split + 0.5, y0), (split + 0.5, y1), (split - 0.5, y1)], name, 0))
     # No analog signal over the split's gap itself, the corridor included (Task 15d: the seventh trial
@@ -1303,6 +1358,13 @@ def hub_plan(comps):
                 ("AGND", [pad[u, "4"], (on(cout, "AGND")[0], pad[u, "4"][1])], 0.35),
                 ("AGND", [(x + 0.5, y + 1.4), (x + 0.5, y + LDO_CIN_GND), (g[0], y + LDO_CIN_GND), (g[0], y + 0.5)], gw)]
     wide = board_rules.CLASSES["hub"]["POWER"][0]
+
+    def ldo_widths(u):
+        """A regulator's input bar: its pins' neck and its class's width (the lever's is an ASUPPLY's)."""
+        cls = board_rules.net_class("hub", comps[u].pads["5"])
+        w = board_rules.CLASSES["hub"][cls][0]
+        return board_rules.NECKS["hub"].get((cls, u), w), w
+
     fanout.power_joins(cu, [
         ("P14_LN", [pad["L103", "1"], (pad["L103", "1"][0], pad["D102", "1"][1]), pad["D102", "1"]], wide),
         ("+14V", [(pad["U104", "23"][0], p.at["U104"][1] - 3.0), pad["D101", "1"]], wide),  # pin 23's stub on
@@ -1310,7 +1372,7 @@ def hub_plan(comps):
         ("P14_LP", [pad["L102", "2"], (pad["D101", "2"][0], pad["L102", "2"][1]), pad["D101", "2"]], wide),
         ("-14V", [pad["D102", "2"], (pad["C125", "1"][0], pad["D102", "2"][1]), pad["C125", "1"],
                   pad["C126", "1"]], wide),
-        *(j for r in LDOS for j in fanout.ldo_inputs(pads, r, board_rules.NECKS["hub"][("POWER", r)], wide)),
+        *(j for r in LDOS for j in fanout.ldo_inputs(pads, r, *ldo_widths(r))),
         *(j for r in LDOS for j in ldo_cap_joins(r, *ldo_caps(comps, r))),
     ])
     # The buck's pins whose fills KiCad could not join by a spoke (Task 15e's trials: VIN at pins 6 and
@@ -1453,20 +1515,11 @@ def hub_plan(comps):
     # and stacked (Task 15g's trials left one or the other join open three times in four)
     assert comps["C719"].pads["1"] == comps["R726"].pads["1"] == comps["R716"].pads["2"] == "MIC2_PH_I"
     join("MIC2_PH_I", [pad["R726", "1"], pad["C719", "1"], pad["R716", "2"]], board_rules.TRACK["hub"])
-    # the booth's pull-ups R905 and R907 on BOOTH_5V (trials 10 and 11 walled R905's in)
-    join("BOOTH_5V", [pad["R905", "1"], pad["R907", "1"]], board_rules.CLASSES["hub"]["RAIL"][0])
     asupply = board_rules.CLASSES["hub"]["ASUPPLY"][0]
     for net, ina, cap, shunt in (("MIC2_PH", "U703", "C717", "R713"),):
         ends = [pad[ref, next(k for k, v in comps[ref].pads.items() if v == net)] for ref in (ina, cap, shunt)]
         join(net, ends, asupply)
-    # The booth supply switch's output (U901 pin 6) to its 1 uF (C902): Task 15f's first trial ran a
-    # signal between them and left the pin open.
-    assert comps["U901"].pads["6"] == comps["C902"].pads["1"] == "BOOTH_5V"
-    join("BOOTH_5V", [pad["U901", "6"], pad["C902", "1"]], board_rules.CLASSES["hub"]["RAIL"][0])
-    # The booth inputs' clamp pairs' BOOTH_5V pins (D904 and D905, pin 2), one column, joined straight,
-    # and the -12V_A regulator's feedback divider (R120 to R121): Task 15f's second trial left both open.
-    assert comps["D904"].pads["2"] == comps["D905"].pads["2"] == "BOOTH_5V"
-    join("BOOTH_5V", [pad["D904", "2"], pad["D905", "2"]], board_rules.CLASSES["hub"]["RAIL"][0])
+    # The -12V_A regulator's feedback divider (R120 to R121): Task 15f's second trial left it open.
     assert comps["R120"].pads["2"] == comps["R121"].pads["1"] == "P12VN_FB"
     join("P12VN_FB", [pad["R120", "2"], pad["R121", "1"]], board_rules.TRACK["hub"])
     # The ambient cable's clock line (AMB_DSCLP) from its ESD part's pin (D1002 pin 1) to the buffer's
@@ -1619,11 +1672,16 @@ def hub_plan(comps):
                    for q in pads if q.net == net and q.ref != "U201")
     leaves |= {net for pin, net in comps["U201"].pads.items() if pin.isdigit() and net not in leaves
                and net not in PLANES and not net.startswith("unconnected-") and not ahead(pin, net)}
-    escaped = fanout.mcu_escapes(cu, comps["U201"].pads, mcu, leaves, joined)
+    escaped = fanout.mcu_escapes(cu, comps["U201"].pads, mcu, leaves, joined, frozenset({"CONVST", "ADC_SCLK"}))
+    for ref, net in (("R213", "CONVST"), ("R214", "ADC_SCLK")):
+        end = min((e for n, _, _, a, b in cu.segs if n == net for e in (a, b)), key=lambda e: e[1])
+        assert abs(end[0] - pad[ref, "1"][0]) < 0.2, (ref, end)
+        join(net, [end, pad[ref, "1"]], board_rules.TRACK["hub"])
     # The RP2354A's +1V1 decoupler below its bottom row (C213) to In2.Cu's ring under the part by a via
     # beside its pad and a straight run on In2.Cu (Task 15f's second trial: the fan-out vias below the
     # part left the router no way in). The nearest via that clears the fan-out, its run straight up to
-    # the ring's lower side.
+    # the ring's lower side, or straight to that side's left corner (since the booth pass three more
+    # pins leave by the bottom row, and no straight way up is left between their vias).
     c213 = pad["C213", "1"]
     assert comps["C213"].pads["1"] == "+1V1" and comps["C213"].sheetfile == comps["U201"].sheetfile
     rail = board_rules.CLASSES["hub"]["RAIL"][0]
@@ -1634,14 +1692,17 @@ def hub_plan(comps):
         return next((leg for leg in legs if all(cu.seg_ok("+1V1", "F.Cu", rail, s0, s1)
                                                 for s0, s1 in zip(leg, leg[1:]) if math.dist(s0, s1) > 1e-6)), None)
 
+    def ring_end(x, y):
+        ends = [(x, ry)] if rx0 <= x <= rx1 else []
+        return next((r for r in [*ends, (rx0, ry)] if cu.seg_ok("+1V1", "In2.Cu", rail, r, (x, y))), None)
+
     v13 = next(((x, y) for x, y in sorted(((c213[0] + dx, c213[1] + dy) for dx in np.arange(-2.0, 2.01, 0.05)
                                            for dy in np.arange(-2.0, -0.49, 0.05)), key=lambda q: math.dist(q, c213))
-                if rx0 <= x <= rx1 and cu.via_ok("+1V1", x, y, *sv)
-                and cu.seg_ok("+1V1", "In2.Cu", rail, (x, ry), (x, y)) and fcu_legs((x, y))), None)
+                if cu.via_ok("+1V1", x, y, *sv) and ring_end(x, y) and fcu_legs((x, y))), None)
     assert v13, "C213: no via to the +1V1 ring"
     leg13 = fcu_legs(v13)
     cu.add_via("+1V1", *v13, *sv)
-    cu.add_seg("+1V1", "In2.Cu", rail, (v13[0], ry), v13)
+    cu.add_seg("+1V1", "In2.Cu", rail, ring_end(*v13), v13)
     for s0, s1 in zip(leg13, leg13[1:]):
         if math.dist(s0, s1) > 1e-6:
             cu.add_seg("+1V1", "F.Cu", rail, s0, s1)
@@ -1662,6 +1723,9 @@ def hub_plan(comps):
     # the ADC's bus (its nets the MCU shares) to vias of its own, as the MCU's (fanout.bus_escapes)
     bus = set(comps["U201"].pads.values()) - PLANES
     fanout.bus_escapes(cu, [q for q in pads if q.ref == "U301" and q.net in bus], p.at["U301"][:2])
+    # the booth's comparators' signal pins, each to a via under the body (fanout.body_escapes)
+    for ref in ("U901", "U903"):
+        fanout.body_escapes(cu, [q for q in pads if q.ref == ref and q.net not in PLANES | {"+5V_A"}], p.at[ref][:2])
     # the booth header's signal pins too: trial 4's router ringed pin 7 with the header's own GND
     fanout.signal_rays(cu, [q for q in pads if q.ref == "J901" and q.net not in PLANES], p.at["J901"][:2], 1.6)
     planes = {"AGND": [agnd], "GND": [gnd], "+3V3": [gnd], "+12V_A": [area], "+5V_A": [v5a], "-12V_A": [area]}

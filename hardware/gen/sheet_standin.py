@@ -29,9 +29,9 @@ PICO.update({"4": "TICK_OUT", "5": "FRAME_IN", "6": "PD1_EDGE", "7": "PD2_EDGE",
 
 
 def _edge(s: Sheet, n: int) -> None:
-    s.part("wl-xhub", "HFBR-2412TZ", "HFBR-2412TZ",
+    s.part("wl-xmultitap", "HFBR-2412TZ", "HFBR-2412TZ",
            {"2": "VBUS", "3": "GND", "7": "GND", "6": f"PD{n}_EDGE", "1": None, "4": None, "5": None, "8": None},
-           "wl-xhub:HFBR_ST", "U", {"MPN": "HFBR-2412TZ"})
+           "wl-xmultitap:HFBR_ST", "U", {"MPN": "HFBR-2412TZ"})
     s.c("100n", "VBUS", "GND", C0603)  # "a bypass capacitor (100 nF ceramic) ... Pin 2 to Pin 3" (p.25)
     s.r("470", "+3V3", f"PD{n}_EDGE")
 

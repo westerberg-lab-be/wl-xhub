@@ -200,10 +200,10 @@ def test_shook_dc():
     of 0 V (the buffer's bias current through the 1 MOhm, plus its offset) (simulation)."""
     run_ = bench("shook")
     dc = run_.table("shook_dc")
-    slope, _ = np.polyfit(dc["v(N_SHOOK_IN)"], dc["v(N_SHOOK_BUF)"], 1)
+    slope, _ = np.polyfit(dc["v(N_TILT_IN)"], dc["v(N_TILT_BUF)"], 1)
     assert abs(slope - 1) <= 5e-4, f"gain {slope:.6f}"
     tr = run_.table("shook_open")
-    t, buf = tr["time"], tr["v(N_SHOOK_BUF)"]
+    t, buf = tr["time"], tr["v(N_TILT_BUF)"]
     assert buf[t < 1e-3].max() > 4.9, "the bench must start from 5 V"
     settled = buf[t >= t[-1] - 10e-3]
     assert np.max(np.abs(settled)) <= 5e-3, f"open BNC: {np.max(np.abs(settled)) * 1e3:.3f} mV"
@@ -252,6 +252,100 @@ def test_a_sudden_minus_15_v_on_the_mics_stays_inside_the_converters_ratings():
     r = bench("mic_fault").results
     assert -16 < r["m14"] < -13 and -16 < r["m12"] < -13, r
     assert r["ldo"] < 0.6 and 0 < r["ldo_ms"] < 0.1, r
+
+
+# ------------------------------------------------------------------------------------------------
+# The booth's lever and button, and every fault of their cable (design §5.6; final review, finding 1)
+# ------------------------------------------------------------------------------------------------
+
+RECORD = 20e-6 / 3  # one sample of the booth's pins a conversion (firmware/pio/adc.pio, R = 3)
+VIL, VIH = 0.8, 2.0  # the RP2350's digital input at 3.3 V: a level between them may read either way
+LEVER_ERROR = 0.005  # of the lever's 5 V: 0.1 %
+# Each fault: the line that flags it, and the longest it may take from the fault (s). The dead supply runs
+# down the sensor's and the regulator's capacitors first, and is flagged before the reading moves.
+BOOTH_FAULTS = {
+    "supply_short_sensor": ("BOOTH_FAULT_N", 1e-6), "supply_short_hub": ("BOOTH_FAULT_N", 1e-6),
+    "supply_dead": ("BOOTH_FAULT_N", 10e-3), "supply_open": ("BOOTH_FAULT_N", 12e-6),
+    "supply_open_high": ("BOOTH_FAULT_N", 12e-6), "sense_open": ("BOOTH_FAULT_N", 3e-6),
+    "return_open": ("BOOTH_FAULT_N", 12e-6), "return_open_low": ("BOOTH_FAULT_N", 12e-6),
+    "position_open": ("BOOTH_FAULT_N", 12e-6), "position_open_high": ("BOOTH_FAULT_N", 12e-6),
+    "position_short": ("BOOTH_FAULT_N", 2e-6), "position_to_supply": ("BOOTH_FAULT_N", 2e-6),
+    "lever_unplugged": ("BOOTH_FAULT_N", 3e-6), "button_short": ("BUTTON_FAULT_N", 2e-6),
+    "button_open": ("BUTTON_FAULT_N", 4e-6), "button_return_open": ("BUTTON_FAULT_N", 6e-6),
+    "button_to_supply": ("BUTTON_FAULT_N", 2e-6),
+}
+
+
+def _booth_used(case: str):
+    """One booth case as the firmware reads it: every instant a record could be taken at (0.1 us apart), the
+    button's level and the lever's code there, and whether each is used: not if its fault line could read low in
+    the record, the one before or the one after, or its plug could read out."""
+    t = bench("booth").table(f"booth_{case}")
+    time = t["time"]
+    grid = np.arange(RECORD + 1e-6, time[-1] - RECORD, 0.1e-6)
+
+    def at(name, x):
+        return np.interp(x, time, t[f"v({gen_benches.node(name)})"])
+
+    def clear(*names):
+        return np.all([at(n, grid + d) >= VIL for n in names for d in (-RECORD, 0, RECORD)], axis=0)
+
+    button = clear("BUTTON_FAULT_N") & (at("BUTTON_PRESENT_N", grid) < VIH)
+    lever = clear("BOOTH_FAULT_N") & (at("LEVER_PRESENT_N", grid) < VIH)
+    code = np.interp(grid, time, t["v(CODE_ADC_LEVER)"])
+    return grid - gen_benches.BOOTH_AT, at("BUTTON_N", grid), button, code, lever
+
+
+def _first_low(case: str, name: str) -> float:
+    t = bench("booth").table(f"booth_{case}")
+    since = t["time"] - gen_benches.BOOTH_AT
+    low = since[(since > 0) & (t[f"v({gen_benches.node(name)})"] < VIL)]
+    return low[0] if low.size else float("inf")
+
+
+def test_every_booth_case_is_judged():
+    assert set(gen_benches.BOOTH_CASES) == set(BOOTH_FAULTS) | {"press", "release", "lever_plugged"}
+
+
+@pytest.mark.parametrize("case", sorted(BOOTH_FAULTS))
+def test_a_booth_fault_is_flagged_and_never_read_as_a_press_a_release_or_a_position(case):
+    """Each fault pulls its line low in the time above, and no sample the firmware would use, before the flag
+    or after it, shows the button the other way or the lever off where it stood (simulation)."""
+    line, limit = BOOTH_FAULTS[case]
+    took = _first_low(case, line)
+    assert took <= limit, f"{case}: {line} low after {took * 1e6:.2f} us"
+    pos, state, _, _ = gen_benches.BOOTH_CASES[case]
+    since, button_n, button, code, lever = _booth_used(case)
+    right = button_n < VIL if state == "pressed" else button_n >= VIH
+    assert button[since < -RECORD].all() and lever[since < -RECORD].all(), "both read before the fault"
+    assert right[button].all(), f"{case}: the button wrong for {(~right & button).sum() / 10:.1f} us of used samples"
+    off = np.abs(code - code[0])[lever].max()
+    assert off <= LEVER_ERROR, f"{case}: the lever off by {off:.4f} V in a used sample"
+    # 4.97 V of supply, the sensor's 100 ohm into the hub's 6.8 kohm
+    assert abs(code[0] - 4.97 * pos * 6.8 / 6.9) < 0.02, (case, code[0])
+    # a fault of one input leaves the other measured
+    if case.startswith("button"):
+        assert lever.all(), f"{case}: the lever flagged too"
+    else:
+        assert button.all(), f"{case}: the button flagged too"
+
+
+@pytest.mark.parametrize("case, level", [("press", "low"), ("release", "high")])
+def test_a_press_and_a_release_pass_at_once_and_unflagged(case, level):
+    """BUTTON_N follows the contact in under 2 us, far inside one record, and no fault line moves (simulation)."""
+    since, button_n, button, _, lever = _booth_used(case)
+    there = button_n < VIL if level == "low" else button_n >= VIH
+    assert there[since >= 2e-6].all(), f"{case}: still moving {since[~there].max() * 1e6:.2f} us after"
+    assert button.all() and lever.all(), f"{case}: flagged"
+
+
+def test_a_lever_plugged_in_live_is_flagged_until_it_reads_true():
+    """Before its plug is in, the lever is flagged; after, it settles far inside the 5 ms for which the firmware
+    holds an input not measured after its cause ends (simulation)."""
+    since, _, button, code, lever = _booth_used("lever_plugged")
+    assert not lever[since < 0].any(), "read with no plug"
+    assert button.all(), "the button flagged by the lever's plug"
+    assert np.abs(code - code[-1])[since > 0.5e-3].max() <= LEVER_ERROR and abs(code[-1] / 5 - 0.5) < 0.02
 
 
 # ------------------------------------------------------------------------------------------------

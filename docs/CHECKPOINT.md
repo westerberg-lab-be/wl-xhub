@@ -3,11 +3,14 @@
 One page, rewritten in place at the end of every session. What moved is in `git log`.
 
 ## Where the build is (2026-12-23)
-The design and the plan are approved (2026-12-19). The build is on branch `build-1`. **Nothing is ordered, no board
+The design and the plan are approved (2026-12-19). The build is on branch `build-1`, and the last board pass before the order
+on `board-booth-sense`. **Nothing is ordered, no board
 exists, and the firmware has never run on a chip.** Nothing has been measured on hardware.
 
-- **Done:** Tasks 1 to 17 with 5b and 15b to 15j, the whole-build review included. Its firmware findings (2 to 10) are fixed. **Its finding 1
-  is open:** a short in the booth cable reads as a button press for 3 to 11 ms. The board's change is being made on its own branch.
+- **Done:** Tasks 1 to 16 with 5b and 15b to 15j, Task 17, the whole-build review, and the board pass that answers its finding 1:
+  the lever's and button's circuit now flags every cable fault (design §5.6, `docs/hardware/parts.md`, "The booth's inputs").
+- **The firmware does not read the button's new fault line yet (XH-101).** On this board a shorted button cable reads as a press until it
+  does. No booth cable before that.
 - **Boards:** the hub (258 × 115 mm, six layers), the ambient sensor's board and the stand-in's adapter are routed and
   DRC-clean. Their files for PCBWay are in `hardware/{hub,amb,standin}/fab/`.
 - **Firmware:** `firmware/link` (the link's format), `core` (the hub's logic), `pio`, `sim`, `hub` and `standin`. It builds for
@@ -38,11 +41,13 @@ From the root, in one chain before every commit, with rustup's `cargo` on `PATH`
 After any change of a board or a part, run `gen_fab.py` and `assembly_drawing.py` in `hardware/gen/` again.
 
 ## What is next
-1. Join finding 1's board change: its supply-sense input goes into `supply_ok` (`firmware/hub/src/record.rs`), which marks the button and the
-   lever not measured from the same frame. Then the merge ask, with the fab package, to the PI.
-2. At the first push: CI's ngspice version and TI's model downloads (XH-033, XH-034).
-3. Register the package once the GitHub repository exists (XH-001).
-4. Tasks 18 to 23 wait for the boards the PI orders. Task 22 also waits for wl-sync's rev B board.
+1. The firmware's three-record rule for the booth's fault lines, and A6's script with it (XH-101). Then join the two branches, and the
+   merge ask, with the fab package, to the PI.
+2. Before Task 21: the scripts for P2 and L1 cannot take a full-length recording (XH-091). Before Task 18: decide how core 0's time
+   is measured (XH-092).
+3. At the first push: CI's ngspice version and TI's model downloads (XH-033, XH-034).
+4. Register the package once the GitHub repository exists (XH-001).
+5. Tasks 18 to 23 wait for the boards the PI orders. Task 22 also waits for wl-sync's rev B board.
 
 ## Open with the PI
 - **Batteries.** The hub may take a pack down to 5.11 V, which some cells' makers allow and others do not. A stopped hub

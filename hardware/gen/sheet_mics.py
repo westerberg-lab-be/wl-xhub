@@ -35,7 +35,7 @@ C1206 = "Capacitor_SMD:C_1206_3216Metric"
 R1206 = "Resistor_SMD:R_1206_3216Metric"
 # The coupling capacitors (hardware review 4, I-1): bipolar, so a pin held at -15 V (design section 5)
 # does not reverse-bias them: Wurth WCAP-ASNP 865250543005, 22 uF +-20 %, 35 V, on its maker's land.
-ELEC = "wl-xhub:C_Wurth_WCAP-ASNP_6.3x5.5"
+ELEC = "wl-xmultitap:C_Wurth_WCAP-ASNP_6.3x5.5"
 COUPLING = "22u 35V bipolar"
 # CG: a bipolar electrolytic on its own radial land (review 3, BL-1: Panasonic SU, 10 x 16 mm, 5.0 mm)
 CG_FP = "Capacitor_THT:C_Radial_D10.0mm_H16.0mm_P5.00mm"
@@ -67,7 +67,7 @@ def _mic(s: Sheet, n: int, opamp_pins: tuple[str, str, str]) -> dict[str, str]:
            "Connector_Audio:Jack_XLR_Neutrik_NC3FAAH2_Horizontal", "J",
            {"MPN": "NC3FAAH2", "Function": f"mic {n}, XLR pin 2 +",
             "Note": "the panel fit read from Neutrik's ST-NC3FAAH2 drawing (parts.md)"})
-    s.part("wl-xhub", "ESD2CAN24", "ESD2CAN24", {"1": hot, "2": cold, "3": "AGND"},
+    s.part("wl-xmultitap", "ESD2CAN24", "ESD2CAN24", {"1": hot, "2": cold, "3": "AGND"},
            "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24DBZRQ1"})
     # RF network at the jack (Figure 5's C1, C2, C3): 470 pF across each leg to a node, 47 pF to the case.
     s.c("470p", cold, f"{m}_RF", C0603)
@@ -83,7 +83,7 @@ def _mic(s: Sheet, n: int, opamp_pins: tuple[str, str, str]) -> dict[str, str]:
     # The sense amplifier stands at the jack on the analog side (Task 15e, review I-4), so it runs
     # from the ADC's +5V_A against AGND; its output reaches the MCU halved (below), the MCU's ADC
     # pins taking no more than 3.3 V.
-    s.part("wl-xhub", "INA181", "INA181A1", {"3": "+12V_PH", "4": f"{m}_PH", "5": "AGND", "6": "+5V_A",
+    s.part("wl-xmultitap", "INA181", "INA181A1", {"3": "+12V_PH", "4": f"{m}_PH", "5": "AGND", "6": "+5V_A",
                                               "1": f"{m}_PHI_OUT", "2": "AGND"},
            "Package_TO_SOT_SMD:SOT-23-6", "U", {"MPN": "INA181A1IDBVR"})
     s.c("100n", "+5V_A", "AGND", C0603)
@@ -109,7 +109,7 @@ def _mic(s: Sheet, n: int, opamp_pins: tuple[str, str, str]) -> dict[str, str]:
     # Gain: RG in series with CG (p.5): AV = 0.5 + 5k/150 = 33.83 at audio, 0.5 at DC.
     s.r(RG, f"{m}_RG1", f"{m}_CG", props={"Tolerance": "0.1%"})
     s.two("C", "470u 10V bipolar", f"{m}_CG", f"{m}_RG2", CG_FP, "C", {"Note": "bipolar electrolytic"})
-    s.part("wl-xhub", "THAT1512", "THAT1512", {"3": f"{m}_INP", "2": f"{m}_INM", "1": f"{m}_RG1", "8": f"{m}_RG2",
+    s.part("wl-xmultitap", "THAT1512", "THAT1512", {"3": f"{m}_INP", "2": f"{m}_INM", "1": f"{m}_RG1", "8": f"{m}_RG2",
                                                 "7": "+12V_A", "4": "-12V_A", "5": "AGND", "6": f"{m}_PRE"},
            "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "U", {"MPN": "1512S08-U"})
     s.c("100n", "+12V_A", "AGND", C0603)
@@ -130,7 +130,7 @@ def build(s: Sheet) -> None:
     s.newline()
     nets.update(_mic(s, 2, ("5", "6", "7")))
     s.newline()
-    s.part("wl-xhub", "OPA2197", "OPA2197", nets, "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "U",
+    s.part("wl-xmultitap", "OPA2197", "OPA2197", nets, "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "U",
            {"MPN": "OPA2197IDR"})
     s.c("100n", "+12V_A", "AGND", C0603)
     s.c("100n", "-12V_A", "AGND", C0603)

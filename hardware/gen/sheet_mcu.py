@@ -19,17 +19,20 @@ TITLE = "mcu"
 FILE = "mcu.kicad_sch"
 
 C0402 = "Capacitor_SMD:C_0402_1005Metric"
-C0402_WIDE = "wl-xhub:C_0402_1005Metric_RPiWide"
+C0402_WIDE = "wl-xmultitap:C_0402_1005Metric_RPiWide"
 C0603 = "Capacitor_SMD:C_0603_1608Metric"
+R0402 = "Resistor_SMD:R_0402_1005Metric"
+CLOCK_R = "33"
 
-# GPIO -> net. Everything else on the MCU is in FIXED below or left unconnected (GPIO23-25, spare).
-# GPIO18-22 are the booth's inputs and the two current-limited switches' faults (sheets "booth" and
-# "ambient"); GPIO28-29, ADC2-3, read the mics' phantom currents (sheet "mics").
+# GPIO -> net. Everything else on the MCU is in FIXED below; GPIO16 is spare.
+# GPIO17-21 are the booth's inputs and their fault lines (sheet "booth"), all inside the word the ADC's
+# state machine samples at each conversion (GPIO7-21, firmware/pio/adc.pio); GPIO22 is the ambient cable's; GPIO28-29, ADC2-3, read the mics' phantom currents (sheet "mics").
 GPIO = {
     0: "I2C_SDA", 1: "I2C_SCL", 2: "TICK_RX", 3: "CONVST", 4: "LINK_TX", 5: "ADC_CS", 6: "ADC_SCLK",
     7: "ADC_DOUTA", 8: "ADC_DOUTB", 9: "ADC_BUSY", 10: "ADC_RESET", 11: "ADC_FRSTDATA",
-    12: "EXP_MISO", 13: "EXP_CS", 14: "EXP_SCLK", 15: "EXP_MOSI", 16: "USB_PRESENT", 17: "STATUS_LED",
+    12: "EXP_MISO", 13: "EXP_CS", 14: "EXP_SCLK", 15: "EXP_MOSI", 17: "BUTTON_FAULT_N",
     18: "BUTTON_N", 19: "LEVER_PRESENT_N", 20: "BUTTON_PRESENT_N", 21: "BOOTH_FAULT_N", 22: "AMB_FAULT_N",
+    23: "USB_PRESENT", 24: "STATUS_LED", 25: "EXP_CONVST",
     26: "BAY_A_SENSE", 27: "BAY_B_SENSE", 28: "MIC1_PH_I", 29: "MIC2_PH_I",
 }
 # RP2354A pin number (RP2350 datasheet, QFN-60 pinout, printed p.15) -> GPIO number.
@@ -61,7 +64,7 @@ def mcu_nets() -> dict[str, str | None]:
 
 def build(s: Sheet) -> None:
     s.part("MCU_RaspberryPi", "RP2354A", "RP2354A", mcu_nets(),
-           "wl-xhub:QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm_RP2350Vias", "U", {"MPN": "RP2354A"})
+           "wl-xmultitap:QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm_RP2350Vias", "U", {"MPN": "RP2354A"})
     # Supplies: a 100 nF at each IOVDD, QSPI_IOVDD, USB_OTP_VDD and ADC_AVDD; the regulator's 4.7 uF x3.
     for _ in range(10):
         s.c("100n", "+3V3", "GND", C0402)
@@ -71,7 +74,7 @@ def build(s: Sheet) -> None:
     # N-21), the inductor's pin 1 (its polarity dot) at +1V1 as their minimal design R4 has it.
     s.c("4.7u", "+3V3", "GND", C0402_WIDE)  # VREG_VIN (CIN)
     s.c("4.7u", "+1V1", "GND", C0402_WIDE)  # VREG output (COUT)
-    s.l("3.3u", "+1V1", "MCU_VREG_LX", "wl-xhub:L_Abracon_AOTA-B201610",
+    s.l("3.3u", "+1V1", "MCU_VREG_LX", "wl-xmultitap:L_Abracon_AOTA-B201610",
         {"MPN": "AOTA-B201610S3R3-101-T",
          "Note": "pin 1, the polarity dot, at +1V1: RP2350A minimal design R4"})
     s.r("33", "+3V3", "MCU_VREG_AVDD", "Resistor_SMD:R_0402_1005Metric")
@@ -113,7 +116,7 @@ def build(s: Sheet) -> None:
            "Package_TO_SOT_SMD:SOT-23-6", "U", {"MPN": "USBLC6-2SC6"})
     s.r("27", "MCU_USB_DP", "USB_DP", "Resistor_SMD:R_0402_1005Metric")
     s.r("27", "MCU_USB_DM", "USB_DM", "Resistor_SMD:R_0402_1005Metric")
-    # USB present: 5 V x 33k / 55k = 3.0 V on GPIO16 (5 V tolerant), reported in sub-slot 8.
+    # USB present: 5 V x 33k / 55k = 3.0 V on GPIO23 (5 V tolerant), reported in sub-slot 8.
     s.r("22k", "USB_VBUS", "USB_PRESENT")
     s.r("33k", "USB_PRESENT", "GND")
     # I2C0: the threshold DAC (sheet "edges") and the ambient sensor's cable (sheet "ambient").
@@ -124,5 +127,9 @@ def build(s: Sheet) -> None:
     s.c("100n", "USB_VBUS", "GND")
     s.note("USB VBUS powers nothing: programming over USB needs a pack seated.",
            "Watchdog: the RP2354A's own (design section 8), started by firmware; no external part.")
+    # XH-061: 33 ohm in the ADC's two clock lines, at their pins: the driver's own resistance and this make up
+    # most of a 0.15 mm track's impedance, so the edge does not ring at the ADC (parts.md, "Readout").
+    s.r(CLOCK_R, "CONVST", "ADC_CONVST", R0402)
+    s.r(CLOCK_R, "ADC_SCLK", "ADC_SCLK_A", R0402)
     test_point(s, "+1V1")  # Task 15e, review M-7: a bring-up test point, last so no reference moves
     test_point(s, "MCU_RUN")  # review 4, m-4: shorted to GND, it restarts the hub without pulling both packs

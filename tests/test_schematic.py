@@ -15,6 +15,7 @@ is held to the third.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import subprocess
@@ -269,7 +270,8 @@ def test_convst_has_one_driver(netlists):
     drivers = [(r, p) for r, p, _, t in nodes if t in DRIVING]
     assert drivers == [(mcu, _gpio_pin(net.pins_of(mcu), pm["gpio"]["CONVST"]))], drivers
     adc = pm["adc"]["ref"]
-    assert {f for r, _, f, _ in nodes if r == adc} == {"CONVSTA", "CONVSTB"}
+    (_, _, far), = _resistors(net, "CONVST")  # its series resistor (XH-061)
+    assert {f for r, _, f, _ in net.nets[far] if r == adc} == {"CONVSTA", "CONVSTB"}
 
 
 # --------------------------------------------------------------------------------------------------
@@ -277,7 +279,7 @@ def test_convst_has_one_driver(netlists):
 # --------------------------------------------------------------------------------------------------
 
 CHECKED_PARTS = ["ADS8588S", "RP2354A", "AFBR-1624Z", "AFBR-2624Z", "HFBR-1414TZ", "HFBR-2412TZ", "LM74700",
-                 "OPA2197", "THAT1512", "INA181", "TPS2553", "ESD2CAN24", "OPT4001", "PCA9615DP"]
+                 "OPA2197", "THAT1512", "INA181", "TPS2553", "TLV9024", "ESD2CAN24", "OPT4001", "PCA9615DP"]
 
 
 def _footprint_dirs() -> list[Path]:
@@ -289,7 +291,7 @@ def _footprint_dirs() -> list[Path]:
 
 def footprint_pads(fp: str) -> set[str]:
     lib, name = fp.split(":")
-    roots = [LOCAL_FP] if lib == "wl-xhub" else _footprint_dirs()
+    roots = [LOCAL_FP] if lib == "wl-xmultitap" else _footprint_dirs()
     for root in roots:
         path = root / f"{lib}.pretty" / f"{name}.kicad_mod"
         if path.exists():
@@ -431,11 +433,12 @@ def _follower(net: Netlist, plus_net: str) -> str:
     return out
 
 
-def _single_ended_front_end(net: Netlist, inp: str) -> dict:
-    """The joystick's front end from its connector net: what loads it, the series resistor, the follower."""
+def _single_ended_front_end(net: Netlist, inp: str, beside: tuple[str, ...] = ()) -> dict:
+    """The joystick's front end from its connector net: what loads it, the series resistor, the follower.
+    `beside` names the nets other resistors from `inp` lead to (the lever's windows)."""
     loads = _resistors(net, inp)
     to_ground = [(v, far) for _, v, far in loads if far in GROUNDS]
-    series = [(v, far) for _, v, far in loads if far not in RAILS]
+    series = [(v, far) for _, v, far in loads if far not in RAILS and far not in beside]
     assert len(series) == 1, f"{inp}: series resistors {series}"
     others = [n for n in net.nets[series[0][1]] if net.parts[n[0]]["part"] != "R"]
     out = _follower(net, series[0][1])
@@ -444,9 +447,9 @@ def _single_ended_front_end(net: Netlist, inp: str) -> dict:
                                             if net.parts[r]["part"] not in ("OPA2197", "ADS8588S"))}
 
 
-def test_shook_has_1M_pulldown_and_one_load(netlists):
+def test_tilt_has_1M_pulldown_and_one_load(netlists):
     net = netlists["hub"]
-    j = _connector(net, "Shook")
+    j = _connector(net, "Tilt")
     inp = net.net_of(j, "1")
     assert net.net_of(j, "2") == "AGND"
     fe = _single_ended_front_end(net, inp)
@@ -458,11 +461,11 @@ def test_shook_has_1M_pulldown_and_one_load(netlists):
     assert kinds == ["Conn_Coaxial", "ESD2CAN24", "R", "R"], kinds
     # The follower drives the first-order filter, whose capacitor is the ADC's input's only other load.
     rs = [(v, far) for _, v, far in _resistors(net, fe["out"])]
-    assert len(rs) == 1 and rs[0][1] == "ADC_SHOOK", rs
-    caps = [_two(net, r, p) for r, p, _, _ in _on(net, "ADC_SHOOK", "C")]
+    assert len(rs) == 1 and rs[0][1] == "ADC_TILT", rs
+    caps = [_two(net, r, p) for r, p, _, _ in _on(net, "ADC_TILT", "C")]
     assert caps == ["AGND"], caps
     pm = tomllib.loads(PINMAP.read_text())
-    assert pm["adc"]["channels"]["2"] == "ADC_SHOOK"
+    assert pm["adc"]["channels"]["2"] == "ADC_TILT"
 
 
 def _tias(net: Netlist) -> dict[str, str]:
@@ -549,6 +552,10 @@ def test_every_analog_connector_is_protected(netlists):
                         continue
                     elif part == "TestPoint":  # a bare pad for a probe (Task 15e, M-7): no part to harm
                         continue
+                    elif name == "BOOTH_5V" and part in ("TPS7A4901", "D_Schottky"):
+                        # The lever's supply: the regulator's own output and feedback, and the diode past its
+                        # body diode to an input fed through 390 ohm (sheet_booth.py).
+                        assert func in ("OUT", "FB", "A", "K"), f"{name}: {ref} {func}"
                     elif part == "D_Schottky":  # the feed's clamp from AGND (review 4, I-1), nothing else
                         assert func == "K" and _two(net, ref, p) == "AGND", f"{name}: {ref} {func} on {here}"
                     elif part == "TPS2553":
@@ -646,7 +653,7 @@ def test_phantom_feed_matches_parts_md(netlists):
 EN_ON, EN_OFF = (0.97, 1.01, 1.04), (0.87, 0.90, 0.93)
 EN_LEAK, PG_LEAK = 160e-9, 500e-9  # IEN,LKG and IPG,LKG, maximum
 EN_PULLDOWN = (500e3, 330e3)  # RPD inside EN/SYNC while the buck is off, typical and minimum
-# The greatest load, every part at its maximum, and what lies between a pack's cells and VBUS (design
+# The greatest load, every part at its maximum (Task 15j's; the swap bench now draws 5.68 W from the bus, so it is a bound), and what lies between a pack's cells and VBUS (design
 # section 9; hardware/spice/gen_benches.py's LOADS, PACK_R and CABLE_R at their greatest with the FET).
 LOCKOUT_LOAD_W, LOCKOUT_LOOP_R = 5.96, 0.79
 CRITICAL_V = 6.60  # firmware/core/src/battery.rs PROVISIONAL
@@ -753,70 +760,165 @@ def booth_pinout() -> dict[str, tuple[str, str]]:
     return rows
 
 
-def _switch_out(net: Netlist, name: str) -> str:
-    sw = _on(net, name, "TPS2553")
-    assert len(sw) == 1 and sw[0][2] == "OUT", f"{name}: {sw}"
-    return sw[0][0]
-
-
-def test_booth_inputs_are_pulled_up_protected_and_in_series(netlists):
-    net = netlists["hub"]
-    pm = tomllib.loads(PINMAP.read_text())
-    mcu = pm["mcu"]["ref"]
-    rows = booth_pinout()
-    inputs = [p for p, (sig, _) in rows.items() if sig in ("button contact", "lever presence", "button presence")]
-    assert len(inputs) == 3, rows
+def _booth_net(net: Netlist, signal: str) -> str:
+    """The net on the booth connector's pin of `signal` (parts.md's table)."""
     _, pins = _booth(net)
-    supply = pins[[p for p, (sig, _) in rows.items() if sig == "lever supply"][0]]
-    for p in inputs:
-        name = pins[p]
-        assert _on(net, name, "ESD2CAN24"), f"{name}: no ESD"
-        rs = _resistors(net, name)
-        ups = [v for _, v, far in rs if far == supply]
-        series = [(v, far) for _, v, far in rs if far != supply]
-        assert len(ups) == 1 and len(series) == 1, f"{name}: {rs}"
-        _switch_out(net, supply)
-        v, mcu_net = series[0]
-        assert v >= 4.7e3, f"{name}: {v} ohm in series"
-        assert mcu_net in pm["gpio"], f"{mcu_net} is not in pinmap.toml"
-        others = {net.parts[r]["part"] for r, _, _, _ in net.nets[mcu_net]} - {"R"}
-        assert others <= {"RP2354A", "BAT54S"}, f"{mcu_net}: {others}"
-        assert (mcu, _gpio_pin(net.pins_of(mcu), pm["gpio"][mcu_net])) in {(r, pp) for r, pp, _, _ in net.nets[mcu_net]}
+    return pins[[p for p, (sig, _) in booth_pinout().items() if sig == signal][0]]
 
 
-def test_booth_supply_is_current_limited_and_its_fault_reaches_the_mcu(netlists):
+def _comparators(net: Netlist) -> dict[str, list[tuple[str, str, str]]]:
+    """Each TLV9024's supply -> its comparators, (+ net, - net, output net)."""
+    out: dict[str, list[tuple[str, str, str]]] = {}
+    for ref in net.refs_of("TLV9024"):
+        pins = {name: num for num, (name, _) in net.pins_of(ref).items()}
+        supply = net.net_of(ref, pins["V+"])
+        assert supply not in out, supply
+        out[supply] = [(net.net_of(ref, pins[f"IN{i}+"]), net.net_of(ref, pins[f"IN{i}-"]), net.net_of(ref, pins[f"OUT{i}"]))
+                       for i in "1234"]
+    return out
+
+
+def _string_levels(net: Netlist, top: str, ground: str) -> dict[str, float]:
+    """Each node of the one resistor string from `top` to `ground`, as a fraction of `top`."""
+    for _, first, node in _resistors(net, top):
+        nodes, total, here, seen = [], first, node, {top}
+        while here != ground and here not in RAILS:
+            nodes.append((here, total))
+            nxt = [(v, far) for _, v, far in _resistors(net, here) if far not in seen]
+            if len(nxt) != 1:
+                break
+            seen.add(here)
+            total, here = total + nxt[0][0], nxt[0][1]
+        if here == ground and len(nodes) > 1:
+            return {n: 1 - r / total for n, r in nodes}
+    raise AssertionError(f"no string from {top} to {ground}")
+
+
+def test_no_booth_input_leans_on_a_rail_the_cable_reaches(netlists):
+    """(Final review's finding 1; design section 5.6) The booth's supply feeds the lever's sensor and nothing
+    else the hub reads by: no pull-up, clamp or comparator supply hangs from any pin of the connector. The
+    button's loop and the presence pins are pulled to +3V3."""
+    net = netlists["hub"]
+    j, pins = _booth(net)
+    cable = {n for p, n in pins.items() if p != "MP" and n not in GROUNDS and not n.startswith("unconnected-")}
+    assert len(cable) == 6, cable
+    for name in cable:
+        for ref, pin, func, _ in net.nets[name]:
+            part = net.parts[ref]["part"]
+            assert part != "BAT54S" or func == "COM", f"{name}: a clamp's rail ({ref})"
+            assert part != "TLV9024", f"{name} reaches {ref} bare"
+    for signal in ("button contact", "lever presence", "button presence"):
+        name = _booth_net(net, signal)
+        assert [far for _, _, far in _resistors(net, name) if far in RAILS] == ["+3V3"], name
+
+
+def test_booth_inputs_are_protected_and_in_series(netlists):
+    """Each booth line that a chip watches: ESD at the connector, then a series resistor that holds +-15 V
+    to a few milliamperes, then a BAT54S to the rails of the chip that reads it."""
     net = netlists["hub"]
     pm = tomllib.loads(PINMAP.read_text())
     mcu = pm["mcu"]["ref"]
-    rows = booth_pinout()
-    j, pins = _booth(net)
-    supply = pins[[p for p, (sig, _) in rows.items() if sig == "lever supply"][0]]
-    sw = _switch_out(net, supply)
-    assert net.net_of(sw, "1") == "+5V0"  # IN: 5.0 V at most to the sensor (design section 5.6)
-    rilim = [v for _, v, far in _resistors(net, net.net_of(sw, "5")) if far == "GND"]
-    limit = _parts_md_number(r"booth switch: RILIM ([0-9.]+) kOhm") * 1e3
-    assert rilim == [limit], rilim
-    # Its loads: the lever's sensor (the connector's supply pin) and the three pull-ups.
-    assert (j, [p for p, (sig, _) in rows.items() if sig == "lever supply"][0]) in {(r, p) for r, p, _, _ in net.nets[supply]}
-    assert len(_resistors(net, supply)) == 3
-    fault = net.net_of(sw, "4")
-    assert fault in pm["gpio"], f"{fault} is not in pinmap.toml"
-    assert (mcu, _gpio_pin(net.pins_of(mcu), pm["gpio"][fault])) in {(r, p) for r, p, _, _ in net.nets[fault]}
-    assert [far for _, _, far in _resistors(net, fault)] == ["+3V3"], "FAULT is open drain: one pull-up"
+    want = {"button contact": ("BUTTON_LEVEL", {"GND", "+3V3"}), "lever presence": ("LEVER_PRESENT_N", {"GND", "+3V3"}),
+            "button presence": ("BUTTON_PRESENT_N", {"GND", "+3V3"}), "lever position": ("LEVER_LEVEL", {"AGND", "+5V_A"}),
+            "lever supply sense": ("LEVER_V93", {"AGND", "+5V_A"})}
+    for signal, (inner, rails) in want.items():
+        name = _booth_net(net, signal)
+        assert _on(net, name, "ESD2CAN24"), f"{name}: no ESD"
+        series = [v for _, v, far in _resistors(net, name) if far == inner]
+        assert len(series) == 1 and series[0] >= 1.4e3, f"{name}: {series}"
+        clamps = [r for r, _, f, _ in _on(net, inner, "BAT54S") if f == "COM"]
+        assert len(clamps) == 1, f"{inner}: {clamps}"
+        assert {net.net_of(clamps[0], "1"), net.net_of(clamps[0], "2")} == rails, inner
+    for signal in ("lever presence", "button presence"):
+        name = want[signal][0]
+        assert (mcu, _gpio_pin(net.pins_of(mcu), pm["gpio"][name])) in {(r, p) for r, p, _, _ in net.nets[name]}
+
+
+def test_the_button_is_a_supervised_loop(netlists):
+    """(Design section 5.6) The button's wire stands at a quarter of +3V3 pressed and three quarters released,
+    and a shorted or broken wire outside the window of 1/8 to 7/8; the comparators' own thresholds, from the
+    drawn values, keep every state on its side with every resistor 1 % off."""
+    net = netlists["hub"]
+    (pull,) = [v for _, v, far in _resistors(net, _booth_net(net, "button contact")) if far == "+3V3"]
+    text = PARTS_MD.read_text()
+    (series, across), = re.findall(r"button's plug: ([0-9.]+) ohm in series, ([0-9.]+) kOhm across the contact", text)
+    pressed, released = float(series), float(series) + float(across) * 1e3
+    level = _string_levels(net, "+3V3", "GND")
+    ups = _comparators(net)["+3V3"]
+    v = {n: level[n] for n in ("BUTTON_V78", "BUTTON_V12", "BUTTON_V18")}
+    # low while + is below -: pressed below a half; the fault above 7/8 and below 1/8
+    assert ups[0] == ("BUTTON_LEVEL", "BUTTON_V12", "BUTTON_N"), ups
+    assert set(ups[1:3]) == {("BUTTON_V78", "BUTTON_LEVEL", "BUTTON_FAULT_N"),
+                             ("BUTTON_LEVEL", "BUTTON_V18", "BUTTON_FAULT_N")}, ups
+
+    def at(r, off):
+        return r * off / (r * off + pull / off)
+
+    slack = 0.02  # the string's own 1 % resistors, the comparator's few mV and the 10 kohm's drop, of +3V3
+    for off in (0.99, 1.01):
+        assert v["BUTTON_V18"] + slack < at(pressed, off) < v["BUTTON_V12"] - slack, (pressed, off, v)
+        assert v["BUTTON_V12"] + slack < at(released, off) < v["BUTTON_V78"] - slack, (released, off, v)
+
+
+def test_the_lever_is_ratiometric_and_its_window_follows_its_own_supply(netlists):
+    """(Design section 5.6; closes XH-060) The lever's sensor runs from its own regulator on AGND behind a
+    resistor that limits a shorted cable; its position is judged against the supply as the plug brings it back,
+    and that supply and the regulator's input against the ADC's own +5V_A."""
+    net = netlists["hub"]
+    supply, sense = _booth_net(net, "lever supply"), _booth_net(net, "lever supply sense")
+    assert _booth_net(net, "lever return") == "AGND"
+    (ldo,) = [r for r, _, f, _ in _on(net, supply, "TPS7A4901") if f == "OUT"]
+    pins = {name: num for num, (name, _) in net.pins_of(ldo).items()}
+    vin = net.net_of(ldo, pins["IN"])
+    assert net.net_of(ldo, pins["GND"]) == "AGND"
+    (feed,) = [v for _, v, far in _resistors(net, vin) if far == "+12V_A"]
+    assert 12.2 / feed <= 0.032, feed  # what a shorted cable takes from +12V_A, which carries it (parts.md)
+    fb = {far: v for _, v, far in _resistors(net, net.net_of(ldo, pins["FB"]))}
+    assert abs(1.194 * (1 + fb[supply] / fb["AGND"]) - 5.0) < 0.05, fb  # SBVS121E Equation 2
+    # nothing of the hub's loads the sensed wire but its divider
+    assert {net.parts[r]["part"] for r, _, _, _ in net.nets[sense]} == {"Conn_01x09_MountingPin", "ESD2CAN24", "R"}
+    level = _string_levels(net, sense, "AGND")
+    assert abs(level["LEVER_V93"] - 0.93) < 0.005 and abs(level["LEVER_V07"] - 0.07) < 0.005, level
+    assert abs(level["LEVER_V50"] - 0.5) < 0.001
+    rail = _string_levels(net, "+5V_A", "AGND")
+    low, high = 5.0 * rail["SUPPLY_VMIN"] / 0.5, 5.0 * rail["SUPPLY_VMAX"] / 0.5
+    assert 4.4 < low < 4.6 and 5.3 < high < 5.5, (low, high)
+    assert sorted(_comparators(net)["+5V_A"]) == sorted([
+        ("LEVER_V93", "LEVER_LEVEL", "BOOTH_FAULT_N"), ("LEVER_LEVEL", "LEVER_V07", "BOOTH_FAULT_N"),
+        ("LEVER_V50", "SUPPLY_VMIN", "BOOTH_FAULT_N"), ("SUPPLY_VMAX", "LEVER_V50", "BOOTH_FAULT_N")])
+    # and the lever's ground, as its plug brings it back, on the digital side's fourth
+    assert _comparators(net)["+3V3"][3] == ("BUTTON_V18", "LEVER_PRESENT_N", "BOOTH_FAULT_N")
+
+
+def test_each_fault_line_reaches_the_mcu_and_holds(netlists):
+    """Each fault line: open-collector outputs, one pull-up to +3V3, its own MCU pin, and a capacitor that holds
+    it low past the next sample of the levels (6.67 us apart, parts.md) once the fault has gone."""
+    net = netlists["hub"]
+    pm = tomllib.loads(PINMAP.read_text())
+    mcu = pm["mcu"]["ref"]
+    for name in ("BUTTON_FAULT_N", "BOOTH_FAULT_N"):
+        assert (mcu, _gpio_pin(net.pins_of(mcu), pm["gpio"][name])) in {(r, p) for r, p, _, _ in net.nets[name]}
+        (_, up, far), = _resistors(net, name)
+        assert far == "+3V3", name
+        (cap,) = [ohms(net.parts[r]["value"]) for r, p, _, _ in _on(net, name, "C") if _two(net, r, p) == "GND"]
+        # back to the MCU's 2.0 V (VIH at 3.3 V): t = RC ln(3.3 / (3.3 - 2.0))
+        assert up * cap * math.log(3.3 / 1.3) >= 2 * 6.67e-6, (name, up, cap)
+        assert {net.parts[r]["part"] for r, _, _, _ in net.nets[name]} == {"R", "C", "TLV9024", "RP2354A"}, name
 
 
 def test_lever_position_has_the_joystick_front_end(netlists):
     net = netlists["hub"]
     pm = tomllib.loads(PINMAP.read_text())
-    rows = booth_pinout()
-    _, pins = _booth(net)
-    lever = _single_ended_front_end(net, pins[[p for p, (sig, _) in rows.items() if sig == "lever position"][0]])
+    pos = _booth_net(net, "lever position")
+    lever = _single_ended_front_end(net, pos, beside=("LEVER_LEVEL",))
     for axis in ("X", "Y"):
         joy = _single_ended_front_end(net, net.net_of(_connector(net, f"joystick {axis}"), "1"))
-        assert {k: v for k, v in joy.items() if k != "out"} == {k: v for k, v in lever.items() if k != "out"}, \
-            (axis, joy, lever)
+        assert {k: v for k, v in joy.items() if k not in ("out", "to_ground")} \
+            == {k: v for k, v in lever.items() if k not in ("out", "to_ground")}, (axis, joy, lever)
         assert joy["to_ground"][0][0] >= 100e3  # design section 5.3
         assert joy["out_parts"] == [], f"joystick {axis}: a filter after the follower: {joy['out_parts']}"
+    # The lever's load is heavy on purpose: a broken position wire falls out of the window at once.
+    assert lever["to_ground"] == [(6.8e3, "AGND")], lever
     assert lever["out"] == pm["adc"]["channels"]["8"], lever
     adc = pm["adc"]["ref"]
     want = f"AIN_{pm['adc']['input']['8']}P"
@@ -839,7 +941,22 @@ def test_each_booth_input_has_a_presence_pin(netlists):
         assert ret in GROUNDS, f"{which} return: {ret}"
         assert presence not in GROUNDS and presence != pins[sigs["button contact"]], which
         # A presence pin is a pulled-up input: open reads not measured.
-        assert any(far == pins[sigs["lever supply"]] for _, _, far in _resistors(net, presence)), which
+        assert any(far == "+3V3" for _, _, far in _resistors(net, presence)), which
+
+
+def test_the_fast_adc_lines_leave_the_mcu_through_a_resistor(netlists):
+    """(XH-061) CONVST and the ADC's clock each leave the MCU through 33 ohm (parts.md), on to the ADC alone; the
+    expansion header has its own copy of CONVST from its own pin, so nothing plugged there can load the ADC's."""
+    net = netlists["hub"]
+    pm = tomllib.loads(PINMAP.read_text())
+    mcu, adc = pm["mcu"]["ref"], pm["adc"]["ref"]
+    for mcu_net, adc_net in (("CONVST", "ADC_CONVST"), ("ADC_SCLK", "ADC_SCLK_A")):
+        assert [(v, far) for _, v, far in _resistors(net, mcu_net)] == [(33.0, adc_net)]
+        assert {r for r, _, _, _ in net.nets[mcu_net]} - {_resistors(net, mcu_net)[0][0]} == {mcu}, mcu_net
+        assert {r for r, _, _, _ in net.nets[adc_net] if net.parts[r]["part"] != "TestPoint"} \
+            - {_resistors(net, mcu_net)[0][0]} == {adc}, adc_net
+    exp = net.nets["EXP_CONVST"]
+    assert {net.parts[r]["part"] for r, _, _, _ in exp} == {"RP2354A", "Conn_02x06_Odd_Even"}, exp
 
 
 # --------------------------------------------------------------------------------------------------

@@ -66,23 +66,27 @@ CLASSES = {
         # P14_VIN is the TPS65131's own supply, fed from +5V0 through R109's 100 ohms (Task 15b): at
         # 10 mA it would drop 1 V there, so it carries milliamperes, and a rail's width is its pins'.
         "RAIL": (0.25, 0.15, ["+3V3", "+1V1", "MCU_VREG_LX", "EDGE1_A", "EDGE1_K", "EDGE2_A", "EDGE2_K",
-                             "BOOTH_5V", "AMB_5V", "LINK_VCCR", "LINK_VCCT", "P14_VIN"]),
+                             "AMB_5V", "LINK_VCCR", "LINK_VCCT", "P14_VIN"]),
         # The analog supplies (Task 15b): a rail's width, a class of their own so the analog area's
         # rule (below) can let them in and keep every digital rail out.
-        "ASUPPLY": (0.25, 0.15, ["+12V_A", "-12V_A", "+5V_A", "+12V_PH", "MIC1_PH", "MIC2_PH"]),
+        "ASUPPLY": (0.25, 0.15, ["+12V_A", "-12V_A", "+5V_A", "+12V_PH", "MIC1_PH", "MIC2_PH",
+                                "BOOTH_VIN", "BOOTH_5V"]),
         # The analog signals: the mics', the photodiodes', the joystick's, the lever's and the Shook's
         # chains from their connectors to the ADC's inputs, and the ADC's own reference and
         # regulator pins. At the Default width; tests/test_layout.py holds this list to the board's
         # nets of those names (ANALOG_SIGNAL_PATTERN there).
         "ANALOG": (TRACK["hub"], 0.15, [
             "ADC_JOYX", "ADC_JOYY", "ADC_LEVER", "ADC_MIC1", "ADC_MIC2", "ADC_PD1", "ADC_PD2", "ADC_REFCAP",
-            "ADC_REFIO", "ADC_REGCAP1", "ADC_REGCAP2", "ADC_SHOOK", "JOYX_BUF_IN", "JOYX_IN", "JOYY_BUF_IN",
+            "ADC_REFIO", "ADC_REGCAP1", "ADC_REGCAP2", "ADC_TILT", "JOYX_BUF_IN", "JOYX_IN", "JOYY_BUF_IN",
             "JOYY_IN", "LEVER_BUF_IN", "LEVER_POS",
+            # the lever's windows (sheet "booth"): dividers and comparator inputs on AGND
+            "BOOTH_5V_SENSE", "BOOTH_FB", "BOOTH_NR", "BOOTH_VIN_LOW", "LEVER_LEVEL", "LEVER_V93", "LEVER_V50",
+            "LEVER_V07", "SUPPLY_VMAX", "SUPPLY_VMIN",
             *(f"MIC{i}_{s}" for i in (1, 2) for s in ("CG", "COLD", "COLD_C", "COLD_FEED", "HOT", "HOT_C",
                                                        "HOT_FEED", "INM", "INP", "PRE", "RF", "RG1", "RG2", "SKN",
                                                        "SKP", "TB")),
             *(f"PD{i}_{s}" for i in (1, 2) for s in ("IN", "SJ", "SKN", "SKP", "TIA")),
-            "SHOOK_BUF", "SHOOK_BUF_IN", "SHOOK_IN"]),
+            "TILT_BUF", "TILT_BUF_IN", "TILT_IN"]),
         "GROUND": (0.4, 0.15, ["GND", "AGND", "CASE"]),
         # The USB pair (Task 15c, XH-053), drawn by gen_pcb.py's generator on F.Cu over In1.Cu's
         # ground: 0.18 mm lines 0.22 mm apart, about 90 ohm differential on PCBWay's six-layer
@@ -90,12 +94,12 @@ CLASSES = {
         "USB": (0.18, 0.15, ["MCU_USB_DP", "MCU_USB_DM", "USB_DP", "USB_DM"]),
         # The ADC's digital lines (Task 15c, XH-052): they cross the ground split only beside the
         # star point (SPLIT_AREAS below). At the Default width.
-        "ADCDIG": (TRACK["hub"], 0.15, ["CONVST", "ADC_RESET", "ADC_CS", "ADC_SCLK", "ADC_BUSY",
+        "ADCDIG": (TRACK["hub"], 0.15, ["CONVST", "ADC_CONVST", "ADC_RESET", "ADC_CS", "ADC_SCLK", "ADC_SCLK_A", "ADC_BUSY",
                                        "ADC_FRSTDATA", "ADC_DOUTA", "ADC_DOUTB"]),
         # The phantom feeds' current senses (Task 15e, review I-4): each INA181 stands at its jack on
         # the analog side, and its slow DC output runs to the MCU, crossing the split at the star
         # point. Not ANALOG (whose class keeps off the split's gap), but let into the analog area.
-        "SENSE": (TRACK["hub"], 0.15, ["MIC1_PHI_OUT", "MIC2_PHI_OUT"]),
+        "SENSE": (TRACK["hub"], 0.15, ["MIC1_PHI_OUT", "MIC2_PHI_OUT", "BOOTH_FAULT_N"]),
     },
     "amb": {
         "RAIL": (0.3, 0.15, ["SENS_5V", "+3V3"]),
@@ -124,7 +128,7 @@ def net_class(board: str, net: str) -> str | None:
 ANALOG_AREA_NETS = {"hub": (("ANALOG", "ASUPPLY", "SENSE"), ("AGND", "CASE"))}
 # The split's gap away from the star point (gen_pcb.py draws it, one keep-out on each side of the
 # corridor, tracks and vias not allowed): no track or via of any net enters it, so every signal and supply that crosses the split
-# crosses it within gen_pcb.CORRIDOR of NT301 (Task 15c, XH-052, for the ADC's lines and +3V3; Task
+# crosses it within gen_pcb.CORRIDOR (CORRIDOR_REAR to the rear) of NT301 (Task 15c, XH-052, for the ADC's lines and +3V3; Task
 # 15e, review I-5, for every net). The strip is the gap itself: any track from one side to the other
 # must pass through it, and the booth header's pins either side of it keep their ways out.
 SPLIT_AREAS = ("SPLIT_FRONT", "SPLIT_REAR")
@@ -247,7 +251,7 @@ SPACING = {"hub": {
     # M-4: the switchers' raw +-14 V beside the analog rails and the ADC's conversion start (not CASE:
     # with it, Task 15g's first two trials left CASE's way from H301 to NT302 closed; XH-059 moves
     # the case bond to the panel)
-    "raw rails apart": (("+14V", "-14V"), ("+5V_A", "+12V_A", "-12V_A", "+12V_PH", "CONVST"), 0.5),
+    "raw rails apart": (("+14V", "-14V"), ("+5V_A", "+12V_A", "-12V_A", "+12V_PH", "CONVST", "ADC_CONVST"), 0.5),
     # M-9: each photodiode TIA's output beside the other channel's nets and the lever's (its own
     # channel's filter stands against it by design)
     "PD1 TIA apart": (("PD1_TIA",), (*(n for n in CLASSES["hub"]["ANALOG"][2] if n.startswith("PD2_")),
@@ -291,8 +295,8 @@ def _spacing(board: str) -> str:
 #   victims: 2 mm, the length of the MCU's own fan-out beside their pins.
 COUPLE_MM = 0.5
 NOISY = {"hub": {
-    "ADC lines": ("CONVST", "ADC_SCLK", "ADC_CS", "ADC_DOUTA", "ADC_DOUTB", "ADC_FRSTDATA", "ADC_BUSY", "ADC_RESET"),
-    "SPI and I2C": ("EXP_SCLK", "EXP_MOSI", "EXP_MISO", "EXP_CS", "I2C_SCL", "I2C_SDA"),
+    "ADC lines": ("CONVST", "ADC_CONVST", "ADC_SCLK", "ADC_SCLK_A", "ADC_CS", "ADC_DOUTA", "ADC_DOUTB", "ADC_FRSTDATA", "ADC_BUSY", "ADC_RESET"),
+    "SPI and I2C": ("EXP_SCLK", "EXP_MOSI", "EXP_MISO", "EXP_CS", "EXP_CONVST", "I2C_SCL", "I2C_SDA"),
     "link data": ("TICK_RX", "LINK_TX"),
     "comparator outputs and LED drives": ("EDGE1_GATE", "EDGE2_GATE", "EDGE1_K", "EDGE2_K", "EDGE1_A", "EDGE2_A"),
     "switch nodes": ("P5V0_SW", "P14_LP", "P14_LN", "MCU_VREG_LX"),
@@ -307,8 +311,8 @@ SENSITIVE = {"hub": {
     "mic pairs and filters": (tuple(f"MIC{i}_{s}" for i in (1, 2) for s in _MIC_IN), 1.0),
     "phantom sense": (tuple(f"MIC{i}_{s}" for i in (1, 2) for s in ("PHI_OUT", "PH_I")), 2.0),
     "ADC inputs and reference": (("ADC_MIC1", "ADC_MIC2", "ADC_PD1", "ADC_PD2", "ADC_JOYX", "ADC_JOYY", "ADC_LEVER",
-                                  "ADC_SHOOK", "ADC_REFCAP", "ADC_REFIO", "ADC_REGCAP1", "ADC_REGCAP2"), 1.0),
-    "sensor inputs": (("SHOOK_IN", "SHOOK_BUF_IN", "SHOOK_BUF", "JOYX_IN", "JOYX_BUF_IN", "JOYY_IN", "JOYY_BUF_IN",
+                                  "ADC_TILT", "ADC_REFCAP", "ADC_REFIO", "ADC_REGCAP1", "ADC_REGCAP2"), 1.0),
+    "sensor inputs": (("TILT_IN", "TILT_BUF_IN", "TILT_BUF", "JOYX_IN", "JOYX_BUF_IN", "JOYY_IN", "JOYY_BUF_IN",
                        "LEVER_POS", "LEVER_BUF_IN"), 1.0),
 }}
 # A comparator's own output beside its own signal input is its hysteresis (the 2 Mohm joins them): not a

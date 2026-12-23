@@ -90,3 +90,12 @@ def test_readme_carries_the_order_rules(board):
     for words in ("PCBWay", "5 boards", "1 assembled", "Turnkey",
                   "Never choose \"Via in pad\" together with \"All vias filled with resin and capped\""):
         assert words in text, words
+
+
+@pytest.mark.parametrize("board", gen_fab.BOARDS)
+def test_the_readme_counts_the_bom(board):
+    """The order form's "Unique parts" figures in fab/README.md are the BOM's: lines, and parts and lines by type."""
+    rows, readme = _bom(board), (ROOT / "hardware" / board / "fab" / "README.md").read_text()
+    said = re.search(r"Unique parts; SMD, through-hole \| (.+?) \|", readme).group(1)
+    smd, tht = ([int(r["Qty"]) for r in rows if (r["Type"] == "SMD") is s] for s in (True, False))
+    assert [int(n) for n in re.findall(r"\d+", said)] == [len(rows), sum(smd), len(smd), sum(tht), len(tht)], said

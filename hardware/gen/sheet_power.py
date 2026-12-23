@@ -26,10 +26,11 @@ C0805 = "Capacitor_SMD:C_0805_2012Metric"
 C1206 = "Capacitor_SMD:C_1206_3216Metric"
 C1210 = "Capacitor_SMD:C_1210_3225Metric"
 # The buck's output capacitors (Task 15e, review I-6): SLVSFP4B section 6.3 asks 40 uF effective at
-# least (8.2.2.2.3, p.25), and its Table 8-1 uses three 22 uF. Three 22 uF 25 V X7R 1210s
-# (GRM32ER71E226KE15L): at 5 V their capacitance after DC bias is UNVERIFIED (Murata's per-part
-# curve was not readable here, 2026-12-20; XH-058), so the 25 V rating is chosen to derate the least.
-COUT = "22u 25V"
+# least (8.2.2.2.3, p.25), and its Table 8-1 uses three 22 uF. Three 22 uF 10 V X7R 1210s
+# (GCM32ER71A226KE12L): Murata's own curve for this part number has about 21 uF left at 5 V (its product
+# sheet, 2018-04-09, p.2, "DC bias characteristics"); with -10 % tolerance and 19.4 of 22.7 uF at
+# 125 C, three keep about 48 uF (ARITH; parts.md; closes XH-058).
+COUT = "22u 10V"
 # The boost's and the inverter's rectifiers (Task 15e, review M-9): the inverter's sees VIN + |VNEG|,
 # 5 + 14 = 19 V, against the MBRM120's 20 V. DFLS140 (Diodes Inc., DS30446 Rev. 9-2, August 2022):
 # 40 V VRRM and 1.1 A IF(AV) (p.2), PowerDI123, the large pad the cathode (p.4, "Suggested Pad
@@ -40,11 +41,11 @@ BACKFEED = ("MBR0520L", {"MPN": "MBR0520LT1G"})
 TVS = ("SMBJ12A", {"MPN": "SMBJ12A-E3/52"})
 # The TPS65131's inductors, TDK's B82462G4 (6.3 x 6.3 x 3.0 mm; Isat 1.8 A min, 2.2 A typ; 40 mOhm max;
 # B82462G4 data sheet, June 2026, p.4), on TDK's own land pattern (p.3; hardware review 2, B-1).
-L_SWITCHER = "wl-xhub:L_TDK_B82462G4"
+L_SWITCHER = "wl-xmultitap:L_TDK_B82462G4"
 L_SWITCHER_MPN = "B82462G4472M000"  # SLVS493E Table 8-2; land pattern: TDK B82462G4 data sheet, June 2026, p.3
 # The analog LDOs' HVSSOP-8 with TI's thermal vias in and beside the exposed pad (SBVS121E p.30; review
 # 2, N-23): hub_lib.EP_VIAS.
-LDO_FP = "wl-xhub:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
+LDO_FP = "wl-xmultitap:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
 BULK = "Capacitor_THT:CP_Radial_D10.0mm_P5.00mm"
 
 
@@ -54,7 +55,7 @@ def _bay(s: Sheet, bay: str) -> None:
            {"6": pack, "4": "VBUS", "5": f"P_GATE_{bay}", "1": f"P_VCAP_{bay}", "3": pack, "2": "GND"},
            "Package_TO_SOT_SMD:SOT-23-6", "U", {"MPN": "LM74700QDBVRQ1"})
     s.c("100n", f"P_VCAP_{bay}", pack)  # VCAP to ANODE, 0.1 uF minimum (SNOSD17G p.5)
-    s.part("wl-xhub", "IRLML0030", "IRLML0030", {"1": f"P_GATE_{bay}", "2": pack, "3": "VBUS"},
+    s.part("wl-xmultitap", "IRLML0030", "IRLML0030", {"1": f"P_GATE_{bay}", "2": pack, "3": "VBUS"},
            "Package_TO_SOT_SMD:SOT-23", "Q", {"MPN": "IRLML0030TRPBF"})
     # The pack's own voltage, read by GPIO26/27 (ADC0/1, not 5 V tolerant): 8.4 V reads 2.36 V.
     s.r("1M", pack, f"{pack}_SENSE")
@@ -91,7 +92,7 @@ def build(s: Sheet) -> None:
     s.c("10u 25V", "VBUS", "GND", C1206)
     s.c("10u 25V", "VBUS", "GND", C1206)
     s.c("100n", "VBUS", "GND", "Capacitor_SMD:C_0402_1005Metric")  # across VIN and PGND (gen_pcb, N-15)
-    s.l("2.2u", "P5V0_SW", "+5V0", "wl-xhub:L_Bourns_SRP3212A")  # Bourns' own layout (hub_lib)
+    s.l("2.2u", "P5V0_SW", "+5V0", "wl-xmultitap:L_Bourns_SRP3212A")  # Bourns' own layout (hub_lib)
     s.c(COUT, "+5V0", "GND", C1210)
     s.c(COUT, "+5V0", "GND", C1210)
     s.r("52.3k", "+5V0", "P5V0_FB")  # VOUT = 0.8 V x (1 + 52.3k/10k) = 4.98 V (ARITH)
@@ -107,13 +108,13 @@ def build(s: Sheet) -> None:
 
     # TPS65131 boost (+14V) and inverter (-14V), after SLVS493E Figure 8-1 without Q1 (BSW open),
     # power save off (PSP = PSN = GND) so neither converter bursts at an audio rate.
-    s.part("wl-xhub", "TPS65131", "TPS65131",
+    s.part("wl-xmultitap", "TPS65131", "TPS65131",
            {"1": "P14_LP", "24": "P14_LP", "2": "GND", "3": "GND", "4": "P14_VIN", "5": "+5V0",
             "6": "+5V0", "7": None, "8": "P14_VIN", "9": "GND", "10": "P14_VIN", "11": "GND",
             "12": None, "20": None, "13": "P14_LN", "14": "P14_LN", "15": "-14V", "16": "P14_FBN",
             "17": "P14_VREF", "18": "P14_CN", "19": "GND", "21": "P14_CP", "22": "P14_FBP",
             "23": "+14V", "25": "GND"},
-           "wl-xhub:VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_PasteOffVias", "U",
+           "wl-xmultitap:VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_PasteOffVias", "U",
            {"MPN": "TPS65131RGER"})
     s.r("100", "+5V0", "P14_VIN")  # R7
     s.c("100n", "P14_VIN", "GND")  # C3
@@ -144,7 +145,7 @@ def build(s: Sheet) -> None:
     for rail, r1, mpn in (("+12V_A", "90.9k", "TPS7A4901DGNR"), ("+12V_PH", "90.9k", "TPS7A4901DGNR"),
                           ("+5V_A", "32.4k", "TPS7A4901DGNR")):
         tag = rail.strip("+").replace("V_", "V")
-        s.part("wl-xhub", "TPS7A4901", "TPS7A4901",
+        s.part("wl-xmultitap", "TPS7A4901", "TPS7A4901",
                {"8": "+14V", "5": "+14V", "6": f"P{tag}_NR", "3": None, "7": None, "1": rail,
                 "2": f"P{tag}_FB", "4": "AGND", "9": "AGND"},
                LDO_FP, "U", {"MPN": mpn})
@@ -155,7 +156,7 @@ def build(s: Sheet) -> None:
         s.r("10k", f"P{tag}_FB", "AGND")
         s.c("10n", rail, f"P{tag}_FB")  # CFF, 10 nF (section 9.1.4)
     # TPS7A3001: -12 V from R1 = 93.1k, R2 = 10k (SBVS125D Table 2).
-    s.part("wl-xhub", "TPS7A3001", "TPS7A3001",
+    s.part("wl-xmultitap", "TPS7A3001", "TPS7A3001",
            {"8": "-14V", "5": "-14V", "6": "P12VN_NR", "3": None, "7": None, "1": "-12V_A",
             "2": "P12VN_FB", "4": "AGND", "9": "AGND"},
            LDO_FP, "U", {"MPN": "TPS7A3001DGNR"})

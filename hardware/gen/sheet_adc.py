@@ -13,8 +13,9 @@ Decoupling as the data sheet's sections 10 and 11.1 ask (pp.51-52; Task 15e, rev
 REFCAP and REFIO each 10 uF X7R "placed on the top layer and directly connected to the pins ...
 Avoid placing vias"; REGCAP1 and REGCAP2 1 uF X7R each. gen_pcb.py lays those four at their pins.
 
-CONVSTA and CONVSTB are one net, CONVST, driven only by the MCU pin `tick_rx` and `sample_timer`
-side-set (GPIO3, pinmap.toml).
+CONVSTA and CONVSTB are one net, ADC_CONVST, driven only by the MCU pin `tick_rx` and `sample_timer`
+side-set (GPIO3, CONVST in pinmap.toml) through 33 ohm at that pin; RD/SCLK the same, ADC_SCLK_A from
+ADC_SCLK (sheet "mcu", XH-061).
 
 The eight inputs carry link channels 0-6 and 8 (design section 6), driven from sheets "mics" and "analog".
 Every input's return, the case and the digital ground meet at this ADC's AGND: the net ties here
@@ -34,7 +35,7 @@ C0603 = "Capacitor_SMD:C_0603_1608Metric"
 C0805 = "Capacitor_SMD:C_0805_2012Metric"
 
 # ADS8588S input n (AIN_nP) -> net, by link channel (design section 6).
-INPUTS = {1: "ADC_MIC1", 2: "ADC_MIC2", 3: "ADC_SHOOK", 4: "ADC_JOYX", 5: "ADC_JOYY", 6: "ADC_PD1",
+INPUTS = {1: "ADC_MIC1", 2: "ADC_MIC2", 3: "ADC_TILT", 4: "ADC_JOYX", 5: "ADC_JOYY", 6: "ADC_PD1",
           7: "ADC_PD2", 8: "ADC_LEVER"}
 
 
@@ -48,7 +49,7 @@ def build(s: Sheet) -> None:
         "36": "ADC_REGCAP1", "39": "ADC_REGCAP2",
         "1": "+5V_A", "37": "+5V_A", "38": "+5V_A", "48": "+5V_A",
         "2": "AGND", "26": "AGND", "35": "AGND", "40": "AGND", "41": "AGND", "47": "AGND",
-        "9": "CONVST", "10": "CONVST", "11": "ADC_RESET", "13": "ADC_CS", "12": "ADC_SCLK",
+        "9": "ADC_CONVST", "10": "ADC_CONVST", "11": "ADC_RESET", "13": "ADC_CS", "12": "ADC_SCLK_A",
         "14": "ADC_BUSY", "15": "ADC_FRSTDATA", "24": "ADC_DOUTA", "25": "ADC_DOUTB",
         "3": "AGND", "4": "AGND", "5": "AGND", "6": "+3V3", "7": "+3V3", "8": "AGND", "34": "+3V3",
         "32": "AGND", "33": "AGND",
@@ -56,7 +57,7 @@ def build(s: Sheet) -> None:
         "16": "AGND", "17": "AGND", "18": "AGND", "19": "AGND", "20": "AGND", "21": "AGND", "22": "AGND",
         "23": "+3V3",
     })
-    s.part("wl-xhub", "ADS8588S", "ADS8588S", nets, "Package_QFP:LQFP-64_10x10mm_P0.5mm", "U",
+    s.part("wl-xmultitap", "ADS8588S", "ADS8588S", nets, "Package_QFP:LQFP-64_10x10mm_P0.5mm", "U",
            {"MPN": "ADS8588SIPMR"})
     # Reference: REFIN/REFOUT 10 uF to REFGND; REFCAPA and REFCAPB shorted, 10 uF to AGND;
     # REGCAP1, REGCAP2 1 uF each (SBAS642A pin functions, pp.5-6).
@@ -85,6 +86,6 @@ def build(s: Sheet) -> None:
     # Task 15e (review M-7): bring-up test points, last so no earlier reference moves. The analog
     # rails and AGND here, in the ADC's corner with their regulators; the ADC's control lines and
     # its first data line beside its pins.
-    for net in ("+12V_A", "-12V_A", "+5V_A", "+12V_PH", "AGND", "CONVST", "ADC_CS", "ADC_SCLK", "ADC_BUSY",
+    for net in ("+12V_A", "-12V_A", "+5V_A", "+12V_PH", "AGND", "ADC_CONVST", "ADC_CS", "ADC_SCLK_A", "ADC_BUSY",
                 "ADC_RESET", "ADC_DOUTA"):
         test_point(s, net)

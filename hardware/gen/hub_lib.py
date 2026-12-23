@@ -15,13 +15,13 @@ numbers or footprint do not match the data sheet as read:
 - (Task 13) OPA2197, INA181, THAT 1512: the library's name their pins "+", "-", "~" or "", or type
   the 1512's Ref pin, an input, as an output; these carry the data sheets' names and types. One
   OPA2197 symbol holds both amplifiers, as TLV3502's does;
-- (Task 13) TPS2553, ESD2CAN24, OPT4001: no symbol in the library.
+- (Task 13) TPS2553, ESD2CAN24, OPT4001, and TLV9024: no symbol in the library.
 
 The HFBR parts' threaded-ST footprint is written here too (KiCad has none): AV02-0176EN p.10. So is
 the OPT4001's DTS0008A land pattern (SBOS993A p.49): KiCad's SOT-583-8 puts its pad rows 1.48 mm
 apart, the data sheet's example 1.72 mm.
 
-    python3 hardware/gen/hub_lib.py        # writes hardware/lib/wl-xhub.kicad_sym and .pretty/
+    python3 hardware/gen/hub_lib.py        # writes hardware/lib/wl-xmultitap.kicad_sym and .pretty/
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-LIB = "wl-xhub"
+LIB = "wl-xmultitap"
 LIBDIR = Path(__file__).resolve().parent.parent / "lib"
 GRID = 2.54
 
@@ -124,7 +124,7 @@ TPS7A3001 = _ldo("TPS7A3001", "Negative low-noise LDO, -3 to -36 V in, 200 mA, a
 # --- TI TPS65131, SLVS493E (March 2004, revised April 2022), RGE (VQFN-24), Table 5-1 p.3. Pin 25 is
 # the exposed thermal pad, joined to the PGND plane (layout guidelines, p.26).
 TPS65131 = Part(
-    "TPS65131", "U", "wl-xhub:VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_PasteOffVias",
+    "TPS65131", "U", "wl-xmultitap:VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_PasteOffVias",
     "Boost and inverting converter pair, 2.7-5.5 V in, VPOS to 15 V, VNEG to -15 V, VQFN-24",
     "TI SLVS493E p.3",
     left=(_n("4", "VIN", PI), _n("5", "INN", PI), _n("6", "INN", PI), _n("8", "ENP", IN), _n("10", "ENN", IN),
@@ -142,6 +142,17 @@ TLV3502 = Part(
     "TI SBOS321E p.3",
     left=(_n("1", "+IN_A", IN), _n("2", "-IN_A", IN), None, _n("3", "+IN_B", IN), _n("4", "-IN_B", IN)),
     right=(_n("8", "V+", PI), _n("7", "OUT_A", OUT), None, _n("6", "OUT_B", OUT), _n("5", "V-", PI)),
+)
+
+# --- TI TLV9024, SNOSDA3H (June 2020, revised November 2025), PW (TSSOP-14), Table 4-3 and Figure 4-5 p.5.
+# One unit: all four comparators. Open-drain outputs.
+TLV9024 = Part(
+    "TLV9024", "U", "Package_SO:TSSOP-14_4.4x5mm_P0.65mm",
+    "Quad rail-to-rail comparator, open drain, 100 ns, fault-tolerant inputs, TSSOP-14", "TI SNOSDA3H p.5",
+    left=(_n("5", "IN1+", IN), _n("4", "IN1-", IN), None, _n("7", "IN2+", IN), _n("6", "IN2-", IN), None,
+          _n("9", "IN3+", IN), _n("8", "IN3-", IN), None, _n("11", "IN4+", IN), _n("10", "IN4-", IN)),
+    right=(_n("3", "V+", PI), _n("2", "OUT1", OC), None, _n("1", "OUT2", OC), None, None,
+           _n("14", "OUT3", OC), None, None, _n("13", "OUT4", OC), _n("12", "V-", PI)),
 )
 
 # --- Broadcom AFBR-1624Z / AFBR-2624Z, AV02-4369EN (February 4, 2014) p.6, "Pin Description".
@@ -233,7 +244,7 @@ OPT4001 = Part(
     right=(_n("8", "SDA", BI), _n("5", "SCL", IN), _n("7", "INT", BI), _n("6", "NC", NC)),
 )
 
-PARTS = (ADS8588S, TPS65131, TPS7A4901, TPS7A3001, TLV3502, AFBR_1624Z, AFBR_2624Z, HFBR_1414TZ, HFBR_2412TZ, IRLML0030,
+PARTS = (ADS8588S, TPS65131, TPS7A4901, TPS7A3001, TLV3502, TLV9024, AFBR_1624Z, AFBR_2624Z, HFBR_1414TZ, HFBR_2412TZ, IRLML0030,
          OPA2197, THAT1512, INA181, TPS2553, ESD2CAN24, OPT4001)
 
 

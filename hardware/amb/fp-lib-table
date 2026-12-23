@@ -1,4 +1,4 @@
 (fp_lib_table
 	(version 7)
-	(lib (name "wl-xhub") (type "KiCad") (uri "${KIPRJMOD}/../lib/wl-xhub.pretty") (options "") (descr "wl-xhub's own footprints, hardware/gen/hub_lib.py"))
+	(lib (name "wl-xmultitap") (type "KiCad") (uri "${KIPRJMOD}/../lib/wl-xmultitap.pretty") (options "") (descr "the board's own footprints, hardware/gen/hub_lib.py"))
 )

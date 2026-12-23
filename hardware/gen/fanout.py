@@ -226,6 +226,7 @@ class Copper:
 
 # -- plane vias ------------------------------------------------------------------------------------
 VIA = (board_rules.VIA, board_rules.VIA_DRILL)
+SMALL_PAD, RELIEF = 0.7, 0.25  # an 0402's pad at most (mm); the widest track that joins one (XH-062)
 SMALL_VIA = board_rules.SMALL_VIA  # (diameter, drill): beside fine-pitch pins
 
 
@@ -236,6 +237,10 @@ def stub_width(net: str, pad: Pad) -> float:
     width = board_rules.CLASSES["hub"][cls][0] if cls else board_rules.TRACK["hub"]
     width = min(width, 0.4)
     short = min(pad.w, pad.h)
+    # XH-062: an 0402's pad on a plane keeps thermal relief: its one way to the plane is a track no
+    # wider than the one on its other pad, so both ends melt together. (Its via stays where it stood.)
+    if pad.smd and max(pad.w, pad.h) <= SMALL_PAD:
+        width = min(width, RELIEF)
     if short < width:
         assert cls is None or (cls, pad.ref) in board_rules.NECKS["hub"] or cls == "GROUND", (
             f"{pad.ref}.{pad.num} ({net}) is {short} mm wide, under its class {cls}: add a neck")
@@ -501,9 +506,11 @@ def _spread(items: list[tuple[float, bool]], gaps: list[float], lo: float, hi: f
     return out
 
 
-def mcu_escapes(cu: Copper, mcu_nets: dict, at3, leaves: set[str], joined: dict) -> dict:
+def mcu_escapes(cu: Copper, mcu_nets: dict, at3, leaves: set[str], joined: dict,
+                jogs: frozenset[str] = frozenset()) -> dict:
     """The RP2354A's escapes (see above). `leaves` are the nets that leave the MCU's sheet, `joined`
-    the supply pins mcu_power() joined inside the ring. Returns {pin: how it escapes}."""
+    the supply pins mcu_power() joined inside the ring, `jogs` the nets that spread among the vias as
+    a via does but stay on the top layer, out past both rows (to a series resistor, XH-061). Returns {pin: how it escapes}."""
     cx, cy, rot = at3
 
     def B(lx, ly):
@@ -541,7 +548,7 @@ def mcu_escapes(cu: Copper, mcu_nets: dict, at3, leaves: set[str], joined: dict)
                 else:
                     want.append(["plane", net, [n]])
             else:
-                want.append(["via" if net in leaves else "lane", net, [n]])
+                want.append(["jog" if net in jogs else "via" if net in leaves else "lane", net, [n]])
         if not want:
             continue
         pos0 = [sum(lat(n) for n in g) / len(g) for _, _, g in want]
@@ -560,6 +567,7 @@ def mcu_escapes(cu: Copper, mcu_nets: dict, at3, leaves: set[str], joined: dict)
                      and any(0 <= m < len(want) and want[m][0] in ("via", "plane") for m in (k - 1, k + 1))]
             assert lanes, f"U201 side {side}: its escapes cannot be spread"
             want[lanes[-1]][0] = "short"
+        pos = [math.floor(p * 1e4 + 1e-3) / 1e4 for p in pos]  # on add_seg()'s grid, every pitch kept
         spread = max([abs(p - p0) for p, p0, w in zip(pos, pos0, want) if w[0] != "lane"] + [0.0])
         fan_end = round(FAN_START + max(0.1, math.ceil(2 * spread / 0.05) * 0.05), 3)
         row1 = fan_end + dia / 2
@@ -578,6 +586,16 @@ def mcu_escapes(cu: Copper, mcu_nets: dict, at3, leaves: set[str], joined: dict)
             out[n] = f"top layer, a stub to {SHORT_STUB:.2f} mm"
             if kind == "lane" and not cls:
                 lanes.append((n, net, w))
+        for k, (kind, net, group) in enumerate(want):
+            if kind != "jog":
+                continue
+            (n,) = group
+            far = row1 + ROW_STEP + dia / 2 + CLEAR + 0.1
+            path = [pad_at(n), P(FAN_START, lat(n)), P(fan_end, pos[k]), P(far, pos[k])]
+            for a, b in zip(path, path[1:]):
+                assert cu.seg_ok(net, "F.Cu", board_rules.TRACK["hub"], a, b), f"U201 pin {n} ({net}): its way out does not clear"
+                cu.add_seg(net, "F.Cu", board_rules.TRACK["hub"], a, b)
+            out[n] = "top layer, past both rows"
         prev = None  # (index, row) of the last escape with a via
         for k, (kind, net, group) in enumerate(want):
             if kind not in ("via", "plane"):
@@ -683,6 +701,60 @@ def bus_escapes(cu: Copper, pads: list[Pad], centre) -> dict:
     return out
 
 
+BODY_ROWS = (0.45, 1.15)  # a pin's via under the body, its centre this far in from the pin's inner end: two rows
+
+
+def body_escapes(cu: Copper, pads: list[Pad], centre) -> dict:
+    """A two-sided part's signal pins (`pads`: the booth's TLV9024s in TSSOP-14) each led in under the
+    body to a via, in two staggered rows a side, so no track laid first can box a pin in (the booth
+    pass's second trial left five such pins open, and a trial of those nets alone four). Two facing
+    pins on one net are joined straight across instead, and a pin beside one of its own net needs no
+    via of its own. The pins' outer ends stay free. Returns {REF.PIN: how it escapes}."""
+    dia, drill = SMALL_VIA
+    out, sides = {}, {}
+    for q in pads:
+        ux, uy = pad_axis(q, centre)
+        sides.setdefault((round(ux), round(uy)), []).append(q)
+    assert len(sides) == 2, f"{pads[0].ref}: not a two-sided part"
+
+    def width(net):
+        cls = board_rules.net_class("hub", net)
+        return board_rules.CLASSES["hub"][cls][0] if cls else board_rules.TRACK["hub"]
+
+    for (ux, uy), side in sides.items():
+        along = lambda q: q.x * -uy + q.y * ux
+        for q in side:
+            facing = next((r for s in sides.values() if s is not side for r in s if r.net == q.net
+                           and math.hypot((r.x - q.x) * uy, (r.y - q.y) * ux) < 0.01), None)
+            if facing:
+                out[f"{q.ref}.{q.num}"] = f"across to {facing.num}"
+                a, b = sorted(((q.x, q.y), (facing.x, facing.y)))
+                if (q.x, q.y) == a:
+                    assert cu.seg_ok(q.net, "F.Cu", width(q.net), a, b), f"{q.ref}.{q.num}: not straight across"
+                    cu.add_seg(q.net, "F.Cu", width(q.net), a, b)
+        last = None  # the pin before, if it has a via
+        for k, q in enumerate(sorted(side, key=along)):
+            if f"{q.ref}.{q.num}" in out:
+                last = None
+                continue
+            if last is not None and last.net == q.net:
+                out[f"{q.ref}.{q.num}"] = f"beside {last.num}"
+                continue
+            # the row by the pin's place, so neighbours alternate
+            inner = max(q.w, q.h) / 2
+            for row in ((0, 1) if round(along(q) / 0.65 - along(min(side, key=along)) / 0.65) % 2 == 0 else (1, 0)):
+                v = (q.x - ux * (inner + BODY_ROWS[row]), q.y - uy * (inner + BODY_ROWS[row]))
+                if cu.via_ok(q.net, *v, dia, drill) and cu.seg_ok(q.net, "F.Cu", width(q.net), (q.x, q.y), v):
+                    break
+            else:
+                raise AssertionError(f"{q.ref}.{q.num} ({q.net}): no room for its via under the body")
+            cu.add_seg(q.net, "F.Cu", width(q.net), (q.x, q.y), v)
+            cu.add_via(q.net, *v, dia, drill)
+            out[f"{q.ref}.{q.num}"] = f"via, row {row + 1}"
+            last = q
+    return out
+
+
 # -- the RP2354A's core regulator (Task 15f, review 2's N-2) ---------------------------------------
 # Raspberry Pi's layout: the RP2350 data sheet (build 2026-11-19) section 6.3.8 asks for its Figure 26
 # (the Pico 2's) "as closely as possible", and their RP2350A minimal design R4 (2026-07-03) lays the
@@ -738,7 +810,7 @@ def core_regulator(cu: Copper, at3, on: dict, w: float, neck: float, avdd_w: flo
     ax, ay = tip + CORE_AVDD[0], pin[46][1] + CORE_AVDD[0]
     feed = (cx + CORE_FEED[0], cy + CORE_FEED[1])
     vias = [(cx + dx, cy + dy) for dx, dy in CORE_GND_VIAS]
-    gw = board_rules.CLASSES["hub"]["GROUND"][0]
+    gw = RELIEF  # the two 0402s' ground pads (XH-062): two vias, 0.25 mm tracks
     lay = [
         # the input loop: VREG_VIN to CIN, CIN to VREG_PGND
         ("+3V3", [pin[49], (cin["+3V3"][0] - 0.15, pin[49][1])], neck),

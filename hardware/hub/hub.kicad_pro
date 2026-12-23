@@ -220,6 +220,10 @@
       },
       {
         "netclass": "ADCDIG",
+        "pattern": "ADC_CONVST"
+      },
+      {
+        "netclass": "ADCDIG",
         "pattern": "ADC_RESET"
       },
       {
@@ -229,6 +233,10 @@
       {
         "netclass": "ADCDIG",
         "pattern": "ADC_SCLK"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_SCLK_A"
       },
       {
         "netclass": "ADCDIG",
@@ -292,7 +300,7 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "ADC_SHOOK"
+        "pattern": "ADC_TILT"
       },
       {
         "netclass": "ANALOG",
@@ -317,6 +325,46 @@
       {
         "netclass": "ANALOG",
         "pattern": "LEVER_POS"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "BOOTH_5V_SENSE"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "BOOTH_FB"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "BOOTH_NR"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "BOOTH_VIN_LOW"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "LEVER_LEVEL"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "LEVER_V93"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "LEVER_V50"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "LEVER_V07"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "SUPPLY_VMAX"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "SUPPLY_VMIN"
       },
       {
         "netclass": "ANALOG",
@@ -488,15 +536,15 @@
       },
       {
         "netclass": "ANALOG",
-        "pattern": "SHOOK_BUF"
+        "pattern": "TILT_BUF"
       },
       {
         "netclass": "ANALOG",
-        "pattern": "SHOOK_BUF_IN"
+        "pattern": "TILT_BUF_IN"
       },
       {
         "netclass": "ANALOG",
-        "pattern": "SHOOK_IN"
+        "pattern": "TILT_IN"
       },
       {
         "netclass": "ASUPPLY",
@@ -521,6 +569,14 @@
       {
         "netclass": "ASUPPLY",
         "pattern": "MIC2_PH"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "BOOTH_VIN"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "BOOTH_5V"
       },
       {
         "netclass": "GROUND",
@@ -600,10 +656,6 @@
       },
       {
         "netclass": "RAIL",
-        "pattern": "BOOTH_5V"
-      },
-      {
-        "netclass": "RAIL",
         "pattern": "AMB_5V"
       },
       {
@@ -625,6 +677,10 @@
       {
         "netclass": "SENSE",
         "pattern": "MIC2_PHI_OUT"
+      },
+      {
+        "netclass": "SENSE",
+        "pattern": "BOOTH_FAULT_N"
       },
       {
         "netclass": "USB",

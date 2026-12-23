@@ -955,7 +955,7 @@
 		)
 		(embedded_fonts no)
 	)
-(symbol "wl-xhub:ESD2CAN24"
+(symbol "wl-xmultitap:ESD2CAN24"
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -1375,7 +1375,7 @@
 		)
 		(embedded_fonts no)
 	)
-(symbol "wl-xhub:OPT4001"
+(symbol "wl-xmultitap:OPT4001"
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -1395,7 +1395,7 @@
 				)
 			)
 		)
-		(property "Footprint" "wl-xhub:DTS0008A"
+		(property "Footprint" "wl-xmultitap:DTS0008A"
 			(at 0 -11.43 0)
 			(hide yes)
 			(effects
@@ -2406,7 +2406,7 @@
 		)
 	)
 	(symbol
-		(lib_id "wl-xhub:ESD2CAN24")
+		(lib_id "wl-xmultitap:ESD2CAN24")
 		(at 629.92 45.72 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -2480,7 +2480,7 @@
 		)
 	)
 	(symbol
-		(lib_id "wl-xhub:ESD2CAN24")
+		(lib_id "wl-xmultitap:ESD2CAN24")
 		(at 35.56 88.9 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -2858,7 +2858,7 @@
 		)
 	)
 	(symbol
-		(lib_id "wl-xhub:OPT4001")
+		(lib_id "wl-xmultitap:OPT4001")
 		(at 220.98 124.46 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -2874,7 +2874,7 @@
 			(at 223.012 127.0 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "wl-xhub:DTS0008A"
+		(property "Footprint" "wl-xmultitap:DTS0008A"
 			(at 220.98 124.46 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)

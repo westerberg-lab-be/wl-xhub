@@ -49,6 +49,29 @@ R2 IO2 GND 24G
 * its highest breakdown, and Rs through the clamping point (ARITH: (19.9 - 14.7) / 30.2 = 0.172 ohm).
 .model D_TVS12_SI D(Is=1e-14 BV=14.7 IBV=1m Rs=0.172 Cjo=2n)
 
+* BAT54S: STAND-IN. Ports 1 (lower anode), 2 (upper cathode), 3 (the middle). Diodes Incorporated DS11005
+* Rev. 35 p.2: VF 400 mV at most at 10 mA; 30 V at least; IR 2 uA at most at 25 V; 10 pF at most at 1 V.
+* Is, N and Rs are the builder's, about the maximum at 10 mA.
+.subckt BAT54S_SI A1 K2 M
+D1 A1 M D_BAT54_SI
+D2 M K2 D_BAT54_SI
+.model D_BAT54_SI D(Is=0.1u N=1.3 Rs=4 Cjo=13p BV=30 IBV=2u)
+.ends BAT54S_SI
+
+* TLV9024, one of its four comparators: STAND-IN. Ports IN+ IN- V+ V- OUT (SNOSDA3H p.5). Models: an
+* open-drain output that sinks while IN+ is below IN-, 31 ohm (VOL 125 mV at most at 4 mA, p.9) to a 90 mA
+* limit (p.9, least); a delay of 200 ns, twice the typical 100 ns (p.10, "TPD-HL"; the sheet gives no
+* maximum); 5 pF at each input (p.9, 2 pF differential and 3 common). Leaves out: offset (1.5 mV at most, against
+* windows of hundreds of millivolts), hysteresis, start-up.
+.subckt TLV9024_SI INP INM VP VM OUT
+Cp INP VM 5p
+Cm INM VM 5p
+Bs s VM V = 0.5*(1 + tanh(V(INP,INM)/1m))
+Rs s d 1k
+Cs d VM 289p
+Bo OUT VM I = 0.5*(1 + tanh((0.5 - V(d,VM))/0.02)) * 0.09 * tanh(V(OUT,VM)/2.8)
+.ends TLV9024_SI
+
 * HFBR-1414TZ's LED (AV02-0176EN p.20, "VF 1.48 1.70 2.09 V IF = 60 mA dc", typical 1.84 V at
 * 100 mA): STAND-IN, a diode through both typical points (ARITH: N = 2 chosen, then Rs = 2.84 ohm
 * and Is = 8.4e-15 A solve them). Ports: anode, cathode. Leaves out: light, speed, temperature.

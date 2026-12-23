@@ -1,6 +1,7 @@
 """Sheet "panel": the expansion header and the rear status LED (design section 10).
 
-The expansion header carries the ADC timing (CONVST), an SPI bus (SPI1 on GPIO12-15) and power, so
+The expansion header carries a conversion start of its own (EXP_CONVST, GPIO25: a pin of its own since
+the booth pass, XH-061, so nothing on the header loads the ADC's), an SPI bus (SPI1 on GPIO12-15) and power, so
 a later front-end board can add channels 9-15 without a new main board. The status LED is the hub's
 only light (none on a face the animal or the sensors can see); its own switch takes it out of
 circuit.
@@ -13,7 +14,7 @@ from hub_common import Sheet
 TITLE = "panel"
 FILE = "panel.kicad_sch"
 
-HEADER = {"1": "CONVST", "2": "GND", "3": "EXP_SCLK", "4": "GND", "5": "EXP_MOSI", "6": "EXP_MISO",
+HEADER = {"1": "EXP_CONVST", "2": "GND", "3": "EXP_SCLK", "4": "GND", "5": "EXP_MOSI", "6": "EXP_MISO",
           "7": "EXP_CS", "8": "+3V3", "9": "+5V_A", "10": "AGND", "11": "+12V_A", "12": "-12V_A"}
 
 

@@ -26,13 +26,13 @@ def _channel(s: Sheet, n: int) -> None:
     s.r("10.2k", f"PD{n}_CMP", "GND", props={"Tolerance": "0.1%"})
     s.r("2M", f"EDGE{n}_GATE", f"PD{n}_CMP")  # hysteresis
     s.r("100k", f"EDGE{n}_GATE", "GND")  # holds the FET off while the comparator is unpowered
-    s.part("wl-xhub", "IRLML0030", "IRLML0030", {"1": f"EDGE{n}_GATE", "2": "GND", "3": f"EDGE{n}_K"},
+    s.part("wl-xmultitap", "IRLML0030", "IRLML0030", {"1": f"EDGE{n}_GATE", "2": "GND", "3": f"EDGE{n}_K"},
            "Package_TO_SOT_SMD:SOT-23", "Q", {"MPN": "IRLML0030TRPBF"})
     s.r("43", "+5V0", f"EDGE{n}_A", "Resistor_SMD:R_2010_5025Metric", {"Tolerance": "1%", "Power": "0.75W"})
-    s.part("wl-xhub", "HFBR-1414TZ", "HFBR-1414TZ",
+    s.part("wl-xmultitap", "HFBR-1414TZ", "HFBR-1414TZ",
            {"2": f"EDGE{n}_A", "6": f"EDGE{n}_A", "7": f"EDGE{n}_A", "3": f"EDGE{n}_K",
             "1": None, "4": None, "5": None, "8": None},
-           "wl-xhub:HFBR_ST", "U", {"MPN": "HFBR-1414TZ"})
+           "wl-xmultitap:HFBR_ST", "U", {"MPN": "HFBR-1414TZ"})
 
 
 def build(s: Sheet) -> None:
@@ -43,7 +43,7 @@ def build(s: Sheet) -> None:
     s.r("100k", "+3V3", "DAC_RDY")  # "An external pull-up resistor (about 100 kOhm) is needed" (Table 3-1)
     s.c("100n", "+3V3", "GND", C0603)
     s.c("10u", "+3V3", "GND", C0805)
-    s.part("wl-xhub", "TLV3502", "TLV3502",
+    s.part("wl-xmultitap", "TLV3502", "TLV3502",
            {"1": "PD1_CMP", "2": "PD1_THR", "7": "EDGE1_GATE", "3": "PD2_CMP", "4": "PD2_THR",
             "6": "EDGE2_GATE", "8": "+3V3", "5": "GND"},
            "Package_TO_SOT_SMD:SOT-23-8", "U", {"MPN": "TLV3502AIDCNR"})

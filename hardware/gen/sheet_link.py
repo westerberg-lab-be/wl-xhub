@@ -29,14 +29,14 @@ def _supply(s: Sheet, rail: str, local: str, damped: bool) -> None:
 
 
 def receiver(s: Sheet, data: str, rail: str, local: str, housing: str, damped: bool = False) -> None:
-    s.part("wl-xhub", "AFBR-2624Z", "AFBR-2624Z",
+    s.part("wl-xmultitap", "AFBR-2624Z", "AFBR-2624Z",
            {"1": data, "2": "GND", "3": local, "4": "GND", "5": housing, "8": housing},
            "OptoDevice:Broadcom_AFBR-16xxZ_Horizontal", "U", {"MPN": "AFBR-2624Z"})
     _supply(s, rail, local, damped)
 
 
 def transmitter(s: Sheet, data: str, rail: str, local: str, housing: str, damped: bool = False) -> None:
-    s.part("wl-xhub", "AFBR-1624Z", "AFBR-1624Z",
+    s.part("wl-xmultitap", "AFBR-1624Z", "AFBR-1624Z",
            {"4": data, "1": local, "3": "GND", "2": None, "5": housing, "8": housing},
            "OptoDevice:Broadcom_AFBR-16xxZ_Horizontal", "U", {"MPN": "AFBR-1624Z"})
     s.r("4.7k", data, "GND")

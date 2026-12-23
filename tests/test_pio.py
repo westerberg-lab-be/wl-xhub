@@ -663,9 +663,9 @@ def test_pins_from_the_pinmap(tmp_path, net):
 
 
 @pytest.mark.parametrize("net, gpio, says", [
-    ("ADC_BUSY", 23, "ADC_BUSY must be ADC_DOUTA + ADC_BUSY_INDEX"),
-    ("ADC_DOUTB", 23, "ADC_DOUTB must be the GPIO after ADC_DOUTA"),
-    ("BUTTON_N", 23, "BUTTON_N must lie within ADC_DOUTA"),
+    ("ADC_BUSY", 25, "ADC_BUSY must be ADC_DOUTA + ADC_BUSY_INDEX"),
+    ("ADC_DOUTB", 25, "ADC_DOUTB must be the GPIO after ADC_DOUTA"),
+    ("BUTTON_N", 25, "BUTTON_N must lie within ADC_DOUTA"),
     ("BOOTH_FAULT_N", 3, "CONVST and BOOTH_FAULT_N are both GPIO3"),
 ])
 def test_pins_the_programs_cannot_run_on_fail_the_build(tmp_path, net, gpio, says):

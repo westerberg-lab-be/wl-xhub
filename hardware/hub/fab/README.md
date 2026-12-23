@@ -28,7 +28,7 @@ The lab's standard order. On PCBWay's quote form:
 | Surface finish | Immersion gold (ENIG) |
 | Via process | Tenting vias |
 | Special options | **None. Never choose "Via in pad" together with "All vias filled with resin and capped"**: the form makes them exclusive. This board needs neither: no routed via stands in a pad (`tests/test_layout.py`), and the vias under the power ICs' and the MCU's exposed pads are the makers' own open thermal vias |
-| Unique parts; SMD, through-hole | 109 lines; 321 SMD parts (98 lines), 26 through-hole (11 lines) |
+| Unique parts; SMD, through-hole | 122 lines; 354 SMD parts (111 lines), 26 through-hole (11 lines) |
 
 **Stack-up**, in the order's notes: PCBWay's six-layer build, the first entry of its page "Multi-layer
 laminated structure" (read 2026-12-20): F.Cu / 2116 prepreg 0.1195 mm / In1 / core 0.43 mm / In2 / 7628

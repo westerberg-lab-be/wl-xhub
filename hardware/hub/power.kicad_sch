@@ -582,7 +582,7 @@
 		)
 		(embedded_fonts no)
 	)
-(symbol "wl-xhub:IRLML0030"
+(symbol "wl-xmultitap:IRLML0030"
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -1586,7 +1586,7 @@
 		)
 		(embedded_fonts no)
 	)
-(symbol "wl-xhub:TPS65131"
+(symbol "wl-xmultitap:TPS65131"
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -1606,7 +1606,7 @@
 				)
 			)
 		)
-		(property "Footprint" "wl-xhub:VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_PasteOffVias"
+		(property "Footprint" "wl-xmultitap:VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_PasteOffVias"
 			(at 0 -26.67 0)
 			(hide yes)
 			(effects
@@ -2266,7 +2266,7 @@
 		)
 		(embedded_fonts no)
 	)
-(symbol "wl-xhub:TPS7A4901"
+(symbol "wl-xmultitap:TPS7A4901"
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -2492,7 +2492,7 @@
 		)
 		(embedded_fonts no)
 	)
-(symbol "wl-xhub:TPS7A3001"
+(symbol "wl-xmultitap:TPS7A3001"
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -3455,7 +3455,7 @@
 		)
 	)
 	(symbol
-		(lib_id "wl-xhub:IRLML0030")
+		(lib_id "wl-xmultitap:IRLML0030")
 		(at 223.52 45.72 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -3932,7 +3932,7 @@
 		)
 	)
 	(symbol
-		(lib_id "wl-xhub:IRLML0030")
+		(lib_id "wl-xmultitap:IRLML0030")
 		(at 650.24 45.72 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -4809,7 +4809,7 @@
 			(at 497.332 129.54 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "wl-xhub:L_Bourns_SRP3212A"
+		(property "Footprint" "wl-xmultitap:L_Bourns_SRP3212A"
 			(at 495.3 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -4868,7 +4868,7 @@
 			(at 553.212 127.0 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Value" "22u 25V"
+		(property "Value" "22u 10V"
 			(at 553.212 129.54 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -4880,7 +4880,7 @@
 			(at 551.18 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "GRM32ER71E226KE15L"
+		(property "MPN" "GCM32ER71A226KE12L"
 			(at 551.18 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -4931,7 +4931,7 @@
 			(at 609.092 127.0 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Value" "22u 25V"
+		(property "Value" "22u 10V"
 			(at 609.092 129.54 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -4943,7 +4943,7 @@
 			(at 607.06 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "GRM32ER71E226KE15L"
+		(property "MPN" "GCM32ER71A226KE12L"
 			(at 607.06 127.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5349,7 +5349,7 @@
 		)
 	)
 	(symbol
-		(lib_id "wl-xhub:TPS65131")
+		(lib_id "wl-xmultitap:TPS65131")
 		(at 38.1 228.6 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -5365,7 +5365,7 @@
 			(at 40.132000000000005 231.14 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "wl-xhub:VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_PasteOffVias"
+		(property "Footprint" "wl-xmultitap:VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_PasteOffVias"
 			(at 38.1 228.6 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -5959,7 +5959,7 @@
 			(at 385.572 215.9 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "wl-xhub:L_TDK_B82462G4"
+		(property "Footprint" "wl-xmultitap:L_TDK_B82462G4"
 			(at 383.54 213.36 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -6652,7 +6652,7 @@
 			(at 309.37199999999996 276.86 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "wl-xhub:L_TDK_B82462G4"
+		(property "Footprint" "wl-xmultitap:L_TDK_B82462G4"
 			(at 307.34 274.32 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7354,7 +7354,7 @@
 		)
 	)
 	(symbol
-		(lib_id "wl-xhub:TPS7A4901")
+		(lib_id "wl-xmultitap:TPS7A4901")
 		(at 38.1 340.36 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -7370,7 +7370,7 @@
 			(at 40.132000000000005 342.90000000000003 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "wl-xhub:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
+		(property "Footprint" "wl-xmultitap:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
 			(at 38.1 340.36 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -7860,7 +7860,7 @@
 		)
 	)
 	(symbol
-		(lib_id "wl-xhub:TPS7A4901")
+		(lib_id "wl-xmultitap:TPS7A4901")
 		(at 449.58 340.36 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -7876,7 +7876,7 @@
 			(at 451.61199999999997 342.90000000000003 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "wl-xhub:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
+		(property "Footprint" "wl-xmultitap:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
 			(at 449.58 340.36 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -8366,7 +8366,7 @@
 		)
 	)
 	(symbol
-		(lib_id "wl-xhub:TPS7A4901")
+		(lib_id "wl-xmultitap:TPS7A4901")
 		(at 149.86 370.84 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -8382,7 +8382,7 @@
 			(at 151.89200000000002 373.38 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "wl-xhub:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
+		(property "Footprint" "wl-xmultitap:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
 			(at 149.86 370.84 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -8872,7 +8872,7 @@
 		)
 	)
 	(symbol
-		(lib_id "wl-xhub:TPS7A3001")
+		(lib_id "wl-xmultitap:TPS7A3001")
 		(at 561.34 370.84 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -8888,7 +8888,7 @@
 			(at 563.3720000000001 373.38 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "wl-xhub:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
+		(property "Footprint" "wl-xmultitap:HVSSOP-8-1EP_3x3mm_P0.65mm_EP1.57x1.89mm_TIVias"
 			(at 561.34 370.84 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -9684,7 +9684,7 @@
 			(at 29.972 472.44 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Value" "22u 25V"
+		(property "Value" "22u 10V"
 			(at 29.972 474.98 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -9696,7 +9696,7 @@
 			(at 27.94 472.44 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "GRM32ER71E226KE15L"
+		(property "MPN" "GCM32ER71A226KE12L"
 			(at 27.94 472.44 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
