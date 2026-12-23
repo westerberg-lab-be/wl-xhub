@@ -7,8 +7,8 @@ and it plots the four copper layers of wl-sync's breakout. Its plotting reads it
 list, file names and board name when it runs, so this sets them from outside (`configure`) for a
 board of this repository: every copper layer the board declares, the inner ones with KiCad's Protel
 extensions (In<n>_Cu.g<n>), and the same paste, silkscreen, mask and outline layers. Only the
-Gerbers and the drill files are made here; the BOM and placement files wait on the hub's parts map
-(Task 17).
+Gerbers and the drill files are made here; gen_fab.py makes the whole order from them, the BOM and
+the placement files too.
 """
 
 from __future__ import annotations

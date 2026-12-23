@@ -1,0 +1,115 @@
+MPN,Manufacturer,Description,Substitutes
+1512S08-U,THAT Corporation,"THAT 1512 microphone preamplifier, SOIC-8 narrow; sold as THAT1512S08-U (Farnell, element14 1354163)",No
+1N4004GP-E3/54,Vishay General Semiconductor,"Rectifier 400 V 1 A, glass passivated, DO-41 (the maker lists it ""Not For New Designs"")",No
+1N4148W-7-F,Diodes Incorporated,Diode 100 V 300mA Surface Mount SOD-123,No
+61301221121,Wurth Elektronik,"Pin header, 2 x 6, 2.54 mm, straight, through-hole, 0.64 mm square posts",Yes
+865250543005,Wurth Elektronik,"22 uF +-20 % 35 V bipolar aluminum electrolytic, SMD 6.3 x 5.5 mm",No
+ABM8-272-T3,Abracon,"12 MHz +-30ppm Crystal 10pF 50 ohm 4-SMD, No Lead",No
+ADS8588SIPMR,Texas Instruments,16 Bit Analog to Digital Converter 8 Input 8 SAR 64-LQFP (10x10),No
+AFBR-1624Z,Broadcom,"Fiber Optic Transmitter with Driver 650nm 50MBd 3.135V ~ 3.465V, 4.75V ~ 5.25V 21 mA",No
+AFBR-2624Z,Broadcom,"Fiber Optic Receiver General Purpose 50MBd 3.3V, 5V 20 mA",No
+AOTA-B201610S3R3-101-T,Abracon,3.3 uH Shielded Molded Inductor 2.1 A 140mOhm Max 0806 (2016 Metric),No
+APT1608EC,Kingbright,"LED, red, 0603",No
+B4B-XH-A,JST,"Connector Header Through Hole 4 position 0.098"" (2.50mm)",No
+B6252HB-NPP3G-50,Amphenol RF,"BNC jack, right angle, 50 ohm, through-hole, board lock; RS UK 700-9433; if it cannot be had: Amphenol RF 31-5431, after asking",No
+B82462G4472M000,TDK Electronics,"4.7 uH Shielded Drum Core, Wirewound Inductor 2 A 40mOhm Max Nonstandard",No
+BAT54S-7-F,Diodes Incorporated,"Diode Array 1 Pair Series Connection 30 V 200mA (DC) Surface Mount TO-236-3, SC-59, SOT-23-3",No
+BM08B-GHS-TBT,JST,"Connector Header Surface Mount 8 position 0.049"" (1.25mm)",No
+C0603C100J5GACTU,KEMET,10 pF +-5 % 50V C0G 0603 (C0G required),Yes
+C0603C470J5GACTU,KEMET,47 pF +-5 % 50V C0G 0603 (C0G required),Yes
+C0603C689D5GACTU,KEMET,6.8 pF +-0.5pF 50V C0G 0603 (C0G required),Yes
+C0603C759D5GACTU,KEMET,7.5 pF +-0.5pF 50V C0G 0603 (C0G required),Yes
+CHS-01TB,Nidec Components,Dip Switch SPST 1 Position Surface Mount Slide (Standard) Actuator 100mA 6VDC,No
+DFLS140-7,Diodes Incorporated,Schottky diode 40 V 1.1 A PowerDI123,No
+ECE-A1AN471U,Panasonic Electronic Components,"470 uF +-20 % 10 V bipolar aluminum electrolytic, radial 10 x 16 mm, 5.0 mm pitch",No
+EEU-FR1E471,Panasonic Electronic Components,"470 uF +-20 % 25 V aluminum electrolytic, radial 10 mm, 5.0 mm pitch",No
+ERA-3AEB1022V,Panasonic Electronic Components,10.2 kohm +-0.1 % 0.1 W 0603 Automotive AEC-Q200 Thin Film,No
+ERA-3AEB1472V,Panasonic Electronic Components,14.7 kohm +-0.1 % 0.1 W 0603 Automotive AEC-Q200 Thin Film,No
+ERA-3AEB151V,Panasonic Electronic Components,150 ohm +-0.1 % 0.1 W 0603 Automotive AEC-Q200 Thin Film,No
+ERA-3AEB4992V,Panasonic Electronic Components,49.9 kohm +-0.1 % 0.1 W 0603 Automotive AEC-Q200 Thin Film,No
+ESD2CAN24DBZRQ1,Texas Instruments,"TVS diode, 2 lines, 24 V standoff, 3 pF, SOT-23-3 (TI SLVSFW5D)",No
+GCM1885C1H101JA16D,Murata Electronics,100 pF +-5 % 50V C0G 0603 (C0G required),Yes
+GCM1885C1H102JA16D,Murata Electronics,1000 pF +-5 % 50V C0G 0603 (C0G required),Yes
+GCM1885C1H222JA16D,Murata Electronics,2200 pF +-5 % 50V C0G 0603 (C0G required),Yes
+GCM1885C1H332JA16D,Murata Electronics,3300 pF +-5 % 50V C0G 0603 (C0G required),Yes
+GCM1885C1H471JA16D,Murata Electronics,470 pF +-5 % 50V C0G 0603 (C0G required),Yes
+GCM188R71E105KA64D,Murata Electronics,"1 uF +-10 % 25V X7R 0603 (X7R required, not X5R)",Yes
+GCM188R71H103KA37D,Murata Electronics,"10000 pF +-10 % 50V X7R 0603 (X7R required, not X5R)",Yes
+GCM188R71H104KA57D,Murata Electronics,"0.1 uF +-10 % 50V X7R 0603 (X7R required, not X5R)",Yes
+GCM188R71H472KA37D,Murata Electronics,"4700 pF +-10 % 50V X7R 0603 (X7R required, not X5R)",Yes
+GCM21BR71H105KA03L,Murata Electronics,"1 uF +-10 % 50V X7R 0805 (X7R required, not X5R)",Yes
+GCM31CR71E475KA55K,Murata Electronics,"4.7 uF +-10 % 25V X7R 1206 (X7R required, not X5R)",Yes
+GRM1555C1H150JA01D,Murata Electronics,15 pF +-5 % 50V C0G 0402 (C0G required),Yes
+GRM155R71C104KA88D,Murata Electronics,"0.1 uF +-10 % 16V X7R 0402 (X7R required, not X5R)",Yes
+GRM188R71H224KAC4D,Murata Electronics,"0.22 uF +-10 % 50V X7R 0603 (X7R required, not X5R)",Yes
+GRM21BR71C475KE51L,Murata Electronics,"4.7 uF +-10 % 16V X7R 0805 (X7R required, not X5R)",Yes
+GRM21BZ71C106KE15L,Murata Electronics,"10 uF +-10 % 16V X7R 0805 (X7R required, not X5R)",Yes
+GRM31C5C1H154JE02L,Murata Electronics,0.15 uF +-5 % 50V C0G 1206 (C0G required),Yes
+GRM31CR71E106KA12L,Murata Electronics,"10 uF +-10 % 25V X7R 1206 (X7R required, not X5R)",Yes
+GRM32ER71E226KE15L,Murata Electronics,22 uF +-10 % 25V X7R 1210,No
+HFBR-1414TZ,Broadcom,Fiber Optic Transmitter 820nm 1.7V 100 mA ST,No
+HFBR-2412TZ,Broadcom,Fiber Optic Receiver 5MBd -25.4dBm 4.75V ~ 5.25V 10 mA,No
+HRG3216P-3400-B-T1,Susumu,"340 ohm +-0.1 % 1W 1206 Anti-Sulfur, Automotive AEC-Q200, Thin Film",No
+INA181A1IDBVR,Texas Instruments,Current Sense Amplifier 1 Circuit Rail-to-Rail SOT-23-6,No
+IRLML0030TRPBF,Infineon Technologies,N-Channel 30 V 5.3A (Ta) 1.3W (Ta) Surface Mount SOT-23,No
+KAM05CR71A105KH,KYOCERA AVX,"1 uF +-10 % 10V X7R 0402 (X7R required, not X5R)",Yes
+KMR211NG LFS,C&K,Tactile Switch SPST-NO Top Actuated Surface Mount,No
+LM74700QDBVRQ1,Texas Instruments,OR Controller N+1 ORing Controller N-Channel 1:1 SOT-23-6,No
+LQM21PN1R0MC0D,Murata Electronics,1 uH Shielded Multilayer Inductor 800 mA 238mOhm Max 0805,No
+MBR0520LT1G,onsemi,"Schottky diode 20 V 0.5 A, 0.300 V at most at 0.1 A, SOD-123",No
+MCP4728-E/UN,Microchip Technology,12 Bit Digital to Analog Converter 4 10-MSOP,No
+NC3FAAH2,Neutrik,"XLR receptacle, 3-pole female, A series, horizontal PCB mount, through-hole",No
+OPA2197IDR,Texas Instruments,Standard (General Purpose) Amplifier 2 Circuit Rail-to-Rail 8-SOIC,No
+OPT4001DTSR,Texas Instruments,Optical Sensor Ambient I2C SOT-583,No
+PCA9615DPZ,NXP Semiconductors,"Differential I2C-bus buffer, TSSOP-10 (the maker's replacement for the discontinued PCA9615DPJ)",No
+PPTC201LFBN-RC,Sullins Connector Solutions,"Socket strip, 1 x 20, 2.54 mm, straight, through-hole, 8.5 mm high",Yes
+RC0402FR-071KL,YAGEO,"1 kohm +-1 % 0.063 W 0402, thick film",Yes
+RC0402FR-0727RL,YAGEO,"27 ohm +-1 % 0.063 W 0402, thick film",Yes
+RC0402FR-0733RL,YAGEO,"33 ohm +-1 % 0.063 W 0402, thick film",Yes
+RC0603FR-07100KL,YAGEO,"100 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-07100RL,YAGEO,"100 ohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-07105KL,YAGEO,"105 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-0710KL,YAGEO,"10 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-0710RL,YAGEO,"10 ohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-07120RL,YAGEO,"120 ohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-07180KL,YAGEO,"180 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-071KL,YAGEO,"1 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-071M21L,YAGEO,"1.21 Mohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-071ML,YAGEO,"1 Mohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-071RL,YAGEO,"1 ohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-07210KL,YAGEO,"210 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-0722KL,YAGEO,"22 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-072K15L,YAGEO,"2.15 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-072K2L,YAGEO,"2.2 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-072ML,YAGEO,"2 Mohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-0732K4L,YAGEO,"32.4 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-0733KL,YAGEO,"33 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-07390KL,YAGEO,"390 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-073K83L,YAGEO,"3.83 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-0746K4L,YAGEO,"46.4 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-07470RL,YAGEO,"470 ohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-074K7L,YAGEO,"4.7 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-0752K3L,YAGEO,"52.3 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-075K1L,YAGEO,"5.1 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-07604RL,YAGEO,"604 ohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-0786K6L,YAGEO,"86.6 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-07909KL,YAGEO,"909 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-0790K9L,YAGEO,"90.9 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC0603FR-0793K1L,YAGEO,"93.1 kohm +-1 % 0.1 W 0603, thick film",Yes
+RC2010FK-0743RL,YAGEO,"43 ohm +-1 % 0.75 W 2010, thick film",Yes
+RJHSE5380,Amphenol ICC,"Jack Modular Connector 8p8c (RJ45, Ethernet) right angle, Shielded, EMI Finger",No
+RP2354A,Raspberry Pi,"RP2350-family microcontroller with 2 MB flash inside, QFN-60 7 x 7 mm (Raspberry Pi order code SC1511-A4, 7 in reel, or SC1511(13)-A4)",No
+SC1631,Raspberry Pi,"Raspberry Pi Pico 2 module (no headers), plugged into the sockets on the board, not soldered to it",No
+SM03B-SRSS-TB,JST,"Connector Header Surface Mount, Right Angle 3 position 0.039"" (1.00mm)",No
+SMBJ12A-E3/52,Vishay General Semiconductor,"TVS diode, unidirectional, 12 V standoff, 13.3 to 14.7 V breakdown, 600 W, SMB (DO-214AA)",No
+SRP3212A-2R2M,Bourns,2.2 uH Shielded Inductor 4 A 73mOhm Max 1210 Flat Wire,No
+TLV3502AIDCNR,Texas Instruments,"Comparator Standard (General Purpose) CMOS, Push-Pull, Rail-to-Rail, TTL SOT-23-8",No
+TPS2553DBVR,Texas Instruments,IC Power Switch N-Channel High Side 1.5A SOT-23-6,No
+TPS62913RPUR,Texas Instruments,Buck Switching Regulator IC Positive Adjustable 0.8V 1 Output 3A 10-PowerVFQFN,No
+TPS65131RGER,Texas Instruments,"Boost, Buck-Boost Switching Regulator IC Positive and Negative (Dual Rail) Adjustable 3.2V, -2V 2 Output 1.8A (Switch) 24-VFQFN Exposed Pad",No
+TPS7A2033PDBVR,Texas Instruments,Linear Voltage Regulator IC Positive Fixed 1 Output 300mA SOT-23-5,No
+TPS7A3001DGNR,Texas Instruments,Linear Voltage Regulator IC Negative Adjustable 1 Output 200mA 8-HVSSOP,No
+TPS7A4901DGNR,Texas Instruments,Linear Voltage Regulator IC Positive Adjustable 1 Output 150mA 8-HVSSOP,No
+USB4105-GF-A,GCT,"USB-C (USB TYPE-C) USB 2.0 Receptacle Connector 24 (16+8 Dummy) Position Surface Mount, Right Angle; Through Hole",No
+USBLC6-2SC6,STMicroelectronics,"USB ESD protection, 2 lines, SOT-23-6",No
+ZRB15XR61A475ME01D,Murata Electronics,4.7 uF +-20 % 10V X5R 0402,No
