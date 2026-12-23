@@ -52,7 +52,7 @@ MEASURED. REFUSED means the recording was not good enough to judge: record again
 
 Bench supply with a current limit, its output floating from earth; a second one for step 1.6. Multimeter that reads
 microamperes. Scope, 200 MHz or more, with short ground springs (the bandwidth is the builder's call: the shortest
-pulse is 27 ns). Signal generator to 100 kHz. Calibrated DC source, 0 to 5 V, good to 0.2 mV (a tenth of A3's limit,
+pulse is 27 ns). An electronic load that sinks up to 20 mA (step 5.12). Signal generator to 100 kHz. Calibrated DC source, 0 to 5 V, good to 0.2 mV (a tenth of A3's limit,
 the builder's call). SWD debug probe. The stand-in: a Pico 2 on its adapter board. Two 1 mm plastic fibers with
 Versatile Link plugs; two 50/125 µm glass fibers with ST plugs. One booth plug that carries a lever and a button, since the hub has one booth socket (XH-116). The
 ambient sensor's board and its cable. From stage 3: two battery packs and the fused battery cable (XH-073).
@@ -108,6 +108,19 @@ pins 2 and 3 minus, pin 4 bay B plus.
   receptacle to J901: pin n to pin n (XH-079). The battery lead against J101's pins above (XH-022).
 - *Good:* 3 to 8 open, and pin 1 to shell open. Either join would tie two grounds together a second time
   (parts.md, "Grounding and the case"). Every harness wire goes to its own number.
+- *Then the booth cable's devices, still cold and out of the hub, meter on the plug* [calc, 1 % parts]:
+
+  | Pins | Good | If not |
+  |---|---|---|
+  | 2 to 3, button up | 6.63 kΩ | 5.9 kΩ: the 732 Ω is missing or bridged. Open: a broken wire, or no resistor across the contact |
+  | 2 to 3, button down | 732 Ω | near 0: the 732 Ω is bridged, and every press will read "not measured" |
+  | 1 to 3; 4 to 8; 6 to 7 | under 5 Ω each | the join at the switch or the sensor is missing |
+  | 2 to each of 4, 6, 7, 8 and 9 | open (over 1 MΩ), also while you bend the cable and squeeze the plug | **2 to 9 matters most: the hub cannot see that short, and it reads as presses** |
+  | the button's shield to 3, the lever's to 8 | under 5 Ω each | join it at the hub's plug |
+  | one shield to the other; each to the plug's shell | open | it ties the two grounds together |
+
+- *And look:* the button's three wires and the lever's five are in **two cables, each with its own jacket and shield**; pins 2 and 9 are sleeved
+  and not neighbors in the plug (parts.md, "The two booth cables"). One jacket for all eight: do not use the cable.
 - *If not:* rewire it before it meets the hub.
 
 ---
@@ -477,7 +490,22 @@ From here the hub runs on its packs, joined to the bench by fiber only. No USB c
   error the circuit exists to stop. If you did press just before you pulled the plug, run it again with `--on-purpose button:<frame>`, the
   frame it printed. Never do that for a fault recording: your hands were off. Repeat the recording instead.
 - *Also:* scope TP902 (BUTTON_LEVEL): about 0.83 V pressed and 2.48 V released [calc]; 0 V shorted, 3.3 V open. With a steady 2 V note how far channel 8 wanders.
-- *If not:* one fault not flagged: its comparator, U901 for the button and U903 for the lever. A wrong state in any frame is serious: stop.
+- **The lever's reason** (sub-slot 27, last digit, `slow.py`): **1** for pin 4 or 8 open and for the plug out, **2** for its other faults, and for 5 ms after a plug goes in.
+  The hub cannot tell a plug that is out from a broken wire 4 or 8.
+- *If not:* one fault not flagged: the table names its comparator. A wrong state in any frame is serious: stop.
+
+  | Fault | What must flag it | Fault line |
+  |---|---|---|
+  | 2 to 3 | U901, the 1/8 threshold (output pin 14) | BUTTON_FAULT_N |
+  | 2 to 6; pin 2 or 3 open | U901, the 7/8 threshold (output pin 1) | BUTTON_FAULT_N |
+  | 9 to 6 | U903, 93 % (output pin 2) | BOOTH_FAULT_N |
+  | 9 to 8; pin 9 open | U903, 7 % (output pin 1) | BOOTH_FAULT_N |
+  | 6 to 8; pin 6 or 7 open | U903, supply too low (output pin 14); its position thresholds may trip too | BOOTH_FAULT_N |
+  | pin 4 or 8 open | U901's fourth, the lifted ground (output pin 13); for pin 8 others may trip too | BOOTH_FAULT_N |
+  | none of these | U903, supply too high (output pin 13): step 5.11 | BOOTH_FAULT_N |
+
+  Five outputs share BOOTH_FAULT_N, so a low line does not say which pulled it. **Pin 4 open reads "not measured" from the presence pin alone**, so for the
+  fourth comparator scope BOOTH_FAULT_N itself (U903 pin 13): it must go low.
 
 **5.7 The comparator during the lockout** (XH-086). No test in the repository covers this rule.
 - *Do:* default settings. From an arbitrary-waveform generator into the lever input: 1.0 V, then 3.0 V for 1 ms, 2.0 V for
@@ -516,6 +544,43 @@ wl-sync's budget waits on it.
 - *If not:* a pack that recovers past 6.73 V could make a hub start, stop and start again: raise the start voltage before any session.
   A pack that cuts off before the hub does is safe, but set "critical" above it.
 - *Then:* the table replaces the placeholders in the firmware, a normal change with its tests.
+
+**5.11 The lever's supply, too high and too low.** Nothing has tested the "too high" comparator before this, not even a simulation.
+- *Need:* 5.6's breakout and potentiometer; the bench supply, its limit at 20 mA. Never over 5.8 V, and mind the polarity: below 0 V breaks U902.
+- *Do:* hub off and bench supply off: open pin 6 with the breakout, and wire the bench supply to the potentiometer's supply end, and so to pin 7, its
+  minus on pin 8. Potentiometer at half travel. Hub on first, link up, then the bench supply at 5.0 V. Read TP303 (+5V_A). Raise the supply slowly until channel 8 reads "not measured"; note it. Go back to 5.0 V, then lower it until it does
+  so again. Record both with `--test a6`; `python3 tools/a6_booth_inputs.py --fault lever supply.rec`. Bench supply off before the hub.
+- *Good:* too high at **1.07 to 1.11 times TP303** (5.45 V at 5.00 V) and too low at **0.87 to 0.91 times** (4.44 V) [calc]. Between the two the lever reads as measured.
+  Reason 2 both times. The button never changes.
+- *If not:* only "too high" missing: U903's fourth comparator (pins 10, 11, 13) or its divider (R922 to R924). Do not use a lever until it is right: a wrong supply would go unseen.
+
+**5.12 The early warning of a dying lever supply.** A lever supply that dies must be flagged before the sensor's voltage moves (R925, R926, D911).
+- *Need:* the electronic load from pin 6 to pin 8, beside the 1 kΩ potentiometer; scope on TP901 (BOOTH_5V, against TP305) and on U903 pin 13 (BOOTH_FAULT_N).
+- *Do:* hub running, link up. Raise the load from 0 in 1 mA steps, to 20 mA at most. It lowers BOOTH_VIN, the regulator's input, through its 390 Ω (R914). Note the load and TP901 when the line falls. Then
+  switch the load from 0 to 18 mA at once and save the picture.
+- *Good:* the line falls with the load at about 9 to 12 mA, 14 to 17 with the potentiometer's 5 [calc], **while TP901 still holds 4.82 V or more**. In the step the line falls first, TP901 after it. Write down
+  by how much. (A feed cut dead was simulated only: flagged 6.4 ms after the cut, before the output sags.)
+- *If not:* TP901 sags before the line falls: a dying supply would send wrong positions as measured ones. Stop. Check D911, R925 and R926.
+
+**5.13 Leaks in the button's cable, and pin 2 on pin 9.** These are the known limits, measured on purpose. **Some results are wrong states by design: write them down, do not repair them.**
+- *Need:* 5.6's breakout; resistors of 150 Ω, 1 kΩ, 3 kΩ and 6.8 kΩ, 1 %.
+- *Do:* hands off the button. Each resistor from pin 2 to pin 3, a recording each, `--test a6`, 2 s on, 2 s off. Then hold the button down and do them again. Then
+  short pin 2 to 9 with the lever at 10, 50 and 80 %, hands off the button. Run `python3 tools/a6_booth_inputs.py --fault button leak.rec` on each: its "button:" line counts the presses ("sets").
+- *Good* [calc]:
+
+  | From pin 2 | Button up | Button down |
+  |---|---|---|
+  | 150 Ω to 3 | not measured | not measured |
+  | 1 kΩ to 3 | **pressed: false**, expected | pressed |
+  | 3 kΩ to 3 | **pressed: false**, expected | pressed |
+  | 6.8 kΩ to 3 | released | pressed |
+  | short to 9, lever at 10 % | **pressed: false**, expected | - |
+  | short to 9, lever at 50 % | released, though nothing checks the wire | - |
+  | short to 9, lever at 80 % | not measured | - |
+
+  The script says FAIL wherever the button did not go "not measured". For the rows in bold **that FAIL is the expected answer**. The edges lie at 330 Ω and 3.3 kΩ, 305 Ω and 3.6 kΩ at the worst.
+- *If not:* 150 Ω pressed, or 6.8 kΩ pressed: the thresholds are off; check U901's divider (R907 to R910) against TP902.
+- *Remember:* the pin 2 to 9 short is kept out by the cable alone (0.3). The leak's answer is the PI's choice ([button-contact.md](asks/button-contact.md)): if he takes another contact or other resistors, this table changes with it.
 
 ---
 

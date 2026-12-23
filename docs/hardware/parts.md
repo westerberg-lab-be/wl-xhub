@@ -844,7 +844,8 @@ over design section 5.3's 20 us, with no part on the hub to trim; test L4 measur
 
 ### The booth's inputs (design section 5.6)
 
-**The rule**: a failure reads "not measured", never a press, a release or a position (design section 2). The first drawing
+**The rule**: a failure reads "not measured", never a press, a release or a position (design section 2). What still breaks it is
+under "What is left". The first drawing
 broke it: the button's pull-up and clamps hung from BOOTH_5V, so a shorted or dead supply read as a press for the 3 to 11 ms
 the TPS2553's FAULT waits (the final review's finding 1). Two ways out were weighed:
 
@@ -878,10 +879,11 @@ least the next two records (6.67 us apart) see it.
 | lever's return open | BOOTH_FAULT_N | 9.2 us | none |
 | position wire open, at 50 % / 90 % | BOOTH_FAULT_N | 7.7 / 9.9 us | none; lever within 3.5 mV |
 | position shorted to its return / to its supply | BOOTH_FAULT_N | 0.84 / 0.82 us | none |
-| lever's plug pulled, or half seated | BOOTH_FAULT_N, and the presence pin | 1.3 us | none; lever within 4.1 mV |
+| lever's plug pulled, or half seated | BOOTH_FAULT_N, and the presence pin (reason 1) | 1.3 us | none; lever within 4.1 mV |
 | button shorted to ground | BUTTON_FAULT_N | 0.90 us | none |
 | button wire open / its return open | BUTTON_FAULT_N | 2.8 / 4.4 us | none |
 | button wire on the lever's 5 V | BUTTON_FAULT_N | 0.55 us | none; +3V3 not moved |
+| **button wire on the lever's position wire (2 to 9)** | **none** with the lever at 8 to 58 % | never | **yes: a press or a release that nobody made.** ARITH, not simulated. Kept out by the harness: "The two booth cables" |
 
 SIMULATION (`booth.cir`, with TI's TPS7A4901 model, and stand-ins for the comparators at 200 ns, the cable at 1 ohm and 500 pF
 a wire, and the sensor). "Uses" is the firmware's rule: a record counts only if the fault line reads high in the record before it, in it and in
@@ -894,15 +896,30 @@ moves no fault line.
   supply wire slower to show);
 - the sense wire joined to the supply wire, and the presence wire to the return, at the sensor and not in the plug;
 - the button's two resistors at the switch, behind the whole cable;
-- at most about 500 pF from any wire to the shield (5 m of an ordinary cable, UNVERIFIED).
+- at most about 500 pF from any wire to the shield (5 m of an ordinary cable, UNVERIFIED);
+- the button's wires and the lever's in two cables, each with its own jacket and shield ("The two booth cables").
 
-**What is left.** A leak of about 314 ohm to 2.2 kOhm across the button's cable looks like a press, and no circuit on two wires can tell
-it. A supply off by less than 10 % is not flagged, and does not need to be: the position is read as a
-voltage, so it is off by the same part. BOOTH_5V joins the lever's return through nothing: a wrong wire at a level inside a window is not seen.
+**What is left** (ARITH, `tests/test_hardware_docs.py` repeats the sums from the values drawn; nothing measured).
+- **A leak to ground on the button's wire**, the button up, reads as a press from **330 ohm to 3.3 kOhm**. The leak stands across the released
+  loop, 732 + 5900 = 6632 ohm; the press begins where the two together fall under the 2.2 kOhm pull-up (3292 ohm) and ends where they reach
+  a seventh of it, 314 ohm, the short's threshold (a leak of 330). **305 ohm to 3.6 kOhm at the worst** (1 % parts taken as 1.5 % with drift, 2 mV
+  of offset, every one against us at once: the corners give 311 ohm to 3.57 kOhm, inside that). Below it is not measured, above it released. With the
+  button held, a leak under 550 ohm reads as not measured, and any above it as the press it is. No circuit on two wires can tell such a leak from a press;
+  the ways to live with it are in [button-contact.md](../asks/button-contact.md), the PI's choice.
+- **The button's wire on the lever's position wire** (2 to 9): the lever's voltage stands there. 0.41 to 1.65 V, a lever at 8 to 33 % of its supply, is a
+  press; up to 2.89 V, 58 %, a release; above that, not measured. A leak between the two of up to 2.3 kOhm is a press too with the lever at 10 %.
+- **Resistance in series with the closed contact** over 1.47 kOhm (1.35 at the worst) reads as released: a press missed.
+- Where the lever's ground and the button's touch, nothing is flagged, and nothing reads wrong: a second bond of the grounds, noise only.
+- A supply off by less than 10 % is not flagged, and does not need to be: the position is read as a
+  voltage, so it is off by the same part. In general, a wrong wire at a level inside a window is not seen.
+- The comparators' delays are typical figures, with no maximum given (SNOSDA3H p.10): a flag five times slower than simulated would still
+  meet the three-record rule for a hard short of the button's wire.
 
 **+-15 V on a wire** (ARITH): the button's 2.2 kOhm takes 8.3 mA, 152 mW of its 250; the other comparator inputs and the MCU's pins stand
 behind 10 kOhm, the sense divider behind 1.4 kOhm (10.5 mA, 0.15 W, a 1206), each with a BAT54S to its own chip's rails (DS11005 Rev. 35). A +15 V on the supply wire raises
-BOOTH_VIN through D908, a MBR0520L, past the regulator's body diode.
+BOOTH_VIN through D908, a MBR0520L, past the regulator's body diode, about at the 0.3 V its OUT may stand over its IN. **-15 V on the supply wire is not
+covered:** U902's OUT is rated -0.3 to 33 V against its GND (SBVS121E), and nothing clamps BOOTH_5V below ground. Nothing in the booth's cable makes
+15 V, so this limits what a bench may connect to pin 6, not the cable's own faults. Design section 5.6 asks +-15 V of the position input, which stands it.
 
 #### Pins: TLV9024
 
@@ -959,17 +976,34 @@ N-12).
 | 8 | lever return | `AGND` |
 | 9 | lever position | `LEVER_POS` |
 
-The hub has one booth socket, so one plug carries both inputs, or one of them (XH-116). The button's cable joins pin 1 to pin 3 at the switch. The lever's pins 4 and 7 run to the sensor and join pins 8 and 6 there. The order (Task
+The hub has one booth socket, so one plug carries both inputs, or one of them (XH-116), each on a cable of its own (below). The button's cable joins pin 1 to pin 3 at the switch. The lever's pins 4 and 7 run to the sensor and join pins 8 and 6 there. The order (Task
 15e, review I-5): the digital pins at the header's right end (pin 1 is rightmost as it stands, turned
 180 degrees, on the front edge), the analog pins at its left, the spare between them; the ground split
 runs under the spare, so no line of either side crosses it at the front. The header's two solder tabs
 are on no net, one over each ground. **This pin-out replaces the 8-pin one: a cable made to the old one must not be used.**
 
+**The two booth cables** (hardware review 7, I-2). A short from pin 2 to pin 9 is the one fault between two wires that no comparator sees, so the
+harness is built to keep those wires apart:
+1. **Two cables, each with its own outer jacket and its own shield round its wires.** The button's holds pins 1, 2 and 3; the lever's holds 4, 6, 7, 8
+   and 9. Never all eight in one jacket, and never the two in one common shield instead of two.
+2. **Each shield is joined at the hub's plug only, to its own cable's return:** the button's to pin 3, the lever's to pin 8. Neither touches the
+   other, the plug's shell or metal in the booth: that would join pins 3 and 8 (review 2's N-12).
+3. **In the plug, in the panel socket and in the harness to J901,** where the jackets end, pin 2's cup and pin 9's each wear a sleeve, and the wires
+   run as two bundles, 1 to 3 and 4 to 9, each in a sleeve. Pins 2 and 9 must not be neighbors in the panel connector: read its insert before it is
+   bought (the EN3's was not read, UNVERIFIED; XH-104). If they are, choose another connector.
+4. The plug and the button's housing are sealed against liquid.
+
+*Why this and not a spare wire or a stronger jacket:* in one jacket, a crush, a cut or a chewed cable can press wire 2 on wire 9 with nothing between. With
+two shields the button's wire meets its own grounded shield first, and so does the position wire: each is a short to ground, which reads as not
+measured. It would take both cables damaged at one place, through both shields, with neither wire touching a shield. *What it does not do:* water inside
+a plug the two share can still bridge pins 2 and 9. Two separate plugs (the split of XH-116) end that too. *What it costs:* a second thin shielded cable; no
+change of the board. The shield adds to the 500 pF a wire may have.
+
 **The harness's parts** (Task 15g, hardware review 3's M-16; bought with the case, not by PCBWay,
 whose BOM is the board's): the Switchcraft EN3P9F26X receptacle (bulletin 602 above); JST's GH
 housing GHR-09V-S and nine crimp contacts SSHL-002T-P0.2 for 26 to 30 AWG (JST's GH sheet, p.2 and p.3), or nine pre-crimped
 GH leads; 26 AWG stranded wire, nine
-conductors, about 60 mm from the panel to J901 (the booth room's 13 mm depth plus the header's
+conductors in the two sleeved bundles above, about 60 mm from the panel to J901 (the booth room's 13 mm depth plus the header's
 offset, ARITH, to be drawn with the harness); heat-shrink over each solder cup. The room behind
 the panel is 13 mm deep against the receptacle's 11.8 mm body behind it (review 3's figure) plus
 the shrunk cups, so the harness leaves the cups sideways. The nut's size, and so the room's

@@ -67,7 +67,7 @@ out, clock from outside (Brain Products BrainAmp MR with its SyncBox; TDT PZ5. M
   is a plain switch. They are inputs only: the hub decides nothing from them.
 - Four fibers: clock and commands in, data out, PD1 "light on" edge, PD2 "light on" edge (PI).
 - A failure always reads as "not measured" at the sync box, never as a plausible wrong value or a
-  wrong onset time.
+  wrong onset time. (The booth's cable meets this but for a few cases; §5.6 names them, "Not covered".)
 - A session never stops for a battery: two hot-swap packs (PI).
 - Room to add sensor channels later without a new link format or new fibers (the reason the PI gave
   for 25 MBd).
@@ -305,9 +305,13 @@ phantom feed and its sense").
   board's DAC settled at the 99.9th percentile, through wl-sync's linear interpolator (§3), TARGET,
   test L4.
 - **Channel 8 not measured:** `0x8000`, the −5.0 V sentinel, while the lever plug's presence pin
-  reads open (reason 1, sensor absent) or its fault line `BOOTH_FAULT_N` is low (below; reason 2, sensor fault),
+  reads open (reason 1, sensor absent) or, with the plug in, its fault line `BOOTH_FAULT_N` is low (below; reason 2, sensor fault),
   and **[call]** until both have read good for one whole lockout (§8.8), so a plug being pushed home
-  does not flicker; also on an ADC fault (reason 4), as for every ADC channel.
+  does not flicker; also on an ADC fault (reason 4), as for every ADC channel. **What reasons 1 and 2 can and cannot tell.**
+  With no lever plugged in the board holds `BOOTH_FAULT_N` low as well, so the presence pin decides: open is reason 1. A
+  broken presence wire or a broken return also opens that pin, and no circuit here tells them from a plug that is out. So
+  reason 1 means "no lever seen: unplugged, or its presence or return wire broken", and reason 2 "plugged in, but its
+  supply, sense or position wire, or its sensor, is faulty". A plug just pushed home reads 2 for one lockout, since its line lets go last.
 - **The pressed bit** comes from channel 8's code in each frame, through a comparator with
   hysteresis in firmware: it **sets when the position is at or above the threshold, and clears when
   the position is at or below the threshold minus the hysteresis**; between the two it keeps its
@@ -328,7 +332,7 @@ phantom feed and its sense").
   contact, a return, and a presence pin. The button's presence wire joins its return at
   the switch; the lever's presence and sense wires join its return and its supply at the sensor. One plug carries both inputs, or one. No plug means **not measured**. A presence pin per input is
   this document's [call], so a plug that carries one input leaves the other not measured.
-- **Every failure of the booth's cable reads as not measured [call]** (§2; the final review's finding 1). The first circuit pulled
+- **A failure of the booth's cable reads as not measured, but for the cases under "Not covered" [call]** (§2; the final review's finding 1). The first circuit pulled
   both inputs up to a supply the cable carries, through a current-limited switch whose fault output waits 3 to 11 ms (SLVS841G
   p.7). A shorted or dead supply took the pull-ups down with it and read as a press for that long. **Two ways out were weighed.**
   (A) Keep the pull-ups there and watch that supply with a fast comparator: it catches the supply's faults, and none of the button's
@@ -351,7 +355,17 @@ phantom feed and its sense").
     return, the sense wire or the position wire open; the position on ground or on the supply; the button's wire shorted, open, or on 5 V; its
     return open; a plug pulled, half seated, or pushed in live. In every case no sample the hub uses holds a wrong level. The slowest flag
     for a cable fault comes in 9.9 µs; a dead supply is flagged after 6.4 ms, before the sensor's own supply moves. Test A6 measures it.
-  - **Not covered:** a leak of about 0.3 to 2.2 kΩ across the button's cable, which on two wires is a press.
+  - **Not covered**, each with every fault line high (ARITH, parts.md, "What is left"; nothing measured):
+    - **A leak across the button's wire to ground, a press while nobody touches it,** from 330 Ω to 3.3 kΩ (305 Ω to 3.6 kΩ at the
+      worst): wet terminals, a wet plug. On two wires it is a press. How to answer it is the PI's choice, open:
+      `docs/asks/button-contact.md`.
+    - **The button's wire on the lever's position wire (pins 2 and 9).** The lever's own voltage then stands on the button's wire: a press while the
+      lever is between about 8 and 33 % of its supply, a release above that to 58 %. The circuit cannot see it, so **the harness must
+      not let it happen: the button's three wires and the lever's five run in two cables, each with its own jacket and its own
+      shield** (parts.md, "The two booth cables"). A cut or crushed cable then meets a grounded shield first, which reads as not measured.
+    - **More than about 1.5 kΩ in series with the pressed button** (a corroded joint) reads as released: a press missed.
+    - A short of the button's wire of under about half a microsecond that falls on a sample could, by calculation, show the wrong level before its
+      flag: one press of one lockout. Not simulated.
 - **The input circuit's values** are in `docs/hardware/parts.md`. Each line has a series resistor and ESD protection at the
   connector, and its clamps lead to a rail the cable cannot reach. The sensor, the switch and their cables are insulated from any
   metal the animal touches, so the hub's ground does not reach the animal through them (§11, test
@@ -770,11 +784,13 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
     output then, hysteresis followed through the locked frames. **No golden case and no Rust test
     pins this:** a debounce that freezes the comparator during the lockout passes them all (tried
     2026-12-23; XH-086).
-  - **The lever's reason, by priority:** a fault on its line seen in this frame (2); else an open presence
-    pin in this frame (1); else, during the hold after either, the last of those seen; else, with no
+  - **The lever's reason, by priority:** an open presence pin in this frame (1); else a fault on its line
+    seen in this frame (2), since the board holds that line low too while no lever is plugged in (§5.6; the fault came
+    first until 2026-12-23, and an unplugged lever then never said 1); else, during the hold after either, the last of those seen; else, with no
     reading, 4. `debounce_lever_plug_pulled_while_pressed`, `debounce_supply_fault_sets_both` and
     `debounce_lever_no_reading` hold each cause alone (a golden "supply fault" is a fault of both inputs' lines at once); the order between causes is pinned only by the
-    Rust test `test_the_hold_keeps_its_cause`.
+    tests `test_the_hold_keeps_its_cause` (Rust), `an_unplugged_lever_is_absent_and_a_faulty_cable_a_fault` (Rust, both cores) and
+    `test_reference_debounce_bit_8_mirrors_channel_8` (Python).
 - **What the golden cases do not cover:** the debounce on the 12.5 MBd fallback, whose alternating
   layouts the hub's firmware does not build yet (XH-008), and every per-tick count, `bad_frames`
   (§8.7) and `unknown_inputs` among them, since a case's bytes carry no tick clock.
@@ -884,10 +900,11 @@ the power being the fills (Task 15d).
 | One pack low or removed | continues on the other; warns | slow word; console warning |
 | Both packs critical | continues to lockout, then dies | as "hub dead", after the console's warnings |
 | CRC error | (board) hold ≤ 1 frame, then sentinel | count at the CM5 |
-| Lever unplugged | `0x8000` on ch 8, reason 1; bit 8 set, bit 0 sent 0 (§5.6, §8.8) | lever position ≤ −4.90 V |
+| Lever unplugged, or its presence or return wire broken: the hub cannot tell which (§5.6) | `0x8000` on ch 8, reason 1; bit 8 set, bit 0 sent 0 (§5.6, §8.8) | lever position ≤ −4.90 V |
 | Button unplugged | bit 9 set, bit 1 sent 0 (§8.8) | the button's not-measured level (wl-sync) |
-| Any fault of the lever's cable or supply (§5.6) | `0x8000` on ch 8, reason 2; bit 8 set, bit 0 sent 0 (§8.8) | lever position ≤ −4.90 V |
-| The button's cable shorted or broken (§5.6) | bit 9 set, bit 1 sent 0 (§8.8) | the button's not-measured level |
+| Any other fault of the lever's cable, sensor or supply (§5.6) | `0x8000` on ch 8, reason 2; bit 8 set, bit 0 sent 0 (§8.8) | lever position ≤ −4.90 V |
+| The button's cable shorted to ground or 5 V, or broken (§5.6) | bit 9 set, bit 1 sent 0 (§8.8) | the button's not-measured level |
+| A leak from the button's wire to ground, 330 Ω to 3.3 kΩ; its wire on the lever's position wire (§5.6, "Not covered") | **a press that nobody made**, not flagged | pressed. The harness keeps the second out; the first is open (`docs/asks/button-contact.md`) |
 
 **With the hub or a fiber down, the chair reads still.** wl-sync's board drives its motion comparator
 from the Shook's channel, and the −5.0 V sentinel is below any stillness threshold, so the comparator

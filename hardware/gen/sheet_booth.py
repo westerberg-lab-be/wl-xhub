@@ -3,7 +3,9 @@ every wire of the booth's cable (design section 5.6).
 
 The rule (design section 2): a failure reads as "not measured", never as a press or a release, from the
 first frame. So neither input may lean on a rail the cable can pull down, and each wire is watched for
-a level no working sensor makes:
+a level no working sensor makes. Two faults make a level that one does, and are not seen (parts.md, "What is
+left"): a leak of 330 ohm to 3.3 kOhm from the button's wire to ground, and the button's wire on the lever's position
+wire, which the harness must keep apart:
 
     button   +3V3 -> 2.2 kOhm -> the button's wire -> (at the switch: 732 ohm, then the contact with 5.90 kOhm
              across it) -> GND. Pressed is a quarter of +3V3, released three quarters; a short reads 0, a broken

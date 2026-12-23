@@ -8,7 +8,10 @@ The design and the plan are approved (2026-12-19). The build is on branch `build
 measured on hardware.
 
 - **Done:** Tasks 1 to 16 with 5b and 15b to 15j, Task 17, the whole-build review, and the board pass that answers its finding 1:
-  the lever's and button's circuit now flags every cable fault (design §5.6, `docs/hardware/parts.md`, "The booth's inputs").
+  the lever's and button's circuit flags the cable's opens and shorts (design §5.6, `docs/hardware/parts.md`, "The booth's inputs").
+- **Hardware review 7 is answered but for one choice, the PI's** (below). Two faults still read as a press, unflagged: a leak of 330 Ω to 3.3 kΩ
+  from the button's wire to ground, and that wire on the lever's position wire. The harness rule keeps the second out: two cables, two shields.
+- **An unplugged lever now says reason 1**, not 2. Reason 1 also covers a broken presence or return wire, which look the same.
 - **The firmware holds the booth's three-record rule** (design §5.6): each input is not measured if its own fault line was low in the record
   before, at or after its sample, or if one is missing. Tested on the host only. Firmware built before this must not run with a booth cable.
 - **Old 8-pin booth cables must not be used:** J901 has 9 pins and a new pin-out (parts.md, "The booth connector").
@@ -16,7 +19,7 @@ measured on hardware.
   DRC-clean. Their files for PCBWay are in `hardware/{hub,amb,standin}/fab/`.
 - **Firmware:** `firmware/link` (the link's format), `core` (the hub's logic), `pio`, `sim`, `hub` and `standin`. It builds for
   the RP2354A and is tested on the host. Both cores' loops are in the library and run against a simulated chip and I²C parts
-  (`firmware/hub/tests/cores.rs`); `main.rs` keeps the register writes, which only the build and the bench cover (XH-110 to XH-114).
+  (`firmware/hub/tests/cores.rs`); `main.rs` keeps the register writes, which only the build and the bench cover (XH-110 to XH-114); its pin set-up is held as text by `tests/test_pin_setup.py`.
 - **Link:** format v1.2 only (design §8), confirmed by wl-sync on 2026-12-23 against `golden/link-v1.2/`. wl-sync's board
   firmware is not written, and its rev B board is still being laid out.
 - **Case:** Takachi AUPE66-36-16, with a circuit-board front panel. Cut nothing before XH-084's figures are checked on the case.
@@ -50,6 +53,8 @@ After any change of a board or a part, run `gen_fab.py` and `assembly_drawing.py
 5. Tasks 18 to 23 wait for the boards the PI orders. Task 22 also waits for wl-sync's rev B board.
 
 ## Open with the PI
+- **The button's contact:** a wet leak can read as a press. A normally closed contact, new values for three resistors, or leave it:
+  [asks/button-contact.md](asks/button-contact.md). **Before the order**, since the second changes the board's parts.
 - **The booth's connector:** the drawn part is not sold singly and takes 14 weeks (XH-104). One plug for both inputs, or a split cable (XH-116)?
 - **The lever's sensor** is not chosen; it must be ratiometric (XH-103).
 - **Batteries.** The hub may take a pack down to 5.11 V, which some cells' makers allow and others do not. A stopped hub

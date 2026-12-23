@@ -11,15 +11,19 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
+import re
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "hardware" / "gen")]
 
 import a1_noise_budget  # noqa: E402
 import frontend_response as fe  # noqa: E402
 import numpy as np  # noqa: E402
+import sheet_booth  # noqa: E402
 
 PARTS_MD = ROOT / "docs" / "hardware" / "parts.md"
 HEADER_LINES = 12
@@ -93,3 +97,52 @@ def test_parts_md_quotes_the_usb_pair_as_computed():
     missing = [line for line in usb_impedance.report() if f"    {line}" not in text.splitlines()]
     assert not missing, f"parts.md does not quote: {missing}"
     assert 80 <= usb_impedance.usb_pair()["zdiff"] <= 100
+
+
+def _ohms(value: str) -> float:
+    return float(value[:-1]) * 1000 if value.endswith("k") else float(value)
+
+
+def _leak_edges(string=sheet_booth.BUTTON_STRING, spread: float = 0.0, offset_v: float = 0.0):
+    """The leaks from the button's wire to ground between which the released button reads pressed: (the least, the
+    greatest) of the lower edge and of the upper, over every corner of the parts' `spread` and the offset."""
+    parts = [_ohms(v) for v in (sheet_booth.BUTTON_PULLUP, sheet_booth.BUTTON_SERIES, sheet_booth.BUTTON_ACROSS, *string)]
+    lower, upper = [], []
+    for corner in itertools.product(sorted({1 - spread, 1 + spread}), repeat=len(parts)):
+        pull, series, across, *s = (v * c for v, c in zip(parts, corner))
+        for off in {-offset_v / 3.3, offset_v / 3.3}:
+            for edges, k in ((lower, s[3] / sum(s) + off), (upper, (s[2] + s[3]) / sum(s) + off)):
+                edges.append(1 / (1 / (pull * k / (1 - k)) - 1 / (series + across)))
+    return (min(lower), max(lower)), (min(upper), max(upper))
+
+
+def test_the_buttons_leak_range_is_what_the_documents_say():
+    """330 ohm to 3.3 kOhm, 305 ohm to 3.6 kOhm at the worst (hardware review 7, I-1): ARITH from the values drawn."""
+    (low, _), (high, _) = _leak_edges()
+    assert round(low, -1) == 330 and round(high, -2) == 3300
+    (low, _), (_, high) = _leak_edges(spread=0.015, offset_v=0.002)
+    assert 305 <= low <= 315 and 3500 <= high <= 3600
+    for name in ("docs/hardware/parts.md", "docs/bring-up.md", "docs/superpowers/specs/2026-12-19-wl-xhub-design.md",
+                 "docs/asks/button-contact.md"):
+        text = " ".join((ROOT / name).read_text(encoding="utf-8").replace("Ω", "ohm").replace("kOhm", "kohm").split())
+        for figure in ("330 ohm", "3.3 kohm", "305 ohm", "3.6 kohm"):
+            assert figure in text, (name, figure)
+        for old in ("314 ohm to 2.2", "0.3 to 2.2"):
+            assert old not in text, (name, old)
+
+
+def test_the_narrower_window_of_button_contact_md():
+    """Its option (b): R907 to R910 as 1.24k, 5.76k, 1.0k, 2.0k (ARITH)."""
+    window = ("1.24k", "5.76k", "1.0k", "2.0k")
+    (low, _), (high, _) = _leak_edges(window)
+    assert round(low, -1) == 600 and round(high, -2) == 1100
+    (low, _), (_, high) = _leak_edges(window, spread=0.015, offset_v=0.002)
+    assert 560 <= low <= 570 and 1160 <= high <= 1180
+
+
+def test_the_patch_in_button_contact_md_still_applies():
+    """It is offered as exact, so it must stay so until the choice is made; then this test goes with the patch."""
+    page = (ROOT / "docs/asks/button-contact.md").read_text(encoding="utf-8")
+    [patch] = re.findall(r"^```diff\n(.*?)^```$", page, re.M | re.S)
+    done = subprocess.run(["git", "apply", "--check", "-"], input=patch, cwd=ROOT, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
