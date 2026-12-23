@@ -332,6 +332,65 @@ fn the_self_check_fails_each_thing_a_broken_adc_does() {
     }
 }
 
+/// An ADC whose supply starts to rise at `on_ns` (never, if `None`), answers from half the 14 ms ramp
+/// and has settled at its end; its clock moves 10 µs a look at it. `resets` holds each try's time.
+struct SimAdc {
+    t: u64,
+    on_ns: Option<u64>,
+    ramp_ns: u64,
+    resets: Vec<u64>,
+}
+
+impl SimAdc {
+    fn new(on_ns: Option<u64>) -> Self {
+        SimAdc { t: 7_000_000, on_ns, ramp_ns: 14_000_000, resets: Vec::new() }
+    }
+}
+
+impl selfcheck::Bench for SimAdc {
+    fn now_ns(&mut self) -> u64 {
+        self.t += 10_000;
+        self.t
+    }
+    fn reset_and_look(&mut self) -> Seen {
+        self.resets.push(self.t);
+        self.t += 40_000;
+        match self.on_ns {
+            Some(on) if self.t >= on + self.ramp_ns / 2 => good(),
+            _ => Seen::default(),
+        }
+    }
+}
+
+#[test]
+fn the_start_up_check_waits_for_the_supply_before_the_first_reset() {
+    let mut adc = SimAdc::new(Some(0));
+    let t0 = adc.t;
+    assert_eq!(selfcheck::start(&mut adc), Ok(2));
+    assert!(adc.resets[0] - t0 >= 100_000_000, "{:?}", adc.resets);
+}
+
+#[test]
+fn the_start_up_check_passes_an_adc_whose_supply_comes_up_late() {
+    // Every start of the ramp from before the first try to 0.4 s: the check passes, and the last
+    // reset came after the supply had settled (SBAS642A §8.4.1.6), wherever the ramp fell.
+    for on_ms in 0..400 {
+        let mut adc = SimAdc::new(Some(on_ms * 1_000_000));
+        let got = selfcheck::start(&mut adc);
+        assert!(got.is_ok(), "supply at {on_ms} ms: {got:?}");
+        let last = *adc.resets.last().unwrap();
+        assert!(last >= on_ms * 1_000_000 + adc.ramp_ns, "supply at {on_ms} ms: last reset at {last} ns");
+    }
+}
+
+#[test]
+fn the_start_up_check_gives_up_on_an_adc_that_never_answers() {
+    let mut adc = SimAdc::new(None);
+    assert_eq!(selfcheck::start(&mut adc), Err(Fail::BusyNeverRose));
+    assert_eq!(adc.resets.len(), selfcheck::ATTEMPTS as usize);
+    assert!(adc.resets.windows(2).all(|w| w[1] - w[0] >= selfcheck::GAP_NS));
+}
+
 fn shared() -> Shared {
     Shared {
         battery: BatteryReport { bay_mv: [7400, 8100], charge_pct: [55, 0xFF], bits: 0x0103 },

@@ -16,7 +16,8 @@
 //! sheet §12.6, p. 1012); channel 2 copies each frame, once, into `link_tx`'s TX FIFO ("queued by
 //! firmware each frame", Call 12).
 //!
-//! **Core 0** resets the ADS8588S and checks it (`xhub_fw::selfcheck`, reason 5), reads the unit
+//! **Core 0** waits for the ADC's supply, resets the ADS8588S and checks it, with retries
+//! (`xhub_fw::selfcheck::start`, reason 5), reads the unit
 //! block (Call 9), starts the machines, then for each tick word: locates its conversion
 //! (`front::Assoc`), waits for its records (reason 4 past `RECORD_WAIT_NS`), builds the samples
 //! (`front::Front`) and the frame (`Hub::on_tick`, commands included, Call 19), and queues it.
@@ -197,6 +198,21 @@ mod hub {
         unsafe { core::ptr::write_volatile(PIO1_TXF1 as *mut u32, b as u32) };
     }
 
+    /// The start-up check's view of the board: the timer, and the ADC on plain GPIO.
+    struct OnBoard<N, L> {
+        now: N,
+        look: L,
+    }
+
+    impl<N: FnMut() -> u64, L: FnMut() -> Seen> selfcheck::Bench for OnBoard<N, L> {
+        fn now_ns(&mut self) -> u64 {
+            (self.now)()
+        }
+        fn reset_and_look(&mut self) -> Seen {
+            (self.look)()
+        }
+    }
+
     #[hal::entry]
     fn main() -> ! {
         let mut pac = hal::pac::Peripherals::take().unwrap();
@@ -230,46 +246,50 @@ mod hub {
         let mut sclk = hub_gpio!(pins, ADC_SCLK).into_push_pull_output_in_state(PinState::High);
         let mut busy = hub_gpio!(pins, ADC_BUSY).into_floating_input();
         let mut frst = hub_gpio!(pins, ADC_FRSTDATA).into_floating_input();
-        let seen = {
-            let cyc = cortex_m::peripheral::DWT::cycle_count;
-            let ns = |c: u32| (c as u64 * 1_000_000_000 / SYS_CLK_HZ as u64) as u32;
-            let _ = reset.set_high();
-            cortex_m::asm::delay(150); // 1 µs, against tPH_RST's 50 ns
-            let _ = reset.set_low();
-            cortex_m::asm::delay(150 * 30); // 30 µs, against tD_RSTCN's 25 µs
-            let t0 = cyc();
-            let _ = convst.set_high();
-            cortex_m::asm::delay(8); // about 53 ns, against tPH_CN's 25 ns
-            let _ = convst.set_low();
-            let mut s = Seen::default();
-            while ns(cyc().wrapping_sub(t0)) <= BUSY_RISE_NS {
-                if busy.is_high().unwrap_or(false) {
-                    s.busy_rose_ns = Some(ns(cyc().wrapping_sub(t0)));
-                    break;
+        // Core 1 has not started, so neither has the watchdog: the wait for the supply feeds nothing.
+        let adc_ok = selfcheck::start(&mut OnBoard {
+            now: || now_ns(&timer),
+            look: || {
+                let cyc = cortex_m::peripheral::DWT::cycle_count;
+                let ns = |c: u32| (c as u64 * 1_000_000_000 / SYS_CLK_HZ as u64) as u32;
+                let _ = reset.set_high();
+                cortex_m::asm::delay(150); // 1 µs, against tPH_RST's 50 ns
+                let _ = reset.set_low();
+                cortex_m::asm::delay(150 * 30); // 30 µs, against tD_RSTCN's 25 µs
+                let t0 = cyc();
+                let _ = convst.set_high();
+                cortex_m::asm::delay(8); // about 53 ns, against tPH_CN's 25 ns
+                let _ = convst.set_low();
+                let mut s = Seen::default();
+                while ns(cyc().wrapping_sub(t0)) <= BUSY_RISE_NS {
+                    if busy.is_high().unwrap_or(false) {
+                        s.busy_rose_ns = Some(ns(cyc().wrapping_sub(t0)));
+                        break;
+                    }
                 }
-            }
-            while s.busy_rose_ns.is_some() && ns(cyc().wrapping_sub(t0)) <= BUSY_FALL_NS {
-                if busy.is_low().unwrap_or(false) {
-                    s.busy_fell_ns = Some(ns(cyc().wrapping_sub(t0)));
-                    break;
+                while s.busy_rose_ns.is_some() && ns(cyc().wrapping_sub(t0)) <= BUSY_FALL_NS {
+                    if busy.is_low().unwrap_or(false) {
+                        s.busy_fell_ns = Some(ns(cyc().wrapping_sub(t0)));
+                        break;
+                    }
                 }
-            }
-            let _ = cs.set_low();
-            cortex_m::asm::delay(4);
-            s.frstdata_at_cs = frst.is_high().unwrap_or(false);
-            for i in 1..=64 {
-                let _ = sclk.set_low();
-                cortex_m::asm::delay(8);
-                if i == 16 {
-                    s.frstdata_after_16 = frst.is_high().unwrap_or(true);
+                let _ = cs.set_low();
+                cortex_m::asm::delay(4);
+                s.frstdata_at_cs = frst.is_high().unwrap_or(false);
+                for i in 1..=64 {
+                    let _ = sclk.set_low();
+                    cortex_m::asm::delay(8);
+                    if i == 16 {
+                        s.frstdata_after_16 = frst.is_high().unwrap_or(true);
+                    }
+                    let _ = sclk.set_high();
+                    cortex_m::asm::delay(8);
                 }
-                let _ = sclk.set_high();
-                cortex_m::asm::delay(8);
-            }
-            let _ = cs.set_high();
-            s
-        };
-        let adc_ok = selfcheck::judge(&seen).is_ok();
+                let _ = cs.set_high();
+                s
+            },
+        })
+        .is_ok();
 
         // The unit block (Call 9), read once.
         // SAFETY: 32 bytes of the flash's last sector, mapped by XIP and never written while
