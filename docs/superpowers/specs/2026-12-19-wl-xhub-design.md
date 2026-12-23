@@ -59,7 +59,7 @@ out, clock from outside (Brain Products BrainAmp MR with its SyncBox; TDT PZ5. M
 - Eight channels, all at the full frame rate (50,000 frames/s), all sampled at one instant per frame:
   mic 1, mic 2, Shook, joystick X, joystick Y, photodiode 1 waveform, photodiode 2 waveform, ambient
   light (PI, 2026-12-19).
-- Two monkey inputs in the booth, a **lever** and a **button**, on a booth connector, each sent as
+- Two monkey inputs in the booth, a **lever** and a **button**, on a booth connector each, each sent as
   one bit per frame with its own "not measured" bit (PI, 2026-12-19, via wl-sync; §5.6, §8.8). The
   **lever is a position sensor** (a potentiometer or a Hall sensor; the part is not chosen): its
   position is a ninth channel, **channel 8**, at the full frame rate, and its pressed bit is derived
@@ -281,7 +281,7 @@ phantom feed and its sense").
   4-bit counter at 0), and the reading before it stands. After four turns with no new conversion the hub
   configures the sensor again **[call]**.
 
-### 5.6 Lever and button (booth connector)
+### 5.6 Lever and button (booth connectors)
 - **Decided (PI, 2026-12-19, via wl-sync):** the monkey's lever and button enter at the hub, on a
   booth connector, and travel in the frame's digital word (§8.8), one state bit and one "not
   measured" bit each. **The lever: "Position + pressed bit"** (PI, 2026-12-19, via wl-sync). It has
@@ -327,11 +327,12 @@ phantom feed and its sense").
   mid-span, **16384** (2.5 V), and hysteresis 5 % of the span, **1638** (0.25 V; ARITH: 0.05 × 32768 =
   1638.4); a 0 in the block means these. Both are to be set again once a real lever's travel is
   measured.
-- **The connector [call]:** one locking connector on the hub's face (§10). For the lever: the
+- **The connectors: two locking, sealed sockets on the hub's face (§10), one for each input** (the PI, 2026-12-23: "Two sockets (Recommended)"), of two kinds that do not fit each other.
+  One header on the board feeds both. For the lever: the
   sensor's supply, that supply's sense, its position output, a return, and a **presence pin**. For the button: the switch
   contact, a return, and a presence pin. The button's presence wire joins its return at
-  the switch; the lever's presence and sense wires join its return and its supply at the sensor. One plug carries both inputs, or one. No plug means **not measured**. A presence pin per input is
-  this document's [call], so a plug that carries one input leaves the other not measured.
+  the switch; the lever's presence and sense wires join its return and its supply at the sensor. No plug means **not measured**. A presence pin per input is
+  this document's [call], so either plug can be out while the other input stays measured.
 - **A failure of the booth's cable reads as not measured, but for the cases under "Not covered" [call]** (§2; the final review's finding 1). The first circuit pulled
   both inputs up to a supply the cable carries, through a current-limited switch whose fault output waits 3 to 11 ms (SLVS841G
   p.7). A shorted or dead supply took the pull-ups down with it and read as a press for that long. **Two ways out were weighed.**
@@ -368,8 +369,10 @@ phantom feed and its sense").
       lever is at 33 to 58 % of its supply, a release below that. The circuit cannot see it, so **the harness must
       not let it happen: the button's three wires and the lever's five run in two cables, each with its own jacket and its own
       shield** (parts.md, "The two booth cables"). A cut or crushed cable then meets a grounded shield first, which reads as not measured.
-      **What the cables cannot stop: the two share one plug, and water inside it can still join pins 2 and 9, or pin 2 and the lever's 5 V (a film of 0.55 to
-      2.2 kΩ): a false press.** Two plugs would end that, with no change of the board (parts.md, "One plug or two"; XH-116).
+      **No plug holds both wires, so water in a plug cannot join them** (nor pin 2 to the lever's 5 V, where a film of 0.55 to 2.2 kΩ would be a press).
+      They still meet at the board's header, inside the case, which is not sealed.
+    - **The button's socket left open and wet** can read as a press (parts.md, "What is left"): an unused socket wears its cap. **A wet lever plug** can shift the lever's
+      position without a flag; by how much depends on the sensor, which is not chosen.
     - A joint that opens the button's wire for only a microsecond or two, on a sample, could by calculation show the pressed level without its
       flag: one press of one lockout. Not simulated.
 - **The input circuit's values** are in `docs/hardware/parts.md`. Each line has a series resistor and ESD protection at the
@@ -857,8 +860,8 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
 - **[call] The wall crossing** is chosen at the first install: either continuous fiber through a
   waveguide tube (no break in the run) or a bulkhead coupler at the wall (adds a coupler's loss).
   Either way test L1 checks the link as installed. Connectors on one face: 2 × XLR female (mics), 5 × BNC (Shook, joystick X,
-  joystick Y, PD1, PD2), one locking connector for the ambient sensor cable, one locking booth
-  connector for the lever and button (§5.6), 2 Versatile Link ports,
+  joystick Y, PD1, PD2), one locking connector for the ambient sensor cable, two locking booth
+  sockets, one for the lever and one for the button (§5.6), 2 Versatile Link ports,
   2 ST ports; the two NP-F bays reachable without moving the box.
 - **No light toward the animal:** no indicator LEDs on faces the animal or the sensors can see; any
   status light is on the rear and switchable off. The fiber transmitters are enclosed.
@@ -911,7 +914,7 @@ the power being the fills (Task 15d).
 | Any other fault of the lever's cable, sensor or supply (§5.6) | `0x8000` on ch 8, reason 2; bit 8 set, bit 0 sent 0 (§8.8) | lever position ≤ −4.90 V |
 | The button's cable shorted to ground or 5 V, or broken (§5.6) | bit 9 set, bit 1 sent 0 (§8.8) | the button's not-measured level |
 | A wet film from the button's wire to ground, 330 Ω to 3.3 kΩ (§5.6, "Not covered") | nothing: bit 1 stays 0 while the button is held down | released: **a real press is hidden**, not flagged |
-| The button's contact closing badly, or its wire on the lever's position wire or 5 V, by water in the plug they share (§5.6, "Not covered") | bit 1 set, bit 9 clear | pressed: **a press that nobody made**, not flagged; steady, from a bad contact |
+| The button's contact closing badly, or its wire on the lever's position wire or 5 V, by damage to both cables or liquid inside the case; or its open socket wet (§5.6, "Not covered") | bit 1 set, bit 9 clear | pressed: **a press that nobody made**, not flagged; steady, from a bad contact |
 
 **With the hub or a fiber down, the chair reads still.** wl-sync's board drives its motion comparator
 from the Shook's channel, and the −5.0 V sentinel is below any stillness threshold, so the comparator

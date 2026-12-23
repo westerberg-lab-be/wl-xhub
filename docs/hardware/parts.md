@@ -911,8 +911,12 @@ moves no fault line.
 - **A contact that closes badly is a steady press**: about 2 kOhm or more in the switch (1954 ohm), as from corrosion, up to one that never closes, or 1.47 to 14.7 kOhm
   in the wire's joints. Nothing flags it; a button that stays pressed is its sign.
 - **The button's wire on the lever's position wire** (2 to 9): the lever's voltage stands there. 1.65 to 2.89 V, a lever at 33 to 58 % of its supply, is a
-  press; 0.41 V up to that, a release; outside, not measured. A film from the button's wire to the lever's 5 V (pins 6, 7) of 0.55 to 2.2 kOhm is a press too. Both take
-  water in the plug the two share.
+  press; 0.41 V up to that, a release; outside, not measured. A film from the button's wire to the lever's 5 V (pins 6, 7) of 0.55 to 2.2 kOhm is a press too.
+  **No plug holds both wires** (the PI's two sockets, 2026-12-23), so water in one cannot do either. They meet only at J901 and its housing, inside the case.
+- **The button's socket wet and open** (its plug out). A film from pin 1 to 3 wet enough to read as "plugged in" (under about 3 kOhm to pull the pin's 10 kOhm below
+  0.8 V, and possibly drier; the pin's threshold is not a figure to rely on) with one of 3.3 to 15.4 kOhm from pin 2 to 3 reads as a press. Keep a cap on an unused socket.
+- **The lever's own wires in a wet lever plug.** A film from the position wire to the supply raises the position, to its return lowers it, and nothing flags it inside 7 to 93 %. Whether that can
+  cross the "pressed" threshold depends on the sensor's output resistance, and the sensor is not chosen (XH-103).
 - Where the lever's ground and the button's touch, nothing is flagged, and nothing reads wrong: a second bond of the grounds, noise only.
 - A supply off by less than 10 % is not flagged, and does not need to be: the position is read as a
   voltage, so it is off by the same part. In general, a wrong wire at a level inside a window is not seen.
@@ -949,22 +953,54 @@ comparator at most, output 125 mV at 4 mA (p.9); delay 100 ns falling, 150 ns ri
 
 ### The booth connector
 
-On the face (Task 15f, review 2's N-4, an engineering call): a Switchcraft EN3P9F26X, a 9-position
-female EN3 panel receptacle with solder cups, bayonet-locking, "Minimum 600 insertion / withdrawal
-cycles" (Switchcraft EN3 new product bulletin 602, 2023-03-23); its panel cut-out Ø15.5 mm with a flat
-at 14.8 mm and a panel up to 0.188 in (4.8 mm), so the case's 2.4 mm circuit-board panel takes it
-(case spec §6). The mating cord plug is an EN3C9M (male, 26 AWG). **Neither was in stock at DigiKey on 2026-12-23: priced at 100 pieces only, 14 weeks**
-(XH-104). The board carries only J901, so another panel connector needs no new board: eight wires are used, none over 31 mA (a
-shorted supply), and any 9-pin connector carries them, sense wire included. All nine pins now have a place; pin 5 is spare. On
-the board, a vertical JST GH 9-pin header, J901 (BM09B-GHS-TBT; its land read, "The land patterns"
-below), behind a room on the front edge kept
-free for the receptacle (`gen_pcb.BOOTH_ROOM` 28 mm wide, `BOOTH_DEPTH` 13 mm deep; the nut's size is
-not in the bulletin, UNVERIFIED); a short harness joins the receptacle's cups to J901, pin n to pin
-n. The receptacle's shell is
-thermoplastic (the bulletin: "Panel connector shells & locking disk: Thermoplastic UL94V-0"), so no
-shell is grounded at the panel. Pins 3 (GND) and 8 (AGND) must never be joined in the cable or the
+**Two sockets on the front panel, one for the button and one for the lever** (the PI, 2026-12-23: "Two sockets (Recommended)"), each locking and
+sealed when mated. Chosen here [call]; stock and prices read at DigiKey on 2026-12-23, each sold singly; **nothing is ordered**:
+
+| | Button, 3 wires | Lever, 5 wires |
+|---|---|---|
+| Panel socket | Tensility 54-00296: M8, A-coded, 3 sockets, solder cups; 480 in stock, $5.23 | Hirose HR30-8R-12S(31): 12 sockets, solder cups, 5 used; 3,244 in stock, $12.48 |
+| Cable plug | Banner BFW-M8M3-4X: M8, 3 pins, screw terminals; 139 in stock, $24.00 | Hirose HR30-8P-12P(71): 12 pins, solder cups; 1,959 in stock, $14.85 |
+| Lock | screwed M8 ring | push-pull, one click |
+| Sealed, mated | the socket IP67 (its drawing); **the plug's own rating was not found: UNVERIFIED** | IP67, 1 m for half an hour (catalog p.1, p.2) |
+| Mating cycles | 1000 at least (the socket's drawing) | 1000 (p.2) |
+| Panel hole | Ø8.1 mm with two flats 7.2 mm apart; panel 4 mm at the most | Ø11.05 mm, 9.25 mm between flats, a key slot 1.35 mm wide reaching 5.45 mm from the center; panel 0.7 to 3 mm (p.9) |
+| Across, behind the panel | nut 10 mm, 11.5 over its corners (ARITH) | nut 13 mm, 15.0 over its corners (ARITH) |
+| Behind the 2.4 mm panel | 7.6 mm, cups included (ARITH) | 6.9 mm, cups included (ARITH) |
+| In front, plug in | Ø14.0 mm | Ø15.5 mm |
+| Cable | Ø3.5 to 5 mm (DigiKey) | Ø6.2 to 7 mm (p.3) |
+| Wire | 24 AWG at the most | cups 0.6 mm inside: 26 AWG or thinner (ARITH) |
+| Cap for an unused socket | Tensility 55-00185, IP67 on a matching socket; 405 in stock, $2.32 | Hirose HR30-7R-C(31) (its table names the 8R-12S; it replaces the socket's gasket); 979 in stock, $2.85 |
+
+Read: Tensility's drawings 54-00296 rev A (2021-08-26) and 55-00185 rev A (2023-02-02), Banner's drawing 234956 rev A, and Hirose's HR30 catalog (2004-06, DigiKey's copy;
+Hirose's own site refused the fetch, so a newer issue is UNVERIFIED). No part has been held in the hand.
+
+- **They cannot be swapped:** one is an 8 mm screw thread with three contacts, the other an 11.5 mm push-pull shell. Both hub sides are sockets, so no live
+  contact stands out.
+- **Rejected:** the Switchcraft EN3P9F26X and EN3C9M26X, drawn until now (one 9-pin pair; priced at 100 pieces only, 14 weeks). Hirose's smaller HR30-6R-3P for the button:
+  its panel is 2 mm at the most, ours is 2.4.
+- **They fit the room the board keeps** (`gen_pcb.BOOTH_ROOM` 28 mm wide, `BOOTH_DEPTH` 13 mm deep) if they are staggered: 13 mm apart sideways and 11 mm in height, 17 mm between centers, 26.3 mm
+  wide over both nuts (ARITH; the places are in the case design, §6).
+
+**One header feeds both.** On the board, J901 stays as drawn: a vertical JST GH 9-pin header (BM09B-GHS-TBT; its land read, "The land patterns"
+below), behind the room. One housing, GHR-09V-S, plugs onto it, and its wires leave as two sleeved bundles: pins 1, 2 and 3 to the button's
+socket, pins 4, 6, 7, 8 and 9 to the lever's. Pin 5 stays empty. The lever's socket stands on pin 9's side, the button's on pin 1's, so the
+bundles do not cross. Eight wires, none over 31 mA (a shorted supply).
+
+| J901 | Signal | Button's socket (M8 contact) | Lever's socket (HR30 contact) |
+|---|---|---|---|
+| 1 | button presence | 1 | - |
+| 2 | button contact | 4 | - |
+| 3 | button return | 3 | - |
+| 4 | lever presence | - | 3 |
+| 6 | lever supply | - | 11 |
+| 7 | lever supply sense | - | 12 |
+| 8 | lever return | - | 5, joined to 2 and 4 |
+| 9 | lever position | - | 1 |
+
+The lever's return sits on all three neighbors of the position contact (1), in the socket and in the plug, so that a film from the supply meets
+the return first [call]. HR30 contacts 6 to 10 stay empty. Pins 3 (GND) and 8 (AGND) must never be joined in a cable or the
 device it serves: that would bond the two grounds a second time, outside the star point (review 2's
-N-12).
+N-12). The M8 socket's shell is nickel-plated brass, on none of its contacts by its drawing (check it with a meter), and sits in the panel's copper-free ring; the HR30's is plastic, its nut and washer metal.
 
 #### Booth connector pinout
 
@@ -980,53 +1016,47 @@ N-12).
 | 8 | lever return | `AGND` |
 | 9 | lever position | `LEVER_POS` |
 
-The hub has one booth socket, so one plug carries both inputs, or one of them (XH-116), each on a cable of its own (below). The button's cable joins pin 1 to pin 3 at the switch. The lever's pins 4 and 7 run to the sensor and join pins 8 and 6 there. The order (Task
+This is J901's pin-out; "One header feeds both" above gives each wire's contact on the panel. The button's cable joins pin 1 to pin 3 at the switch. The lever's pins 4 and 7 run to the sensor and join pins 8 and 6 there. The order (Task
 15e, review I-5): the digital pins at the header's right end (pin 1 is rightmost as it stands, turned
 180 degrees, on the front edge), the analog pins at its left, the spare between them; the ground split
 runs under the spare, so no line of either side crosses it at the front. The header's two solder tabs
-are on no net, one over each ground. **This pin-out replaces the 8-pin one: a cable made to the old one must not be used.**
+are on no net, one over each ground. **This pin-out replaces the 8-pin one: a cable or harness made to the old one must not be used.**
 
 **The two booth cables** (hardware review 7, I-2). A short from pin 2 to pin 9 is the one fault between two wires that no comparator sees, so the
 harness is built to keep those wires apart:
 1. **Two cables, each with its own outer jacket and its own shield round its wires.** The button's holds pins 1, 2 and 3; the lever's holds 4, 6, 7, 8
    and 9. Never all eight in one jacket, and never the two in one common shield instead of two.
-2. **Each shield is joined at the hub's plug only, to its own cable's return:** the button's to pin 3, the lever's to pin 8. Neither touches the
-   other, the plug's shell or metal in the booth: that would join pins 3 and 8 (review 2's N-12).
-3. **In the plug, in the panel socket and in the harness to J901,** where the jackets end, pin 2's cup and pin 9's each wear a sleeve, and the wires
-   run as two bundles, 1 to 3 and 4 to 9, each in a sleeve. Pins 2 and 9 must not be neighbors in the panel connector: read its insert before it is
-   bought (the EN3's was not read, UNVERIFIED; XH-104). If they are, choose another connector.
-4. The plug and the button's housing are sealed against liquid.
+2. **Each shield is joined at its own hub plug only, to its own cable's return:** the button's to pin 3, the lever's to pin 8. Neither touches the
+   other, a plug's shell or metal in the booth: that would join pins 3 and 8 (review 2's N-12).
+3. **Each cable has its own plug.** Inside the case, where one housing holds all eight wires, pin 2's wire and pin 9's leave in separate sleeved bundles; on J901 they stand 8.75 mm apart, with
+   six pins between.
+4. Both plugs, both sockets and the button's housing are sealed against liquid, and an unused socket wears its cap.
 
 *Why this and not a spare wire or a stronger jacket:* in one jacket, a crush, a cut or a chewed cable can press wire 2 on wire 9 with nothing between. With
 two shields the button's wire meets its own grounded shield first, and so does the position wire: each is a short to ground, which reads as not
-measured. It would take both cables damaged at one place, through both shields, with neither wire touching a shield. *What it does not do:* water inside
-a plug the two share can still bridge pins 2 and 9. Two separate plugs (the split of XH-116) end that too. *What it costs:* a second thin shielded cable; no
+measured. It would take both cables damaged at one place, through both shields, with neither wire touching a shield. *What it costs:* a second thin shielded cable; no
 change of the board. The shield adds to the 500 pF a wire may have.
 
-**One plug or two.** The button and the lever do share a plug: the board has one 9-pin header (J901) and the panel one socket, so all eight wires pass one
-connector. To give each its own **takes no change of the board**:
-- two panel sockets, one for pins 1 to 3 and one for pins 4 and 6 to 9, of different kinds, so that neither plug fits the other's socket, each locking and sealed;
-- a harness that splits behind the panel: one GHR-09V-S housing on J901, two sleeved bundles, one to each socket. Inside the case it stays dry;
-- a second cut-out in the front panel, which is not generated or ordered yet (XH-072, XH-118). The room kept free behind it is 28 mm wide, so the two fit there only if each,
-  its nut included, is under about 13 mm across (ARITH); otherwise the second goes elsewhere on the panel. No socket is chosen or read (XH-104, XH-116);
-- nothing in the firmware or the link: each input has its own presence pin already, so either can be unplugged alone.
+**Two sockets: what that ends, and what it does not** (ARITH; nothing measured).
+- **Ended:** the two false presses that water made by joining the button's wire to a wire of the lever's in a plug they shared. In the button's plug, pin 2 meets
+  only pins 1 and 3, both on ground there, and no film to ground is a press.
+- **Ended:** pulling one plug no longer takes the other input away. Firmware and link need nothing: each input has its own presence pin.
+- **Left, from water:** a wet button plug can still **hide** a real press (330 ohm to 3.3 kOhm). Water that stays can **corrode** its contacts, and
+  1.47 to 14.7 kOhm in a joint is a steady press. The button's socket left open and wet can read as a press ("What is left"): hence the cap. A wet lever plug can shift the lever's position.
+- **Left, not from water in a plug:** a bad contact in the switch, a knock that opens it, both cables damaged at one place, or liquid inside the case, on J901. The case is not sealed.
 
 **The harness's parts** (Task 15g, hardware review 3's M-16; bought with the case, not by PCBWay,
-whose BOM is the board's): the Switchcraft EN3P9F26X receptacle (bulletin 602 above); JST's GH
-housing GHR-09V-S and nine crimp contacts SSHL-002T-P0.2 for 26 to 30 AWG (JST's GH sheet, p.2 and p.3), or nine pre-crimped
-GH leads; 26 AWG stranded wire, nine
-conductors in the two sleeved bundles above, about 60 mm from the panel to J901 (the booth room's 13 mm depth plus the header's
-offset, ARITH, to be drawn with the harness); heat-shrink over each solder cup. The room behind
-the panel is 13 mm deep against the receptacle's 11.8 mm body behind it (review 3's figure) plus
-the shrunk cups, so the harness leaves the cups sideways. The nut's size, and so the room's
-clearance round it, is UNVERIFIED (XH-079).
+whose BOM is the board's): the two panel sockets above; JST's GH
+housing GHR-09V-S and eight crimp contacts SSHL-002T-P0.2 for 26 to 30 AWG (JST's GH sheet, p.2 and p.3), or eight pre-crimped
+GH leads; 26 AWG stranded wire in the two sleeved bundles above, about 60 mm from the panel to J901 (the booth room's 13 mm depth plus the header's
+offset, ARITH, to be drawn with the harness, XH-079); heat-shrink over each solder cup. The deeper socket reaches 7.6 mm behind the panel, so 5.4 mm of the room is left for the
+wires to turn (ARITH).
 
-**Why both grounds stay on the plug** (review 3's M-20, kept): the lever is read against AGND
+**Why both grounds reach the booth** (review 3's M-20, kept): the lever is read against AGND
 (pin 8), its position an analog channel, while the button returns to GND (pin 3); dropping either
 would send one device's return through the other ground and the star point's strap. The rule that
 keeps them apart is the cable's: no device or cable may join pins 3 and 8 (review 2's N-12), and the
-booth cable's drawing marks it. A keyed split (two connectors) costs a second panel hole and was not
-taken.
+booth cable's drawing marks it. Since 2026-12-23 each return has its own plug.
 
 ### ESD2CAN24-Q1 (SLVSFW5D)
 
@@ -1462,7 +1492,7 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
   PCBWay drills 0.15 mm); copper 0.5 mm from the edge (PCBWay asks 0.3 mm).
 - **The hub** (258 x 115 mm since Task 15f, 245 mm before; six layers; the PI's ruling of 2026-12-19,
   "Go straight to 6 layers"; Task 15c). The 13 panel connectors on the front edge, mating faces at its
-  line, left to right: XLR J701-J702, BNC J801-J805, the booth's EN3 receptacle (on the panel, not the
+  line, left to right: XLR J701-J702, BNC J801-J805, the booth's two sockets (on the panel, not the
   board: a room 28 mm wide and 13 mm deep kept free for it, its harness header J901 just behind),
   the ambient cable's RJ45 J1001, the Versatile Link pair U401-U402, the ST transmitters U503-U504; the
   outline and these positions are Task 15's. The fiber transmitters are housed parts; their light

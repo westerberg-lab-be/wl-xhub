@@ -471,20 +471,19 @@ def _refkey(ref: str):
 # face); the Versatile Link's housing before its nose (F.Fab, x = 9.4); the ST port's body front
 # (x = 8.89, AV02-0176EN p.10: the thread leaves the face beyond pins 5 to 8). BOOTH_FACE is not a
 # part on the board but the booth's room (below).
-BOOTH_FACE = "EN3"
+BOOTH_FACE = "BOOTH"
 HUB_FRONT = [("J701", 90, 12.7), ("J702", 90, 12.7), ("J801", 0, 12.7), ("J802", 0, 12.7),
              ("J803", 0, 12.7), ("J804", 0, 12.7), ("J805", 0, 12.7), (BOOTH_FACE, None, None),
              ("J1001", 0, 8.0), ("U401", 90, 9.4), ("U402", 90, 9.4), ("U503", 90, 8.89),
              ("U504", 90, 8.89)]
 HUB_FRONT_GAP = 2.0
 HUB_H = 115.0
-# The booth's face connector (Task 15f, review 2's N-4): a Switchcraft EN3P9F26X, a 9-way bayonet-locking
-# panel receptacle rated for 600 mating cycles (EN3 bulletin 602, 2023-03-23), mounted in the front
-# panel above the board and wired by a short harness to J901, a vertical JST GH header behind it. The
-# board keeps the receptacle's room along the front edge free: BOOTH_ROOM wide (its 28 mm across its
-# panel nut and a margin [call]; the nut's size is not in the bulletin, UNVERIFIED) and BOOTH_DEPTH
-# deep (its 11.8 mm behind the panel's inner face, the bulletin's 21 mm body less its 13.5 mm thread
-# plus its 4.3 mm cups, and a margin [call]). J901 stands behind that room, its pin 5 on the split.
+# The booth's two face sockets, the button's and the lever's (the PI, 2026-12-23; parts.md, "The booth
+# connector"), are mounted in the front panel above the board and wired by one short harness to J901, a
+# vertical JST GH header behind them. The board keeps their room along the front edge free: BOOTH_ROOM
+# wide and BOOTH_DEPTH deep, sized in Task 15f for one Switchcraft EN3 (review 2's N-4) and kept: the two,
+# staggered, take 26.3 mm over their nuts and 7.6 mm behind the panel (ARITH, case design section 6).
+# J901 stands behind that room, its pin 5 on the split.
 BOOTH_ROOM = 28.0
 BOOTH_DEPTH = 13.0
 BOOTH_WINDOWS = (128.0, 30.0, 0)  # the lever's comparators (U903), in the room behind the TIA

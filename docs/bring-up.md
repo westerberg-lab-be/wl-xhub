@@ -54,7 +54,7 @@ Bench supply with a current limit, its output floating from earth; a second one 
 microamperes. Scope, 200 MHz or more, with short ground springs (the bandwidth is the builder's call: the shortest
 pulse is 27 ns). An electronic load that sinks up to 20 mA (step 5.12). Signal generator to 100 kHz. Calibrated DC source, 0 to 5 V, good to 0.2 mV (a tenth of A3's limit,
 the builder's call). SWD debug probe. The stand-in: a Pico 2 on its adapter board. Two 1 mm plastic fibers with
-Versatile Link plugs; two 50/125 µm glass fibers with ST plugs. One booth plug that carries a lever and a button, since the hub has one booth socket (XH-116). The
+Versatile Link plugs; two 50/125 µm glass fibers with ST plugs. The harness from J901 to the two booth sockets, and two booth plugs: one that carries a lever, one that carries a button. The sockets stay loose on the bench until the front panel is made. The
 ambient sensor's board and its cable. From stage 3: two battery packs and the fused battery cable (XH-073).
 
 ### Where to probe
@@ -103,24 +103,24 @@ pins 2 and 3 minus, pin 4 bay B plus.
 **0.3 Check the cables you made.**
 - **Old booth cables must not be used.** J901 has nine pins since the booth pass (2026-12-23) and its pin-out is new. A cable or
   harness made to the 8-pin one puts wires on the wrong pins: cut its plug off, so that nobody can plug it in.
-- *Do:* the booth cable, wire by wire, against the pin-out in parts.md ("The booth connector"): pins 1 to 4 and 6 to 9, pin 5 empty.
-  Booth plug: pin 3 to pin 8. Each microphone cable: pin 1 to the plug's shell. The harness from the booth
-  receptacle to J901: pin n to pin n (XH-079). The battery lead against J101's pins above (XH-022).
+- *Do:* the two booth cables and the harness, wire by wire, against both tables in parts.md ("The booth connector"). Pin numbers here and below are J901's; the first table gives
+  each one's contact in its plug. Button's plug: J901's pins 1 to 3. Lever's: 4 and 6 to 9. With both cables plugged into the harness and the harness off J901: pin 3 to pin 8. Each microphone cable: pin 1 to the plug's shell. The harness (XH-079): pin 5 empty, two
+  sleeved bundles, and HR30 contacts 2, 4 and 5 joined. The battery lead against J101's pins above (XH-022).
 - *Good:* 3 to 8 open, and pin 1 to shell open. Either join would tie two grounds together a second time
   (parts.md, "Grounding and the case"). Every harness wire goes to its own number.
-- *Then the booth cable's devices, still cold and out of the hub, meter on the plug* [calc, 1 % parts]:
+- *Then the booth's devices, still cold, both cables plugged into the harness, the harness off J901, meter on its housing* [calc, 1 % parts]:
 
   | Pins | Good | If not |
   |---|---|---|
   | 2 to 3, button up | 732 Ω, steady while you tap the housing | 6.63 kΩ: the switch's normally open contact was wired; the button would read as held down. Near 0: the 732 Ω is bridged. Between the two, or wandering: a bad contact or joint |
   | 2 to 3, button down | 6.63 kΩ | 5.9 kΩ: the 732 Ω is missing or bridged. Open: no resistor across the contact, and every press will read "not measured" |
   | 1 to 3; 4 to 8; 6 to 7 | under 5 Ω each | the join at the switch or the sensor is missing |
-  | 2 to each of 4, 6, 7, 8 and 9 | open (over 1 MΩ), also while you bend the cable and squeeze the plug | **2 to 9 matters most: the hub cannot see that short, and it reads as presses** |
-  | the button's shield to 3, the lever's to 8 | under 5 Ω each | join it at the hub's plug |
-  | one shield to the other; each to the plug's shell | open | it ties the two grounds together |
+  | 2 to each of 4, 6, 7, 8 and 9 | open (over 1 MΩ), also while you bend the cables and squeeze the plugs | **2 to 9 matters most: the hub cannot see that short, and it reads as presses** |
+  | the button's shield to 3, the lever's to 8 | under 5 Ω each | join it at its own hub plug |
+  | one shield to the other; each to either plug's shell | open | it ties the two grounds together |
 
-- *And look:* the button's two resistors sit **on the terminals of its normally closed contact**, not further down the cable. The button's three wires and the lever's five are in **two cables, each with its own jacket and shield**; pins 2 and 9 are sleeved
-  and not neighbors in the plug (parts.md, "The two booth cables"). One jacket for all eight: do not use the cable.
+- *And look:* the button's two resistors sit **on the terminals of its normally closed contact**, not further down the cable. The button's three wires and the lever's five are in **two cables, each with its own jacket, shield and plug** (parts.md, "The two booth cables"). Neither plug goes into the other's
+  socket: try it. One jacket for all eight: do not use the cable.
 - *If not:* rewire it before it meets the hub.
 
 ---
@@ -273,7 +273,7 @@ Still on the bench supply, 8.4 V and 0.5 A.
 - *Also:* record 60 s with `--test a4`, the largest stream. No `lost` count shows that the stand-in keeps up.
 
 **2.9 Every tick finds its own sample** (XH-043).
-- *Do:* with the booth plug in, lever and button both wired, record 60 s with `--test a6`, ten times. Run `slow.py` on each.
+- *Do:* with both booth plugs in, record 60 s with `--test a6`, ten times. Run `slow.py` on each.
 - *Good:* sub-slots 20 and 21 never show a 4 in any digit for channels 2 to 6, and sub-slot 27 none for channel 8.
   Reason 4 means a tick had no sample.
 - *If not:* count how often. The firmware's timing needs work before stage 3.
@@ -333,11 +333,11 @@ Still on the bench supply, 8.4 V and 0.5 A.
 - *If not:* a restart while a line is held: a transfer has no end. Any other channel lost: stop, and tell the firmware's builder.
 
 **2.16 A converter that stops** (XH-110).
-- *Do:* the booth plug in, lever and button both wired. With the debugger, on the running hub, clear bit 0 of the register at `0x50300000` (PIO1 CTRL: the state
+- *Do:* both booth plugs in. With the debugger, on the running hub, clear bit 0 of the register at `0x50300000` (PIO1 CTRL: the state
   machine that reads the ADC). Press and release the button ten times while you record 20 s with `--test a6`.
 - *Good:* every channel of the ADC reads "not measured", reason 4, the lever too. **The button follows your hand** and is never
   "not measured". Then, still stopped, record again with the breakout of 5.6 in the button's wires: short pin 2 to 3, and open pin 2. Each reads "not
-  measured", never a press. Pull the plug: both inputs do.
+  measured", never a press. Pull each plug: its own input does.
 - *If not:* a button that stays where it was, or a press you did not make: stop. That is a made-up press or a lost one.
 
 ---
@@ -370,7 +370,7 @@ Still on the bench supply, 8.4 V and 0.5 A.
 - *If not:* more means a leak on VBUS. Never leave a pack in this hub.
 
 **3.4 P1: one hundred hot swaps** (XH-035, XH-047).
-- *Do:* full packs in both bays. Connect everything that draws power: the ambient sensor, the booth plug, both
+- *Do:* full packs in both bays. Connect everything that draws power: the ambient sensor, both booth plugs, both
   microphone test plugs (4.1), light on both photodiodes. Record: `python3 tools/standin.py record --test p1 <port>
   <seconds> p1.rec`. Pull the supplying pack 100 times, each time putting it back. Vary it: slow, fast, and with
   the other pack at 6.6 to 7.2 V. Scope TP101 for some of them. Then `python3 tools/p1_hot_swap.py p1.rec`.
@@ -474,25 +474,25 @@ From here the hub runs on its packs, joined to the bench by fiber only. No USB c
 - *If not:* too low: clean the ends, then the coupler. Too high: the 43 Ω resistor must rise.
 
 **5.6 A6: the lever and the button.**
-- *Need:* a breakout on the booth plug: a switch in each of the eight wires, and a lead to short any two. For the lever a 1 kΩ potentiometer from pin 6
+- *Need:* a breakout between the harness and J901, so that it reaches both inputs: a switch in each of the eight wires, and a lead to short any two. For the lever a 1 kΩ potentiometer from pin 6
   to pin 8, its wiper to pin 9, with pin 7 joined to 6 and pin 4 to 8 at the potentiometer. For the button 732 Ω in series with a **normally closed** switch from pin 2
   to pin 3, 5.9 kΩ across the switch, and pin 1 joined to 3. The firmware must be one for that contact, `BUTTON_N` high = pressed (built after 2026-12-23): an older one takes
   rest for a press, and one from before `BUTTON_FAULT_N` was read takes faults for presses too.
 - *First:* hands off, the button reads released; held down, pressed. **The other way round, the contact and the firmware do not match: stop.**
 - *Do:* record `--test a6`. Turn the lever from 10 to 90 % and back. Send `LEVER_THRESH 20000 1000` and turn it again.
-  Press and release the button; tap it in under 5 ms; bounce it. Hands off, pull the plug, put it back. `python3 tools/a6_booth_inputs.py a6.rec`.
+  Press and release the button; tap it in under 5 ms; bounce it. Hands off, pull the button's plug, put it back; then the lever's. **The other input must stay measured throughout.** `python3 tools/a6_booth_inputs.py a6.rec`.
 - *Then the faults, a new record each, 2 s apart, hands off the lever and the button:* pin 6 to 8; pin 9 to 8; pin 9 to 6; pin 2 to 3; pin 2 to 6. Open pin 6, 7, 8, 9,
   2, 3, 4 and 1 in turn. Do the button's ones both pressed and released. Run `python3 tools/a6_booth_inputs.py --fault lever fault.rec`
-  for the wires of the lever (4, 6, 7, 8, 9), `--fault button` for those of the button (1, 2, 3, and 2 to 6). Last, pull the plug and push it in
-  slowly: `--fault both`.
+  for the wires of the lever (4, 6, 7, 8, 9), `--fault button` for those of the button (1, 2, 3, and 2 to 6). Last, pull each plug and push it in
+  slowly, a recording each: `--fault button`, `--fault lever`.
 - *Good:* PASS [target, §13]. By default "pressed" sets at 2.50 V and clears at 2.25 V. A tap shorter than 5 ms reads as one
   press of 5.0 ms. Each fault reads "not measured" on its own input, and the other input stays measured. The short of pin 6 to 8 takes about 31 mA
   [calc], and +12V_A does not move.
 - **The script fails any press, release or threshold crossing in the 10 ms before a "not measured".** This is the
-  error the circuit exists to stop. If you did press just before you pulled the plug, run it again with `--on-purpose button:<frame>`, the
+  error the circuit exists to stop. If you did press just before you pulled a plug, run it again with `--on-purpose button:<frame>`, the
   frame it printed. Never do that for a fault recording: your hands were off. Repeat the recording instead.
 - *Also:* scope TP902 (BUTTON_LEVEL): about 0.83 V released and 2.48 V pressed [calc]; 0 V shorted, 3.3 V open. With a steady 2 V note how far channel 8 wanders.
-- **The lever's reason** (sub-slot 27, last digit, `slow.py`): **1** for pin 4 or 8 open and for the plug out, **2** for its other faults, and for 5 ms after a plug goes in.
+- **The lever's reason** (sub-slot 27, last digit, `slow.py`): **1** for pin 4 or 8 open and for the lever's plug out, **2** for its other faults, and for 5 ms after a plug goes in.
   The hub cannot tell a plug that is out from a broken wire 4 or 8.
 - *If not:* one fault not flagged: the table names its comparator. A wrong state in any frame is serious: stop.
 
@@ -589,8 +589,9 @@ wl-sync's budget waits on it.
 - *What stays true in every session, and what to do about it:*
   - **Water can hide real presses.** If an animal seems to stop pressing, dry and check the plug and the button before you blame the animal.
   - **A corroded contact (about 2 kΩ or more) reads as a steady press.** A button that stays pressed with nobody there is a bad contact: change it.
-  - **Water inside the plug the button shares with the lever can give a false press**: pin 2 on 9 with the lever at 33 to 58 % of its supply, or on the 5 V of pins 6 and 7. The two cables do not stop
-    that (0.3); a sealed plug, or a plug for each (parts.md, "One plug or two"), does.
+  - **Water in a plug cannot join the button's wire to the lever's**: each has its own (parts.md, "Two sockets: what that ends, and what it does not"). The rows for pins 6 and 9 above now stand for both cables damaged, or liquid
+    inside the case: still a false press with the lever at 33 to 58 % of its supply.
+  - **Cap a booth socket that is not in use.** The button's, open and wet, can read as a press.
 
 ---
 
@@ -648,10 +649,11 @@ case before stage 8.
 
 **7.1 Measure the case and the connectors** (XH-084, XH-085, XH-031, XH-039).
 - *Do:* on the case: the front datum, the opening's height and center, the inside height. On real parts: the RJ45's body, the BNC's body and flat, the
-  booth receptacle's nut (XH-079).
+  two booth sockets, and both booth plugs side by side with a BNC between fingers (XH-104).
 - *Good:* the panel's rear face 3.5 mm behind the case's outer front; the opening from 13.2 to 45.8 mm above the cover's inside; 59 mm inside; the
   2.4 mm panel fits between the corner blocks (made for 2 mm, UNVERIFIED). [calc, from the maker's drawings; case design §5.]
 - *If not:* correct the panel's drawing first (XH-072).
+- *Then* the front panel is ordered. It is an order of its own, after the boards' (XH-118).
 
 **7.2 The XLR's tab and the tilted entry** (XH-084).
 - *Do:* with a real XLR receptacle, try its PUSH tab in the panel's notch, on a trial piece: 12 mm wide, its top 17.5 mm above the axis. Then put the board

@@ -156,13 +156,17 @@ case at one point, and the openings are small (§5). Being stock or custom chang
 ## 6. The front panel: a circuit board
 
 - **What it is:** a 2.4 mm FR4 board [call; Sync's figure, which also fits ST fiber nuts' 2.8 mm wall
-  limit], made in the same order as the hub's boards.
+  limit], made by the same process as the hub's boards but **in an order of its own, later** (the PI,
+  2026-12-23: "Boards first (Recommended)"). The boards do not wait for it. Nothing on them depends on the panel's cut-outs: the booth's
+  sockets hang on a harness, and the other connectors' places are fixed by the board. **The panel is ordered when** its connectors are in hand and
+  measured, the case has been received and checked (XH-084), and the panel is generated and its script test passes (XH-072). Until then
+  the boards are brought up on the bench without a case (`docs/bring-up.md`).
 - **Inside face:** solid copper, bonded to the case all round through plated, mask-free edge lands
   under the panel screws, with washers or plated lands under each screw (FR4 creeps under constant
   clamp load). Its outline is the AUPE's stock panel's, 309.5 × 53 mm, screwed at about 24 mm pitch
   to the panel support frames (§5).
 - **Every connector shell sits in a copper-free ring** on both faces: the five BNCs, the two XLRs, the
-  two locking sensor connectors and the four fiber ports. So no shell touches the panel's copper, and
+  booth's two sockets, the ambient sensor's RJ45 and the four fiber ports. So no shell touches the panel's copper, and
   each shell's ground reaches the board only through the connector's own pins, as the schematic draws
   it. **This settles XH-040.**
 - **Cut-outs** (Task 15f; each from its maker's drawing, the panel 2.4 mm against each one's limit):
@@ -171,8 +175,8 @@ case at one point, and the openings are small (§5). Being stock or custom chang
   |---|---|---|---|---|
   | BNC J801-J805, Amphenol B6252HB | body's front face at the board's edge (y = 0) | Ø12.83 mm with a flat at 11.7 mm; 1/2-28 UNEF, 8.7 mm of thread | 3.2 mm max | Amphenol drawing B6252HB-NPP3G-75T, issue A, 10-11-01 (the 75 Ω part on the same HB body; the 50 Ω part's own drawing was not obtained, so its fit is UNVERIFIED, XH-031). Amphenol's catalog page (Farnell 2006) gives the same body but a 11.95 mm flat and a 5 mm limit; the panel takes the drawing's 11.7 mm and 3.2 mm. |
   | XLR J701-J702, Neutrik NC3FAAH2 | panel's rear face 12.7 mm forward of pin 1 (y = 0) | Ø22 mm, with a notch 12 mm wide above it for the PUSH tab (below), and two Ø3.2 mm screw holes at 19.8 mm | per Neutrik's data sheet | Neutrik NC3FAAH2 data sheet (read 2026-12-20) |
-  | Booth, Switchcraft EN3P9F26X | on the panel itself, in a room 28 mm wide and 13 mm deep behind it that no board part enters (`gen_pcb.BOOTH_ROOM`, `BOOTH_DEPTH`), its solder cups on a short harness to J901, the board's JST GH header, pin n to pin n | Ø15.5 mm with a flat at 14.8 mm | 4.8 mm (0.188 in) max | Switchcraft EN3 new product bulletin 602 (2023-03-23): 600 mating cycles minimum, bayonet lock; mate EN3C9M26X. Its nut's size was not read (UNVERIFIED). |
-
+  | Button, Tensility 54-00296 (M8, 3 sockets) | on the panel itself, its cups on the harness to J901, the board's JST GH header (`docs/hardware/parts.md`, "One header feeds both") | Ø8.1 mm with two flats 7.2 mm apart (+0.1) | 4 mm max | Tensility drawing 54-00296 rev A, read 2026-12-23: 1000 mating cycles, IP67, rear nut 10 mm |
+  | Lever, Hirose HR30-8R-12S(31) (12 sockets) | on the panel itself, on the same harness. Both sockets stand in a room 28 mm wide and 13 mm deep behind the panel that no board part enters (`gen_pcb.BOOTH_ROOM`, `BOOTH_DEPTH`) | Ø11.05 mm, 9.25 mm between flats, a key slot 1.35 mm wide to 5.45 mm above the center (+0.05) | 0.7 to 3 mm | Hirose HR30 catalog (2004-06), p.4 and p.9, read 2026-12-23: 1000 cycles, IP67, rear nut 13 mm |
   | RJ45 J1001, Amphenol RJHSE5380 | body 19.6 mm wide (176.5 to 196.1 mm on the board), its courtyard 0.5 mm proud of the edge, into the panel | body-sized rectangle, from Amphenol's drawing | UNVERIFIED | Amphenol's drawing refused every fetch (XH-039); the footprint's courtyard (Task 15g, hardware review 3's M-15) |
   | Versatile Link U401-U402, Broadcom AFBR-2624Z, AFBR-1624Z | ports 12.2 mm wide each (198.1 to 210.3 and 212.3 to 224.5 mm), 5.7 mm proud of the edge | the port's outline: 10.2 mm wide and 2.0 more at the latch side, 7.6 high (as the drawing prints them) | UNVERIFIED | AV02-4369EN p.3, read 2026-12-23 |
   | ST U503-U504, Broadcom HFBR ST | ports 13.7 mm wide each (226.5 to 240.2 and 242.2 to 255.9 mm), the threaded barrel through the panel | the clearance of its 3/8-32 UNEF-2A barrel, 5.1 mm of thread | 2.8 mm (the ST nut's wall limit, §6's call) | AV02-0176EN p.10, read 2026-12-23; the nut not read |
@@ -190,9 +194,12 @@ case at one point, and the openings are small (§5). Being stock or custom chang
   | AFBR-1624Z | 22.75 | 18.55 to 26.15 | the port's outline | Broadcom AV02-4369EN p.3 |
   | HFBR-1414TZ | 23.65 | 18.55 to 28.75 | 3/8-32 UNEF barrel | Broadcom AV02-0176EN p.10 |
 
-  The booth connector is on the panel, not the board: its axis goes at 32.2 mm [call], midway between
-  the board's face and the opening's upper edge, room for a nut up to 26 mm across (ARITH; its nut's
-  size is unread, XH-079). 
+  **The booth's two sockets** are on the panel, not the board, staggered so that both fit the room [call]. From the board's left edge (x) and above the cover's inside (axis):
+  the lever's at x = 154.9 mm, axis 28.0 mm; the button's at x = 167.9 mm, axis 39.0 mm. That is 17 mm between centers. All ARITH:
+  - behind the panel, over the nuts' corners, they take x = 147.4 to 173.7 mm of the room's 146.5 to 174.5, and 7.6 mm of its 13 mm depth;
+  - the lever's nut stands 1.9 mm above the board's face (18.55 mm); the button's ends 1.0 mm under the opening's upper edge (45.8 mm);
+  - in front, the two plugs (Ø15.5 and Ø14.0 mm) leave 2.3 mm between them, and each is reached from its free side. Try both plugs, with a BNC beside them, on a printed panel
+    before the real one is ordered.
   **The XLRs' PUSH tabs** (hardware review 5's I-3; Neutrik's drawing gives no dimension, so scaled from
   its own 19.5 mm, UNVERIFIED on a part): each stands in front of the panel, 6.8 mm before its rear face,
   10.0 mm wide, its top 16.6 mm above the axis, where the Ø22 hole reaches 11 mm. The five BNCs' barrels,
@@ -206,10 +213,10 @@ case at one point, and the openings are small (§5). Being stock or custom chang
   of about 1.5 degrees, 3 mm at the rear edge), top cover off, before the panel; or the upper support
   frame goes on after it. Try both on the received case and a real XLR before the panel is cut (XH-084).
 
-  The booth connector is a 9-position EN3 (Switchcraft makes no 8-position female panel part); pin 5 is
-  spare since the booth pass (2026-12-23; the pin-out is in `docs/hardware/parts.md`, and a cable made to the old
-  8-pin one must not be used). Hardware review 2's N-4 asked for a locking, high-cycle face connector: the board's JST GH
-  header, which stood 1.25 mm behind the edge, could not serve through a 2.4 mm panel.
+  Hardware review 2's N-4 asked for a locking, high-cycle face connector: the board's JST GH
+  header, which stood 1.25 mm behind the edge, could not serve through a 2.4 mm panel. One 9-position Switchcraft EN3 did until 2026-12-23; the PI then
+  chose two sockets, so that the two inputs unplug apart and water in a plug cannot join their wires. A harness made to the old 8-pin
+  header must not be used.
 - **Outside face:** silkscreen labels, one per connector, in the names the console uses; no light
   sources.
 - **Checks [call]:** the panel is generated from the board's connector positions, so the holes cannot

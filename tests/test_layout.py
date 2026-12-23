@@ -292,7 +292,7 @@ def test_routed_from_the_current_placement(name):
 # ref -> (rotation, the footprint-local coordinate of its mating face along the axis that turns to
 # the board's -y, how far inside the front edge (y = 0) that face sits). Every rotation used turns that
 # axis so the face lands at y_part - face. The faces are read from each footprint's own drawing
-# (hardware/gen/gen_pcb.py, HUB_FRONT). The booth's face connector is a panel-mount EN3 on a harness to
+# (hardware/gen/gen_pcb.py, HUB_FRONT). The booth's two face sockets are panel-mounted, on a harness to
 # J901 (review 2's N-4; test_booth_face_connector_has_its_room), so J901 is not on the edge.
 PANEL = {
     "hub": {"J701": (90, 12.7, 0), "J702": (90, 12.7, 0), "J801": (0, -12.7, 0), "J802": (0, -12.7, 0),
@@ -1822,7 +1822,7 @@ def test_fourth_review_minors():
 
 
 def test_booth_face_connector_has_its_room():
-    """(Review 2's N-4) The booth's face connector, a panel-mount EN3 (gen_pcb.BOOTH_FACE), has a room
+    """(Review 2's N-4) The booth's face sockets, panel-mounted (gen_pcb.BOOTH_FACE), have a room
     BOOTH_ROOM wide and BOOTH_DEPTH deep behind the front edge that no part reaches, between the panel
     connectors either side, and its harness header J901 stands just behind that room, every pin inside
     its width (the header's body may reach behind J805, whose courtyard it clears)."""

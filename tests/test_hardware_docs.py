@@ -185,3 +185,20 @@ def test_the_runbooks_table_of_leaks_is_what_the_circuit_gives():
                 (reads,) = _button_reads(held=held, **want[name])
                 assert cell.replace("*", "").startswith(reads), (name, held, reads)
                 assert cell.startswith("**") == (reads == ("released" if held else "pressed")), (name, held)
+
+
+def test_each_booth_socket_carries_one_input():
+    """(The PI's two sockets, 2026-12-23.) parts.md's "One header feeds both" table sends every wired pin of J901 to exactly one
+    socket, the button's three to one and the lever's five to the other, by the signals of J901's own pin-out table."""
+    text = PARTS_MD.read_text(encoding="utf-8")
+    rows = [[c.strip() for c in line.strip("|").split("|")] for line in
+            text.split("| J901 | Signal |")[1].split("\n\n")[0].splitlines()[2:]]
+    pinout = {c[0].strip(): c[1].strip() for c in (line.strip("|").split("|") for line in
+              text.split("#### Booth connector pinout")[1].split("\n\n")[1].splitlines()[2:])}
+    assert {pin: signal for pin, signal, *_ in rows} == {p: s for p, s in pinout.items() if s != "spare"}
+    for _, signal, button, lever in rows:
+        assert (button == "-") == signal.startswith("lever") and (lever == "-") == signal.startswith("button"), signal
+    used = [c for row in rows for c in (row[2],) if c != "-"]
+    assert sorted(used) == ["1", "3", "4"]
+    lever = [n for row in rows for n in re.findall(r"\d+", row[3])]
+    assert len(lever) == len(set(lever)) and max(map(int, lever)) <= 12, lever

@@ -28,7 +28,7 @@ for about 20 us after, so the next sample of the levels (one every 6.67 us, firm
 
 +-15 V on any wire: the button's 2.2 kOhm takes 8.3 mA at most (ARITH), 152 mW of its 1206's 250; every
 comparator input stands behind 10 kOhm (the sensed supply's divider: 1.40 kOhm) and a BAT54S to its own
-comparator's rails. The connector on the hub's face and its pin-out are in parts.md, "The booth connector".
+comparator's rails. The two sockets on the hub's face and J901's pin-out are in parts.md, "The booth connector".
 """
 
 from __future__ import annotations
@@ -122,6 +122,7 @@ def _fault_line(s: Sheet, net: str) -> None:
 def build(s: Sheet) -> None:
     s.part("Connector_Generic_MountingPin", "Conn_01x09_MountingPin", "booth", dict(CONNECTOR),
            "Connector_JST:JST_GH_BM09B-GHS-TBT_1x09-1MP_P1.25mm_Vertical", "J",
+           # The Note is out of date (two sockets since 2026-12-23, parts.md); it changes at the next re-route (XH-119).
            {"MPN": "BM09B-GHS-TBT",
             "Note": "a harness to the face's Switchcraft EN3P9F26X (EN3 bulletin 602), pin n to pin n",
             "Function": "booth: lever and button"})
