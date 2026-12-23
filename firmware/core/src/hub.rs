@@ -179,7 +179,7 @@ impl Hub {
     /// return its length, or return 0 when this tick is not framed (the link is not `Up`, or the
     /// tick is a break the hub does not frame). `samples` are channels 0-7 at this tick's sample
     /// instant; `clip_in` bit k sets channel k's clip flag (preflight F5a); `booth` is the lever's
-    /// conversion, the button, the presence pins and the supply at the same instant; `hk` is core
+    /// conversion, the button, the presence pins at the same instant and the two fault lines round it; `hk` is core
     /// 1's latest snapshot.
     pub fn on_tick(
         &mut self,
@@ -355,7 +355,7 @@ impl Hub {
 }
 
 /// Channel 8's sample: the lever's code, or not measured with the debounce's cause as its reason:
-/// 1 sensor absent (the plug), 2 sensor fault (the booth supply), 4 ADC fault (no conversion), or
+/// 1 sensor absent (the plug), 2 sensor fault (the lever's cable), 4 ADC fault (no conversion), or
 /// 5 when there was none because the ADC failed its start-up check (`adc_failed`).
 fn lever_sample(nm: Option<LeverNm>, code: Option<i16>, adc_failed: bool) -> Sample {
     let no_reading = if adc_failed { Reason::SelfCheck } else { Reason::AdcFault };

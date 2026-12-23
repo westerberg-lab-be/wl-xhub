@@ -15,7 +15,7 @@ filter values and the whole path's response at 10 kHz (§5.4). Details in `docs/
 **Amended 2026-12-23 (the whole-build review's findings 2 to 10):** what the firmware does when the converter,
 the I²C bus, the threshold DAC or the clock fails (§5.5, §7, §8.5, §11). The link format is unchanged.
 **Amended 2026-12-23 (the final review's finding 1):** the lever's and button's circuit (§5.6): each input is
-watched for its own cable's faults, so a fault of one no longer voids the other (§8.8, §11). The link's format is
+watched for its own cable's faults, so a fault of one no longer voids the other (§8.8, §11). The firmware holds the rule. The link's format is
 unchanged.
 **Sources:** the PI's decisions in the 2026-12-19 brainstorm, the link format v0 as checked by
 wl-sync's designer that day, the input requirements collected since 2026-12-14, Earthworks' M23 G2
@@ -343,7 +343,10 @@ phantom feed and its sense").
     4.4 to 5.5 V or about to fall: one line for the lever, since each means the same.
   - **The rule for the firmware:** an input is not measured in a frame if its fault line reads low in the record of the frame's sample, in the
     record before it, or in the one after it. All three are in hand when the frame is built, so this adds no latency.
-    `BUTTON_FAULT_N` concerns the button alone, `BOOTH_FAULT_N` the lever alone.
+    `BUTTON_FAULT_N` concerns the button alone, `BOOTH_FAULT_N` the lever alone. A record that is missing, or whose word cannot
+    be one, counts as a fault of both. **With the converter stopped** the firmware applies the same rule to its own reads of the pins
+    at three ticks in a row: the last tick's state, with the fault line high in the read before it and in this tick's. So the button
+    stays measured, up to two ticks (40 µs) late, and a fault still never reads as a press.
   - **Covered** (SIMULATION, `docs/hardware/parts.md`, "The booth's inputs"): the supply shorted to ground at either end, dead, or open; the
     return, the sense wire or the position wire open; the position on ground or on the supply; the button's wire shorted, open, or on 5 V; its
     return open; a plug pulled, half seated, or pushed in live. In every case no sample the hub uses holds a wrong level. The slowest flag
@@ -767,10 +770,10 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
     output then, hysteresis followed through the locked frames. **No golden case and no Rust test
     pins this:** a debounce that freezes the comparator during the lockout passes them all (tried
     2026-12-23; XH-086).
-  - **The lever's reason, by priority:** a supply fault seen in this frame (2); else an open presence
+  - **The lever's reason, by priority:** a fault on its line seen in this frame (2); else an open presence
     pin in this frame (1); else, during the hold after either, the last of those seen; else, with no
     reading, 4. `debounce_lever_plug_pulled_while_pressed`, `debounce_supply_fault_sets_both` and
-    `debounce_lever_no_reading` hold each cause alone; the order between causes is pinned only by the
+    `debounce_lever_no_reading` hold each cause alone (a golden "supply fault" is a fault of both inputs' lines at once); the order between causes is pinned only by the
     Rust test `test_the_hold_keeps_its_cause`.
 - **What the golden cases do not cover:** the debounce on the 12.5 MBd fallback, whose alternating
   layouts the hub's firmware does not build yet (XH-008), and every per-tick count, `bad_frames`
@@ -872,7 +875,7 @@ the power being the fills (Task 15d).
 | Hub dead or data fiber pulled | nothing | all 9 −5.0 V (board hardware, ≤ 5 ms); PD edge fibers dark = no light |
 | Ambient sensor absent, failing, or stale | `0x8000` on ch 7, reason code | AMB ≤ −4.90 V |
 | Mic absent (phantom current low) | `0x8000` on that mic, reason code | that mic ≤ −4.90 V |
-| ADC fault, stopped converter or self-check failure | `0x8000` on the ADC's channels (all but ch 7), reason 4 or 5; bit 8 set. The button is read from its pin and stays measured | those channels ≤ −4.90 V; the button as it is |
+| ADC fault, stopped converter or self-check failure | `0x8000` on the ADC's channels (all but ch 7), reason 4 or 5; bit 8 set. The button is read from its pin at each tick, both fault lines with it (§5.6), and stays measured, up to two ticks late | those channels ≤ −4.90 V; the button as it is |
 | I²C line held low, or a part on it stuck | `0x8000` on ch 7, reason 2; the bus is freed when the line lets go. Thresholds already set stay; from power-up they are never set, and read `0x8000` in sub-slots 11–12 | AMB ≤ −4.90 V; no restart |
 | Threshold DAC silent or holding another value | nothing on the channels; `0x8000` in sub-slot 11 or 12 (§8.5); retried | the PD edges are not to be trusted; the waveforms are |
 | Bad ticks from the clock fiber | no frame for each tick refused; thresholds kept (§7) | lost ticks counted |

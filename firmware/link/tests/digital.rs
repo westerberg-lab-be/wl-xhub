@@ -29,7 +29,7 @@ const DEFAULTS: LeverThresh = LeverThresh::DEFAULT;
 
 /// One frame's readings: the lever at `code`, the button open, both plugged in, the supply good.
 fn raw(code: i16) -> BoothRaw {
-    BoothRaw { lever_code: Some(code), button_closed: false, present: [true, true], supply_ok: true }
+    BoothRaw { lever_code: Some(code), button_closed: false, present: [true, true], lever_ok: true, button_ok: true }
 }
 
 fn button(closed: bool) -> BoothRaw {
@@ -172,7 +172,8 @@ fn test_bit_8_mirrors_channel_8() {
                 lever_code: if r.chance(0.03) { None } else { Some(((r.next() % 63897) as i32 - 31129) as i16) },
                 button_closed: r.chance(0.5),
                 present: [!r.chance(0.05), !r.chance(0.05)],
-                supply_ok: !r.chance(0.02),
+                lever_ok: !r.chance(0.02),
+                button_ok: !r.chance(0.02),
             };
             let word = d.step(&raw);
             let nm = d.lever_not_measured();
@@ -184,11 +185,13 @@ fn test_bit_8_mirrors_channel_8() {
                 assert_eq!(word & BUTTON, 0);
             }
             assert_eq!(unknown_bits(word), 0);
-            // The causes, as channel 8's reasons will be (Task 8): an open presence pin, a supply
-            // fault, or no reading, each seen in this frame when it is the only one.
-            if !raw.supply_ok {
-                assert_eq!(nm, Some(LeverNm::SupplyFault));
+            // The causes, as channel 8's reasons will be (Task 8): an open presence pin, a fault
+            // on its line, or no reading, each seen in this frame when it is the only one.
+            if !raw.button_ok || !raw.present[1] {
                 assert_eq!(word & BUTTON_NM, BUTTON_NM);
+            }
+            if !raw.lever_ok {
+                assert_eq!(nm, Some(LeverNm::SupplyFault));
             } else if !raw.present[0] {
                 assert_eq!(nm, Some(LeverNm::Absent));
             }
@@ -299,7 +302,7 @@ fn test_measured_again_starts_a_lockout() {
 fn test_the_hold_keeps_its_cause() {
     // While held after the plug comes back, channel 8's reason stays the one that was seen.
     let mut d = settled();
-    d.step(&BoothRaw { supply_ok: false, ..raw(0) });
+    d.step(&BoothRaw { lever_ok: false, ..raw(0) });
     assert_eq!(d.lever_not_measured(), Some(LeverNm::SupplyFault));
     for _ in 0..4 {
         d.step(&BoothRaw { lever_code: None, ..raw(0) });
@@ -307,8 +310,8 @@ fn test_the_hold_keeps_its_cause() {
     }
     d.step(&raw(0));
     assert_eq!(d.lever_not_measured(), None);
-    // A supply fault outranks an open presence pin in the same frame.
-    d.step(&BoothRaw { supply_ok: false, present: [false, false], ..raw(0) });
+    // A fault line outranks an open presence pin in the same frame.
+    d.step(&BoothRaw { lever_ok: false, present: [false, false], ..raw(0) });
     assert_eq!(d.lever_not_measured(), Some(LeverNm::SupplyFault));
     d.step(&BoothRaw { present: [false, true], ..raw(0) });
     assert_eq!(d.lever_not_measured(), Some(LeverNm::Absent));
@@ -319,14 +322,35 @@ fn test_the_hold_keeps_its_cause() {
 }
 
 #[test]
-fn test_a_supply_fault_sets_both() {
+fn test_a_fault_of_both_lines_sets_both() {
     let mut d = settled();
     let both = BoothRaw { button_closed: true, ..raw(20000) };
     assert_eq!(d.step(&both), LEVER | BUTTON);
-    let fault = BoothRaw { supply_ok: false, ..both };
+    let fault = BoothRaw { lever_ok: false, button_ok: false, ..both };
     let w = words(&mut d, &[fault, fault, fault, both, both, both, both, both, both]);
     let nm = LEVER_NM | BUTTON_NM;
     assert_eq!(w, vec![nm, nm, nm, nm, nm, nm, nm, LEVER | BUTTON, LEVER | BUTTON]);
+}
+
+#[test]
+fn test_a_fault_line_voids_its_own_input_and_never_the_other() {
+    // Both pressed; three frames of one input's fault, then its hold of a whole lockout. The other goes on.
+    let both = BoothRaw { button_closed: true, ..raw(20000) };
+    for (fault, nm, other) in [
+        (BoothRaw { button_ok: false, ..both }, BUTTON_NM, LEVER),
+        (BoothRaw { lever_ok: false, ..both }, LEVER_NM, BUTTON),
+    ] {
+        let mut d = settled();
+        assert_eq!(d.step(&both), LEVER | BUTTON);
+        let w = words(&mut d, &[fault, fault, fault, both, both, both, both, both, both]);
+        let held = nm | other;
+        assert_eq!(w, vec![held, held, held, held, held, held, held, LEVER | BUTTON, LEVER | BUTTON]);
+    }
+    // And the other still moves: the lever let go while the button is faulted.
+    let mut d = settled();
+    let w = words(&mut d, &[BoothRaw { button_ok: false, ..raw(20000) }; 6]);
+    assert_eq!(w, vec![LEVER | BUTTON_NM; 6]);
+    assert_eq!(d.step(&BoothRaw { button_ok: false, ..raw(0) }), BUTTON_NM);
 }
 
 #[test]

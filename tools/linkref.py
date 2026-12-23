@@ -691,7 +691,9 @@ def debounce(lockout_100us: int, threshold: int, hysteresis: int, raws: list, le
     "supply_fault" or "no_reading" per frame.
 
     `raws` holds one (lever code or None, button closed, lever present, button present, supply
-    good) per frame, frame 0 first, from a hub just started. `lever_thresh_at` holds (frame,
+    good) per frame, frame 0 first, from a hub just started. Supply good is one flag, a fault of both
+    inputs, as the golden cases have it, or a pair (the lever's, the button's): each input's own fault line
+    (§5.6), which voids that input alone; "the supply" below is then the input's own. `lever_thresh_at` holds (frame,
     threshold, hysteresis): a LEVER_THRESH in force from that frame on.
 
     The rules, from the text:
@@ -727,9 +729,10 @@ def debounce(lockout_100us: int, threshold: int, hysteresis: int, raws: list, le
     for f, (code, button_closed, lever_present, button_present, supply_ok) in enumerate(raws):
         threshold, hysteresis = changes.get(f, (threshold, hysteresis))
         present = (lever_present, button_present)
+        good = supply_ok if isinstance(supply_ok, tuple) else (supply_ok, supply_ok)
         nm_cause = [None, None]
         for k in range(2):
-            if not supply_ok:
+            if not good[k]:
                 cause = "supply_fault"
             elif not present[k]:
                 cause = "absent"

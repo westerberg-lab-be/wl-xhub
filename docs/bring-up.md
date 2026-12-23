@@ -54,7 +54,7 @@ Bench supply with a current limit, its output floating from earth; a second one 
 microamperes. Scope, 200 MHz or more, with short ground springs (the bandwidth is the builder's call: the shortest
 pulse is 27 ns). Signal generator to 100 kHz. Calibrated DC source, 0 to 5 V, good to 0.2 mV (a tenth of A3's limit,
 the builder's call). SWD debug probe. The stand-in: a Pico 2 on its adapter board. Two 1 mm plastic fibers with
-Versatile Link plugs; two 50/125 µm glass fibers with ST plugs. One booth plug that carries a lever and a button, since the hub has one booth socket (XH-104). The
+Versatile Link plugs; two 50/125 µm glass fibers with ST plugs. One booth plug that carries a lever and a button, since the hub has one booth socket (XH-116). The
 ambient sensor's board and its cable. From stage 3: two battery packs and the fused battery cable (XH-073).
 
 ### Where to probe
@@ -101,7 +101,10 @@ pins 2 and 3 minus, pin 4 bay B plus.
   warm".
 
 **0.3 Check the cables you made.**
-- *Do:* booth plug: pin 3 to pin 8. Each microphone cable: pin 1 to the plug's shell. The harness from the booth
+- **Old booth cables must not be used.** J901 has nine pins since the booth pass (2026-12-23) and its pin-out is new. A cable or
+  harness made to the 8-pin one puts wires on the wrong pins: cut its plug off, so that nobody can plug it in.
+- *Do:* the booth cable, wire by wire, against the pin-out in parts.md ("The booth connector"): pins 1 to 4 and 6 to 9, pin 5 empty.
+  Booth plug: pin 3 to pin 8. Each microphone cable: pin 1 to the plug's shell. The harness from the booth
   receptacle to J901: pin n to pin n (XH-079). The battery lead against J101's pins above (XH-022).
 - *Good:* 3 to 8 open, and pin 1 to shell open. Either join would tie two grounds together a second time
   (parts.md, "Grounding and the case"). Every harness wire goes to its own number.
@@ -317,11 +320,12 @@ Still on the bench supply, 8.4 V and 0.5 A.
 - *If not:* a restart while a line is held: a transfer has no end. Any other channel lost: stop, and tell the firmware's builder.
 
 **2.16 A converter that stops** (XH-110).
-- *Do:* both booth plugs in. With the debugger, on the running hub, clear bit 0 of the register at `0x50300000` (PIO1 CTRL: the state
+- *Do:* the booth plug in, lever and button both wired. With the debugger, on the running hub, clear bit 0 of the register at `0x50300000` (PIO1 CTRL: the state
   machine that reads the ADC). Press and release the button ten times while you record 20 s with `--test a6`.
 - *Good:* every channel of the ADC reads "not measured", reason 4, the lever too. **The button follows your hand** and is never
-  "not measured". Pull the button's plug: it is, at once.
-- *If not:* a button that stays where it was: stop. That is a made-up press or a lost one.
+  "not measured". Then, still stopped, record again with the breakout of 5.6 in the button's wires: short pin 2 to 3, and open pin 2. Each reads "not
+  measured", never a press. Pull the plug: both inputs do.
+- *If not:* a button that stays where it was, or a press you did not make: stop. That is a made-up press or a lost one.
 
 ---
 
@@ -456,19 +460,22 @@ From here the hub runs on its packs, joined to the bench by fiber only. No USB c
 - *Good:* **-24.0 to -10.0 dBm**, the receiver's window (§5.4). Expect -22.3 to -11.5 dBm [calc].
 - *If not:* too low: clean the ends, then the coupler. Too high: the 43 Ω resistor must rise.
 
-**5.6 A6: the lever and the button** (XH-101).
+**5.6 A6: the lever and the button.**
 - *Need:* a breakout on the booth plug: a switch in each of the eight wires, and a lead to short any two. For the lever a 1 kΩ potentiometer from pin 6
   to pin 8, its wiper to pin 9, with pin 7 joined to 6 and pin 4 to 8 at the potentiometer. For the button 732 Ω in series with a switch from pin 2
-  to pin 3, 5.9 kΩ across the switch, and pin 1 joined to 3. The firmware must hold the three-record rule (§5.6); without it a short reads as a press.
+  to pin 3, 5.9 kΩ across the switch, and pin 1 joined to 3. The firmware must be one that reads `BUTTON_FAULT_N` (any built after 2026-12-23): an older one reads a short as a press.
 - *Do:* record `--test a6`. Turn the lever from 10 to 90 % and back. Send `LEVER_THRESH 20000 1000` and turn it again.
-  Press and release the button; tap it in under 5 ms; bounce it. `python3 tools/a6_booth_inputs.py a6.rec`.
+  Press and release the button; tap it in under 5 ms; bounce it. Hands off, pull the plug, put it back. `python3 tools/a6_booth_inputs.py a6.rec`.
 - *Then the faults, a new record each, 2 s apart, hands off the lever and the button:* pin 6 to 8; pin 9 to 8; pin 9 to 6; pin 2 to 3; pin 2 to 6. Open pin 6, 7, 8, 9,
-  2, 3, 4 and 1 in turn. Do the button's ones both pressed and released. Pull the plug, then push it in slowly.
+  2, 3, 4 and 1 in turn. Do the button's ones both pressed and released. Run `python3 tools/a6_booth_inputs.py --fault lever fault.rec`
+  for the wires of the lever (4, 6, 7, 8, 9), `--fault button` for those of the button (1, 2, 3, and 2 to 6). Last, pull the plug and push it in
+  slowly: `--fault both`.
 - *Good:* PASS [target, §13]. By default "pressed" sets at 2.50 V and clears at 2.25 V. A tap shorter than 5 ms reads as one
   press of 5.0 ms. Each fault reads "not measured" on its own input, and the other input stays measured. The short of pin 6 to 8 takes about 31 mA
   [calc], and +12V_A does not move.
-- **A fail, whatever the script says:** any press, release or threshold crossing in the 10 ms before a "not measured" that a fault made. This is the
-  error the circuit exists to stop. Look at the frames before every span, by hand if the script does not.
+- **The script fails any press, release or threshold crossing in the 10 ms before a "not measured".** This is the
+  error the circuit exists to stop. If you did press just before you pulled the plug, run it again with `--on-purpose button:<frame>`, the
+  frame it printed. Never do that for a fault recording: your hands were off. Repeat the recording instead.
 - *Also:* scope TP902 (BUTTON_LEVEL): about 0.83 V pressed and 2.48 V released [calc]; 0 V shorted, 3.3 V open. With a steady 2 V note how far channel 8 wanders.
 - *If not:* one fault not flagged: its comparator, U901 for the button and U903 for the lever. A wrong state in any frame is serious: stop.
 

@@ -735,7 +735,7 @@ fn test_channel_8_and_bit_8_are_not_measured_in_the_same_frames() {
             fault = 1 + rng.below(30) as u32;
         }
         f.input.booth.present[0] = plug_out == 0;
-        f.input.booth.supply_ok = fault == 0;
+        f.input.booth.lever_ok = fault == 0;
         f.input.booth.lever_code = (!rng.chance(0.01)).then_some(rng.below(32_768) as i16);
         plug_out = plug_out.saturating_sub(1);
         fault = fault.saturating_sub(1);
@@ -835,14 +835,15 @@ fn test_a_pulled_booth_plug_reads_not_measured_never_released() {
     let mut rig = settled(7);
     let k = rig.tick() + 10;
     // Both pressed from k. The button's plug out at k+300 for 100 ticks, the lever's at k+700 for
-    // 100, the supply faulty at k+1100 for 50, and a link gap at k+1500; pressed throughout.
+    // 100, the lever's cable faulty at k+1100 for 50, the button's at k+1150 for 50, and a link gap at k+1500; pressed throughout.
     let booth = |tick: u64| {
         let mut i = TickInput::quiet();
         i.booth.button_closed = tick >= k;
         i.booth.lever_code = Some(if tick >= k { 30_000 } else { 0 });
         i.booth.present[1] = !(k + 300..k + 400).contains(&tick);
         i.booth.present[0] = !(k + 700..k + 800).contains(&tick);
-        i.booth.supply_ok = !(k + 1_100..k + 1_150).contains(&tick);
+        i.booth.lever_ok = !(k + 1_100..k + 1_150).contains(&tick);
+        i.booth.button_ok = !(k + 1_150..k + 1_200).contains(&tick);
         i
     };
     rig.board.faults.gaps.push((SimBoard::tick_ns(k + 1_500), SimBoard::tick_ns(k + 1_510)));
@@ -861,9 +862,13 @@ fn test_a_pulled_booth_plug_reads_not_measured_never_released() {
     assert_eq!((at(k + 700).booth[0], at(k + 700).out[8]), (Input::NotMeasured, SENTINEL_V));
     assert_eq!(at(k + 700).booth[1], Input::Pressed, "the other input is unaffected");
     assert_eq!(at(k + 800 + 249).booth[0], Input::Pressed);
-    assert_eq!(at(k + 1_100).booth, [Input::NotMeasured; 2], "a supply fault: both");
+    assert_eq!(at(k + 1_100).booth, [Input::NotMeasured, Input::Pressed], "the lever's fault: the lever alone");
     assert_eq!(at(k + 1_100).out[8], SENTINEL_V);
-    assert_eq!(at(k + 1_150 + 249).booth, [Input::Pressed; 2]);
+    assert_eq!(at(k + 1_149).booth, [Input::NotMeasured, Input::Pressed]);
+    assert_eq!(at(k + 1_150).booth, [Input::NotMeasured; 2], "the button's fault, in the lever's hold");
+    assert_eq!(at(k + 1_150 + 249).booth, [Input::Pressed, Input::NotMeasured], "the lever back, the button held");
+    assert_ne!(at(k + 1_150 + 249).out[8], SENTINEL_V);
+    assert_eq!(at(k + 1_200 + 249).booth, [Input::Pressed; 2]);
     // The gap: the hub's frames stop; the board holds one frame, then not measured.
     assert_eq!(at(k + 1_500).booth, [Input::Pressed; 2], "held once");
     assert_eq!(at(k + 1_501).booth, [Input::NotMeasured; 2]);

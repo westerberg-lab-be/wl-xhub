@@ -13,7 +13,7 @@ use std::{env, fs, path::PathBuf};
 
 use xhub_pio::{ADC_BUSY_INDEX, ADC_LEVELS_COUNT};
 
-/// Every net the firmware drives or reads, and what for. The booth's four are the last four.
+/// Every net the firmware drives or reads, and what for. The booth's five are the last five.
 const NETS: &[(&str, &str)] = &[
     ("TICK_RX", "tick_rx's input and JMP pin"),
     ("CONVST", "tick_rx's and sample_timer's side-set pin"),
@@ -29,6 +29,7 @@ const NETS: &[(&str, &str)] = &[
     ("I2C_SCL", "the same bus's clock"),
     ("USB_PRESENT", "sub-slot 8's USB bit"),
     ("STATUS_LED", "held off"),
+    ("EXP_CONVST", "the expansion header's own conversion start, held low"),
     ("EXP_SCLK", "high while core 0 works, at J601 pin 3 (xhub_fw::busy)"),
     ("AMB_FAULT_N", "the ambient cable's supply"),
     ("BAY_A_SENSE", "bay A's voltage (ADC)"),
@@ -38,7 +39,8 @@ const NETS: &[(&str, &str)] = &[
     ("BUTTON_N", "the booth's button, read by adc at each sample instant"),
     ("LEVER_PRESENT_N", "the lever plug's presence pin, read by adc"),
     ("BUTTON_PRESENT_N", "the button plug's presence pin, read by adc"),
-    ("BOOTH_FAULT_N", "the booth supply's fault output, read by adc"),
+    ("BUTTON_FAULT_N", "the button's fault line, read by adc"),
+    ("BOOTH_FAULT_N", "the lever's fault line, read by adc"),
 ];
 
 /// The RP2354A's bank 0: GPIO0-29 (RP2350 data sheet §9.4, Table 677).
@@ -93,7 +95,7 @@ fn main() {
         "ADC_BUSY must be ADC_DOUTA + ADC_BUSY_INDEX (adc's WAIT index)",
     );
     need(p("ADC_SCLK") == p("ADC_CS") + 1, "ADC_SCLK must be the GPIO after ADC_CS (adc's two side-set pins)");
-    for &(net, _) in &NETS[NETS.len() - 4..] {
+    for &(net, _) in &NETS[NETS.len() - 5..] {
         let off = p(net) - p("ADC_DOUTA");
         need(
             (0..ADC_LEVELS_COUNT as i64).contains(&off),

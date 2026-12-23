@@ -50,7 +50,7 @@ DRAIN = standin.FS_BULK_BYTES_PER_S / FS  # bytes a frame period, Full Speed bul
 INPUT = np.dtype([("ch", "<i2", (8,)), ("nm", "u1"), ("why", "u1"), ("clip", "u1"), ("lever", "<i2"),
                   ("booth", "u1"), ("bay_a", "<u2"), ("bay_b", "<u2"), ("bits", "<u2"), ("amb_exp", "u1"),
                   ("amb_man", "<u4"), ("amb_conv", "u1")])
-BUTTON, LEVER_IN, BUTTON_IN, SUPPLY = 1, 2, 4, 8
+BUTTON, LEVER_IN, BUTTON_IN, LEVER_OK, BUTTON_OK = 1, 2, 4, 8, 16
 
 SCRIPTS = {
     "a1": a1_mic_noise, "a2": a2_mic_band, "a3": a3_shook_dc, "a4": a4_photodiodes, "a5": a5_ambient_lamps,
@@ -64,7 +64,7 @@ def quiet(n):
     """`n` ticks as TickInput::quiet gives them."""
     a = np.zeros(n, INPUT)
     a["ch"][:, 7] = 100
-    a["booth"] = LEVER_IN | BUTTON_IN | SUPPLY
+    a["booth"] = LEVER_IN | BUTTON_IN | LEVER_OK | BUTTON_OK
     a["bay_a"], a["bits"] = 7400, 0b0011
     a["amb_exp"], a["amb_man"], a["amb_conv"] = 3, 0x1_2345, 4
     return a
@@ -402,17 +402,20 @@ def test_a6_counts_transitions(tmp_path):
     button[3000:4000] = True
     button[[3001, 3003, 3998]] = False  # bounces within the lockout
     button[36_000:36_002] = True  # shorter than the lockout
-    a["booth"] = np.where(button, BUTTON, 0) | LEVER_IN | BUTTON_IN | SUPPLY
+    a["booth"] = np.where(button, BUTTON, 0) | LEVER_IN | BUTTON_IN | LEVER_OK | BUTTON_OK
     a["booth"][40_000:41_000] &= 0xFF ^ LEVER_IN
     a["booth"][42_000:42_500] &= 0xFF ^ BUTTON_IN
-    a["booth"][44_000:44_200] &= 0xFF ^ SUPPLY
+    a["booth"][44_000:44_200] &= 0xFF ^ LEVER_OK  # each input's own fault line, then both
+    a["booth"][45_000:45_100] &= 0xFF ^ BUTTON_OK
+    a["booth"][46_000:46_100] &= 0xFF ^ (LEVER_OK | BUTTON_OK)
     rec = simulate(tmp_path / "a6.rec", n, test="a6", inputs=a, drain=DRAIN,
                    commands=[(15_000, "LEVER_THRESH", 20_000, 2_000)])
     out = a6_booth_inputs.analyze(rec)
     assert out.verdict == bench.PASS, out
     # The known answer, from the reference debounce (tools/linkref.py) over the same inputs, from
     # the first framed tick; the new setting is in force well before the second sweep.
-    raws = [(int(c), bool(b & BUTTON), bool(b & LEVER_IN), bool(b & BUTTON_IN), bool(b & SUPPLY))
+    raws = [(int(c), bool(b & BUTTON), bool(b & LEVER_IN), bool(b & BUTTON_IN),
+             (bool(b & LEVER_OK), bool(b & BUTTON_OK)))
             for c, b in zip(lever[FIRST:], a["booth"][FIRST:])]
     words, lever_nm = linkref.debounce(50, 16384, 1638, raws, lever_thresh_at=[(17_000 - FIRST, 20_000, 2_000)])
     words = np.array(words)
@@ -431,11 +434,11 @@ def test_a6_counts_transitions(tmp_path):
             assert codes[downs[0]] <= 16384 - 1638 and codes[downs[1]] <= 18_000
         spans = out.values[f"{name}_nm_spans"]
         want = a6_booth_inputs.spans(bench.load_run(rec, channels=(8,), slow=True, digital=True), nm == 1)
-        assert spans == want and len(spans) == 3, (name, spans)
+        assert spans == want and len(spans) == 4, (name, spans)
     assert out.values["button_presses"] == 2, "a bounced press and a short one: two presses"
     assert out.values["lockout_100us"] == 50
     assert out.values["lever_settings"] == [(16384, True), (20_000, False)]
-    assert len(out.values["both_nm_spans"]) == 2, "the start-up hold, and the supply fault"
+    assert len(out.values["both_nm_spans"]) == 2, "the start-up hold, and the fault of both"
     a6_judges_what_the_hub_did(rec, out.values)
 
 
@@ -468,6 +471,63 @@ def a6_judges_what_the_hub_did(rec, good):
                         (sentinel, "bit 8 and channel 8's 0x8000 differ")]:
         out = judged(doctor)
         assert out.verdict == bench.FAIL and any(r.startswith(why) for r in out.reasons), (why, out.reasons)
+
+
+def a6_fault_run(tmp_path, name, *, press_at=(), faults=(), n=FIRST + 50_000):
+    """A recording with the button closed over each of `press_at` and each input's fault line low over each of
+    `faults` ((line, from, to)), hands off otherwise."""
+    a = quiet(n)
+    for lo, hi in press_at:
+        a["booth"][lo:hi] |= BUTTON
+    for line, lo, hi in faults:
+        a["booth"][lo:hi] &= 0xFF ^ line
+    return simulate(tmp_path / f"{name}.rec", n, test="a6", inputs=a, drain=DRAIN)
+
+
+def test_a6_fails_a_press_just_before_a_not_measured_span(tmp_path):
+    """The defect the booth's circuit removes (final review finding 1): a cable shorted at 20,000 reads as a press
+    for 3 to 11 ms, and only then as not measured."""
+    fault = (BUTTON_OK, 20_000, 21_000)
+    for ms, fails in [(0.02, True), (3, True), (9.98, True), (10, True), (10.02, False)]:
+        lead = round(ms * 50)
+        rec = a6_fault_run(tmp_path, "short", press_at=[(20_000 - lead, 20_000)], faults=[fault])
+        out = a6_booth_inputs.analyze(rec, "button")
+        assert (out.verdict == bench.FAIL) == fails, (ms, out)
+        if fails:
+            frame = 20_000 - lead - FIRST
+            assert any(f"button: pressed at frame {frame}" in r for r in out.reasons), (ms, out.reasons)
+            # The operator pressed it: said by its frame, and by no other.
+            marked = a6_booth_inputs.analyze(rec, "button", [f"button:{frame}"])
+            assert marked.verdict == bench.PASS, marked
+            for wrong in (f"button:{frame + 1}", f"lever:{frame}", "button", "button:-1"):
+                with pytest.raises(bench.Refused, match="on-purpose"):
+                    a6_booth_inputs.analyze(rec, "button", [f"button:{frame}", wrong])
+    # Still pressed when it comes back, 6 ms after the last fault: the change across a span counts too.
+    rec = a6_fault_run(tmp_path, "back", press_at=[(20_100, 20_900)], faults=[(BUTTON_OK, 20_000, 20_200), (BUTTON_OK, 20_750, 20_800)])
+    out = a6_booth_inputs.analyze(rec, "button")
+    assert out.verdict == bench.FAIL and any("button: pressed" in r for r in out.reasons), out
+
+
+def test_a6_holds_each_fault_to_its_own_input(tmp_path):
+    for line, own, other in [(LEVER_OK, "lever", "button"), (BUTTON_OK, "button", "lever")]:
+        rec = a6_fault_run(tmp_path, own, faults=[(line, 20_000, 20_001), (line, 30_000, 31_000)])
+        out = a6_booth_inputs.analyze(rec, own)
+        assert out.verdict == bench.PASS, out
+        assert len(out.values[f"{own}_nm_spans"]) == 3 and len(out.values[f"{other}_nm_spans"]) == 1
+        for named in (other, "both"):
+            out = a6_booth_inputs.analyze(rec, named)
+            assert out.verdict == bench.FAIL and any(r.startswith(f"{other}: its cable's fault") for r in out.reasons), out
+        assert any(r.startswith(f"{own}: not measured in 2 spans") for r in a6_booth_inputs.analyze(rec, other).reasons)
+        with pytest.raises(bench.Refused):  # without --fault the sweep and the round trip are still needed
+            a6_booth_inputs.analyze(rec)
+    # The command line carries both options to the judgment.
+    rec = a6_fault_run(tmp_path, "cli", press_at=[(19_900, 19_950)], faults=[(BUTTON_OK, 20_300, 20_400)])
+    frame = 19_900 - FIRST
+    rc, text = record_of(tmp_path, a6_booth_inputs, [rec, "--fault", "button"])
+    assert rc == 1 and f"button: pressed at frame {frame}" in text and "released" in text
+    rc, text = record_of(tmp_path, a6_booth_inputs, [rec, "--fault", "button", "--on-purpose", f"button:{frame}",
+                                                     "--on-purpose", f"button:{frame + 250}"])
+    assert rc == 0 and text.count("made on purpose") == 2, text
 
 
 # --- L1 --------------------------------------------------------------------------------------------

@@ -20,11 +20,17 @@
 //! **The channels.** Conversion k's results come in record k + 1, read during conversion k + 1,
 //! so core 0 waits for it, at most [`RECORD_WAIT_NS`] (reason 4 past that: BUSY did not come back
 //! in time). Channels 0-6 and the lever (channel 8's code) are conversion k's, never filtered; the
-//! booth's pins are record k's levels, read as BUSY rose for conversion k, the sample instant,
-//! never a later record's. **A tick with no record** (a stopped ADC, or one that failed its start-up
-//! check) takes the booth's pins as core 0 read them when it took the tick: the button and the plugs stay
-//! measured, at most a tick late, and are never the last record's repeated; the lever has no code, so it
-//! is not measured. Each mic's decimator takes conversions k − 2, k − 1, k, ending with the
+//! button and the plugs are record k's levels, read as BUSY rose for conversion k, the sample instant,
+//! never a later record's; and each input's fault line must be high in records k − 1, k and k + 1
+//! (`record::booth`, the three-record rule), all in hand by then, so it costs no wait.
+//!
+//! **A tick with no record** (a stopped ADC, or one that failed its start-up check) takes the booth from the
+//! pins as core 0 read them when it took a tick, by the same rule over three ticks: the last tick's
+//! levels, with both fault lines high in the read before it and in this tick's. So the button and the plugs
+//! stay measured, one to two ticks late, and are never the last record's repeated; the lever has no code, so it
+//! is not measured. One read would not do: a fault's flag can come after the level it spoils. Until three such
+//! reads are in hand, each at least [`LIVE_GAP_NS`] after the one before and no more than a
+//! break, the button is not measured either. Each mic's decimator takes conversions k − 2, k − 1, k, ending with the
 //! tick's own, so the slow word's FIR delay (sub-slot 5) counts from the frame's sample instant.
 //!
 //! **A mic's sample** is "not measured" while its decimator's span holds conversions that are not
@@ -42,7 +48,8 @@ use xhub_core::sample::{Reason, Sample};
 use xhub_link::digital::BoothRaw;
 use xhub_pio::{ADC_READ_CYCLES, ADC_RECORD_WORDS, SYS_CLK_HZ, SYS_CYCLES_PER_FRAME};
 
-use crate::record::{self, Record};
+use crate::pins;
+use crate::record::{self, MISSING, Record};
 
 /// Words in one record, as a count of words.
 const RW: u64 = ADC_RECORD_WORDS as u64;
@@ -59,6 +66,11 @@ pub const SPAN: usize = fir::taps(R).len();
 /// 2 µs for the DMA and core 0's poll. ARITH from the interpreter's cycle counts and the data
 /// sheet, never measured: 12.174 µs at R = 3.
 pub const RECORD_WAIT_NS: u64 = cycles_ns(SYS_CYCLES_PER_FRAME / R as u32 + 3 + ADC_READ_CYCLES) + 2_000;
+
+/// The least time between two reads of the live pins that the three-record rule may use: a cable fault's flag
+/// comes at most 9.9 µs after the fault (SIMULATION, `docs/hardware/parts.md`, "The booth's inputs"),
+/// then 1 µs for the timer's step, rounded up. Reads a frame apart pass; those of a core 0 catching up do not.
+pub const LIVE_GAP_NS: u64 = 11_000;
 
 const fn cycles_ns(c: u32) -> u64 {
     (c as u64 * 1_000_000_000).div_ceil(SYS_CLK_HZ as u64)
@@ -135,6 +147,8 @@ pub struct Front {
     /// Conversions in the decimators' history that are one unbroken run, up to [`SPAN`].
     run: usize,
     last_tick_ns: Option<u64>,
+    /// The live pins' levels at the last two ticks, the older first.
+    live: [u32; 2],
     adc_ok: bool,
 }
 
@@ -145,6 +159,7 @@ impl Front {
             mics: [Decimator::new(), Decimator::new()],
             run: 0,
             last_tick_ns: None,
+            live: [MISSING; 2],
             adc_ok,
         }
     }
@@ -159,11 +174,20 @@ impl Front {
         phantom_100ua: [u8; 2],
         ambient: Sample,
     ) -> TickSamples {
-        let continuous = self.last_tick_ns.is_some_and(|t| now_ns.saturating_sub(t) <= BREAK_NS);
+        let since = self.last_tick_ns.map(|t| now_ns.saturating_sub(t));
+        let continuous = since.is_some_and(|d| d <= BREAK_NS);
+        if !since.is_some_and(|d| (LIVE_GAP_NS..=BREAK_NS).contains(&d)) {
+            self.live = [MISSING; 2];
+        }
+        let live = [self.live[0], self.live[1], record::levels(gpio)];
+        self.live = [live[1], live[2]];
         self.last_tick_ns = Some(now_ns);
         let nm = |r: Reason| Sample::NotMeasured(r);
-        // Without a record the booth is its pins now: the ADC's failure is not the button's.
-        let mut out = TickSamples { samples: [nm(Reason::AdcFault); 8], clip_in: 0, booth: record::booth(record::levels(gpio), gpio, None) };
+        // Without a record the booth is its live pins: the ADC's failure is not the button's.
+        let mut out = TickSamples { samples: [nm(Reason::AdcFault); 8], clip_in: 0, booth: record::booth(live, None) };
+        // The lever has no reading here, so it is not measured whatever its line says; the line as it is now only
+        // gives the reason. A read not in hand is no fault of its cable (§8.8: absent, at start).
+        out.booth.lever_ok = record::high(live[2], pins::BOOTH_FAULT_N);
         out.samples[7] = ambient;
         if !self.adc_ok {
             out.samples[..7].fill(nm(Reason::SelfCheck));
@@ -180,7 +204,8 @@ impl Front {
         for ch in 2..7 {
             out.samples[ch] = Sample::Value(record::channel(own, ch));
         }
-        out.booth = record::booth(recs[ADC_RECORD_WORDS], gpio, Some(record::channel(own, 8)));
+        let words = core::array::from_fn(|i| record::sampled(recs[i * ADC_RECORD_WORDS]));
+        out.booth = record::booth(words, Some(record::channel(own, 8)));
 
         self.run = if continuous { (self.run + R).min(SPAN) } else { 1 };
         for (m, &ch) in MICS.iter().enumerate() {

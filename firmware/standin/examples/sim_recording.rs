@@ -13,7 +13,7 @@
 //! - `inputs`: a file of 34 bytes per tick, little-endian: channels 0-7 (i16 each); a mask of
 //!   channels not measured (u8) and their reason (u8, §11's code); `clip_in` (u8); the lever's
 //!   code (i16, −32768 for no reading); the booth's bits (u8: 0 button closed, 1 lever present,
-//!   2 button present, 3 supply good); bay A and bay B mV and the battery bits (u16 each); the
+//!   2 button present, 3 the lever's fault line good, 4 the button's); bay A and bay B mV and the battery bits (u16 each); the
 //!   ambient sensor's raw result, exponent (u8) and mantissa (u32), and its conversion-time field
 //!   (u8). Tick k takes record k (the last record after the end); absent, every tick is quiet;
 //! - `commands`: `[frame, "PD_THRESH", pd1, pd2]`, `[frame, "LEVER_THRESH", threshold,
@@ -82,7 +82,8 @@ fn input(rec: &[u8]) -> TickInput {
         lever_code: (lever != i16::MIN).then_some(lever),
         button_closed: bits & 1 != 0,
         present: [bits & 2 != 0, bits & 4 != 0],
-        supply_ok: bits & 8 != 0,
+        lever_ok: bits & 8 != 0,
+        button_ok: bits & 16 != 0,
     };
     t.hk.battery = BatteryReport { bay_mv: [u16_at(22), u16_at(24)], charge_pct: [0xFF; 2], bits: u16_at(26) };
     t.hk.ambient = (rec[28], u32::from_le_bytes([rec[29], rec[30], rec[31], rec[32]]), rec[33]);

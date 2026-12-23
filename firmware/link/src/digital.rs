@@ -121,8 +121,10 @@ pub struct BoothRaw {
     pub button_closed: bool,
     /// Each plug's presence pin reads its short (index 0 the lever, 1 the button).
     pub present: [bool; 2],
-    /// The booth inputs' current-limited supply reports no fault.
-    pub supply_ok: bool,
+    /// The lever's fault line is good over the whole tick's records: its supply, ground and position wire.
+    pub lever_ok: bool,
+    /// The button's fault line is good over the same records: its wire neither shorted nor open.
+    pub button_ok: bool,
 }
 
 /// Why the lever, and so channel 8, is not measured in a frame. Task 8's `Hub` sends them as
@@ -132,7 +134,8 @@ pub struct BoothRaw {
 pub enum LeverNm {
     /// The plug's presence pin reads open, or has not yet read its short for a whole lockout.
     Absent,
-    /// The booth inputs' supply reports a fault, or has not yet read good for a whole lockout.
+    /// The lever's fault line reports a fault of its cable (supply, ground or position wire), or has not
+    /// yet read good for a whole lockout.
     SupplyFault,
     /// No conversion on channel 8 at this tick.
     NoReading,
@@ -141,7 +144,7 @@ pub enum LeverNm {
 /// One input's debounce state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Track {
-    /// Frames in a row whose presence pin and supply read good, saturating at the lockout.
+    /// Frames in a row whose presence pin and fault line read good, saturating at the lockout.
     good: u16,
     /// Frames since the last transition, saturating at the lockout.
     since: u16,
@@ -154,7 +157,7 @@ struct Track {
 impl Track {
     const NEW: Track = Track { good: 0, since: 0, measured: false, pressed: false };
 
-    /// One frame: `cause` is whether a presence pin or the supply reads bad now, `extra_nm`
+    /// One frame: `cause` is whether the input's presence pin or fault line reads bad now, `extra_nm`
     /// whether the input is not measured for another reason (the lever's missing reading), and
     /// `reading` its level, asked for only when it is measured. Returns `None` while not measured,
     /// else the state to report.
@@ -188,9 +191,9 @@ impl Track {
 ///   in the frame it was sampled in; the input is then not read for the lockout: after a
 ///   transition in frame k, frames k + 1 to k + N − 1 are not read and frame k + N is. N is 5
 ///   frames per 0.1 ms of lockout. The inputs debounce independently.
-/// - **Not measured.** An input is not measured in a frame whose presence pin reads open, and
-///   both are in a frame whose supply reports a fault; either stays not measured until the pin and
-///   the supply have read good for a whole lockout (a cause seen in frame k holds it through
+/// - **Not measured.** An input is not measured in a frame whose presence pin reads open or whose
+///   fault line reports a fault, each input by its own pin and line and never by the other's; it stays
+///   not measured until both have read good for a whole lockout (a cause seen in frame k holds it through
 ///   frame k + N − 1). The lever is also not measured, for that frame alone, when channel 8 has no
 ///   reading. While not measured, the state bit is 0 and the lever's comparator rests released.
 ///   In the frame an input is measured again its state is its level then, and a lockout starts.
@@ -198,7 +201,7 @@ impl Track {
 ///   before its first: they are measured from frame N − 1 if everything reads good.
 /// - **The lever's level** is its [`Comparator`]'s output on channel 8's code, stepped in every
 ///   frame the lever is measured; the button's is its contact.
-/// - **The lever's cause** ([`Debounce::lever_not_measured`]): a supply fault seen in this frame
+/// - **The lever's cause** ([`Debounce::lever_not_measured`]): a fault on its line seen in this frame
 ///   first, then an open presence pin in this frame; during the hold after them, the last of those
 ///   seen (`Absent` for a new `Debounce`, which has seen no plug yet); otherwise `NoReading`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -260,7 +263,7 @@ impl Debounce {
     /// One frame: the digital word for these readings.
     pub fn step(&mut self, raw: &BoothRaw) -> u16 {
         let n = self.n;
-        let lever_cause = if !raw.supply_ok {
+        let lever_cause = if !raw.lever_ok {
             Some(LeverNm::SupplyFault)
         } else if !raw.present[0] {
             Some(LeverNm::Absent)
@@ -282,7 +285,7 @@ impl Debounce {
         if lever_state.is_none() {
             self.comparator.reset();
         }
-        let button_cause = !raw.supply_ok || !raw.present[1];
+        let button_cause = !raw.button_ok || !raw.present[1];
         let button_state = self.tracks[1].step(n, button_cause, false, || raw.button_closed);
         let bits = |state: Option<bool>, on: u16, nm: u16| match state {
             None => nm,

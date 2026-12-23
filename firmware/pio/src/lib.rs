@@ -111,7 +111,7 @@ pub fn programs() -> [(&'static str, pio::Program<32>); 4] {
 pub const ADC_BUSY_INDEX: u8 = 2;
 
 /// How many GPIOs, from the IN base (DOUTA) up, `adc` reads into a record's first word as BUSY
-/// rises: its `in pins` count. The booth's four inputs must lie in that span (`build.rs` again).
+/// rises: its `in pins` count. The booth's five inputs must lie in that span (`build.rs` again).
 pub const ADC_LEVELS_COUNT: u8 = 15;
 
 /// RX FIFO words per conversion: the levels, then four words of two results each.

@@ -105,7 +105,7 @@ impl<F: FnMut(bool)> Core0<F> {
         self.idle_poll = false;
         let Core0 { hub, front, assoc, ambient, shared, last_seq, adc_words, consumed, frames, which, busy, .. } = self;
         busy.tick(|busy| {
-            // The booth's pins now, for a tick whose record never comes.
+            // The booth's pins now, for ticks whose records never come.
             let gpio = chip.gpio();
             if total - *consumed > TICK_N as u64 / 2 {
                 // Too far behind to trust the ring: take only the newest tick (the skipped ones

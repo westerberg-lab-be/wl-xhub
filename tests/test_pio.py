@@ -437,7 +437,7 @@ def test_interpreter_refuses_a_fractional_divider():
 
 PINMAP = tomllib.loads((ROOT / "hardware" / "hub" / "pinmap.toml").read_text())
 GPIO = PINMAP["gpio"]
-BOOTH = ("BUTTON_N", "LEVER_PRESENT_N", "BUTTON_PRESENT_N", "BOOTH_FAULT_N")
+BOOTH = ("BUTTON_FAULT_N", "BUTTON_N", "LEVER_PRESENT_N", "BUTTON_PRESENT_N", "BOOTH_FAULT_N")
 CORNERS = {  # (tCONV, tD_CNBSY) in ns: SBAS642A §7.15, p. 13
     "fast": (adc_model.T_CONV[0], 0.0),
     "slow": (adc_model.T_CONV[1], adc_model.T_D_CNBSY),
@@ -616,6 +616,8 @@ def test_booth_pins_read_at_the_sample_instant(programs, config, corner):
     base = GPIO["ADC_DOUTA"]
     for k, (rec, want) in enumerate(zip(recs, expect)):
         assert {p: (rec[0] >> (p - base)) & 1 for p in pins} == want, f"conversion {k}"
+        # What the firmware takes for a levels word (record::sampled): BUSY high in it, nothing above its bits.
+        assert rec[0] >> (GPIO["ADC_BUSY"] - base) & 1 == 1 and rec[0] >> config["adc"]["LEVELS_COUNT"] == 0
 
 
 # --- The hub firmware's pins (Task 16) ------------------------------------------------------------
@@ -653,23 +655,24 @@ def test_pins_from_the_pinmap_build(tmp_path):
     assert proc.returncode == 0, proc.stderr
 
 
-@pytest.mark.parametrize("net", [*BOOTH, "TICK_RX", "CONVST", "LINK_TX", "ADC_BUSY", "ADC_DOUTA", "ADC_CS"])
+@pytest.mark.parametrize("net", [*BOOTH, "EXP_CONVST", "TICK_RX", "CONVST", "LINK_TX", "ADC_BUSY", "ADC_DOUTA", "ADC_CS"])
 def test_pins_from_the_pinmap(tmp_path, net):
     """A net the firmware uses, gone from pinmap.toml, fails the build and the failure names it:
-    the booth's four included (brief, Task 16)."""
+    the booth's five included (brief, Task 16)."""
     proc = _check_hub_fw(_without(PINMAP_TEXT, net), tmp_path)
     assert proc.returncode != 0
     assert f"{net} is not in [gpio]" in proc.stderr, proc.stderr[-2000:]
 
 
 @pytest.mark.parametrize("net, gpio, says", [
-    ("ADC_BUSY", 25, "ADC_BUSY must be ADC_DOUTA + ADC_BUSY_INDEX"),
-    ("ADC_DOUTB", 25, "ADC_DOUTB must be the GPIO after ADC_DOUTA"),
-    ("BUTTON_N", 25, "BUTTON_N must lie within ADC_DOUTA"),
+    ("ADC_BUSY", 16, "ADC_BUSY must be ADC_DOUTA + ADC_BUSY_INDEX"),
+    ("ADC_DOUTB", 16, "ADC_DOUTB must be the GPIO after ADC_DOUTA"),
+    *((net, 25, f"{net} must lie within ADC_DOUTA") for net in BOOTH),
     ("BOOTH_FAULT_N", 3, "CONVST and BOOTH_FAULT_N are both GPIO3"),
 ])
 def test_pins_the_programs_cannot_run_on_fail_the_build(tmp_path, net, gpio, says):
     """A map that names every net but puts one where a PIO program cannot read it fails too."""
-    proc = _check_hub_fw(_moved(PINMAP_TEXT, net, gpio), tmp_path)
+    text = _moved(PINMAP_TEXT, "EXP_CONVST", 16) if gpio == 25 else PINMAP_TEXT  # GPIO25 made free
+    proc = _check_hub_fw(_moved(text, net, gpio), tmp_path)
     assert proc.returncode != 0
     assert says in proc.stderr, proc.stderr[-2000:]

@@ -6,7 +6,7 @@
 ; During a conversion (BUSY high) the ADC gives the previous conversion's results (§8.4.2.3, p. 41).
 ; So each conversion k makes one record of five RX FIFO words:
 ;   word 0     the levels of GPIO IN_BASE .. IN_BASE + 14 as BUSY rose: the booth's button, presence
-;              and supply-fault pins at conversion k's sample instant (bits 0..14, one per GPIO);
+;              and fault-line pins at conversion k's sample instant (bits 0..14, one per GPIO);
 ;   words 1-4  conversion k - 1's eight results: word 1 + w holds DOUTA's input 1 + w and DOUTB's
 ;              input 5 + w (§8.4.2.3.3: "channels 1-4 ... appear on DOUTA and ... channels 5-8 ...
 ;              appear first on DOUTB"), bit 2i the DOUTA bit and bit 2i + 1 the DOUTB bit of the
@@ -15,7 +15,7 @@
 ; Configuration (the firmware's, xhub_pio's doc comments name each field):
 ;   clock divider  1 (system clock): every time below is in system cycles of 6.67 ns;
 ;   IN base        ADC_DOUTA; ADC_DOUTB is IN base + 1, ADC_BUSY IN base + 2 (ADC_BUSY_INDEX), and
-;                  the booth's four pins lie within IN base .. IN base + 14 (ADC_LEVELS_COUNT);
+;                  the booth's five pins lie within IN base .. IN base + 14 (ADC_LEVELS_COUNT);
 ;   side-set base  ADC_CS, with ADC_SCLK the next GPIO, both outputs (side-set bit 0 CS, bit 1
 ;                  SCLK); every instruction drives both, so nothing else may;
 ;   shift          ISR shifts right, no autopush; the RX FIFO is drained by DMA.

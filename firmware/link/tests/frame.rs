@@ -228,7 +228,8 @@ fn slow_from_expect(e: &Value) -> SlowState {
 }
 
 /// One frame's booth readings from a golden `debounce` case: channel 8's code little-endian
-/// (`0x8000` = no reading), then bit 0 button closed, 1 lever present, 2 button present, 3 supply.
+/// (`0x8000` = no reading), then bit 0 button closed, 1 lever present, 2 button present, 3 supply good: a
+/// supply fault is a fault of both inputs, as on a board where both hung on one supply.
 fn booth_raw(b: &[u8]) -> BoothRaw {
     let code = i16::from_le_bytes([b[0], b[1]]);
     assert_eq!(b[2] & 0xF0, 0, "unused flag bits");
@@ -236,7 +237,8 @@ fn booth_raw(b: &[u8]) -> BoothRaw {
         lever_code: if code == NOT_MEASURED { None } else { Some(code) },
         button_closed: b[2] & 1 != 0,
         present: [b[2] & 2 != 0, b[2] & 4 != 0],
-        supply_ok: b[2] & 8 != 0,
+        lever_ok: b[2] & 8 != 0,
+        button_ok: b[2] & 8 != 0,
     }
 }
 

@@ -88,7 +88,7 @@ fn a_stopped_adc_costs_its_channels_and_not_the_button() {
     for (first, name) in [(true, "down"), (false, "up")] {
         let mut w = World::new(4_000);
         w.adc_stops_at = Some(1_000);
-        w.gpio = Box::new(move |t| gpio((t / FRAME_NS < 2_000) == first, [true; 2], true));
+        w.gpio = Box::new(move |t| gpio((t / FRAME_NS < 2_000) == first, [true; 2], true, true));
         let mut s = Sim::new(w);
         s.run(80 * MS);
         let after: Vec<_> = s.frames().into_iter().filter(|f| f.tick > 1_001).collect();
@@ -99,7 +99,7 @@ fn a_stopped_adc_costs_its_channels_and_not_the_button() {
             }
             assert_ne!(f.data.channels[7], NOT_MEASURED);
             assert_eq!(f.data.digital & (LEVER_NM | BUTTON_NM), LEVER_NM, "tick {}", f.tick);
-            // Read as core 0 takes the tick, so a change shows at most one tick late, and none early.
+            // The last tick's read, once this tick's has found no fault: a change shows two ticks late at most.
             let want = (f.tick < 1_999) == first;
             if !(1_998..=2_000).contains(&f.tick) {
                 assert_eq!(f.data.digital & BUTTON != 0, want, "stopped with it {name}: tick {}", f.tick);
@@ -113,7 +113,7 @@ fn a_stopped_adc_costs_its_channels_and_not_the_button() {
 fn a_failed_start_up_check_costs_the_adc_channels_and_not_the_button() {
     let mut w = World::new(1_500);
     w.adc_stops_at = Some(0);
-    w.gpio = Box::new(|t| gpio(t > 20 * MS, [true; 2], true));
+    w.gpio = Box::new(|t| gpio(t > 20 * MS, [true; 2], true, true));
     let mut s = Sim::with_adc(w, false);
     s.run(29 * MS);
     let f = *s.frames().last().unwrap();
@@ -122,19 +122,84 @@ fn a_failed_start_up_check_costs_the_adc_channels_and_not_the_button() {
     assert_eq!((s.last_slow(20, 28 * MS), s.last_slow(27, 28 * MS)), (0x5555, 0x0005), "reason 5");
 }
 
+/// The booth's two fault lines and the not-measured bit each may set: the lever's, then the button's.
+const LINES: [(usize, u16); 2] = [(0, LEVER_NM), (1, BUTTON_NM)];
+
+/// Both plugs in, the button closed or not, and the fault line of input `line` low while `fault`.
+fn booth_with(line: usize, fault: bool, pressed: bool) -> u32 {
+    gpio(pressed, [true; 2], !(fault && line == 0), !(fault && line == 1))
+}
+
 #[test]
-fn a_supply_fault_marks_both_inputs_from_the_frame_it_is_seen_in() {
-    // The button held, and the fault 0.2 µs after tick 1000's sample instant: that tick's record still
-    // says the supply is good; the pins as core 0 takes the tick, 0.2 µs later, do not.
-    let at = World::tick_ns(1_000) + 200;
-    let mut w = World::new(1_300);
-    w.gpio = Box::new(move |t| gpio(true, [true; 2], t < at));
+fn a_fault_in_any_one_of_the_three_records_voids_its_own_input_alone() {
+    // The line low for 1 µs round one conversion: tick 1000's k - 1, k or k + 1. Each voids tick 1000, not
+    // tick 999, for a whole lockout; the other input never notices.
+    for (line, own) in LINES {
+        for (of, conversion) in [("k - 1", 3 * 1_000 - 1), ("k", 3 * 1_000), ("k + 1", 3 * 1_000 + 1)] {
+            let at = World::tick_ns(conversion / 3) + conversion % 3 * FRAME_NS / 3;
+            let mut w = World::new(1_400);
+            w.gpio = Box::new(move |t| booth_with(line, t.abs_diff(at) <= 500, true));
+            let mut s = Sim::new(w);
+            s.run(27 * MS);
+            let frames: Vec<_> = s.frames().into_iter().filter(|f| f.tick >= 900).collect();
+            assert!(frames.len() > 400);
+            for f in frames {
+                let what = format!("input {line}, record {of}, tick {}", f.tick);
+                let bad = (1_000..1_250).contains(&f.tick);
+                assert_eq!(f.data.digital & (LEVER_NM | BUTTON_NM), if bad { own } else { 0 }, "{what}");
+                assert_eq!(f.data.channels[8] == NOT_MEASURED, bad && line == 0, "{what}");
+                assert_eq!(f.data.digital & BUTTON != 0, !(bad && line == 1), "{what}");
+            }
+        }
+    }
+}
+
+#[test]
+fn both_inputs_start_not_measured_and_the_lever_absent() {
+    // Everything good and the button held from the start: a whole lockout, reason 1 (§8.8), whatever the first
+    // tick's missing records.
+    let mut w = World::new(500);
+    w.gpio = Box::new(|_| booth_with(0, false, true));
     let mut s = Sim::new(w);
-    s.run(24 * MS);
-    for f in s.frames().iter().filter(|f| f.tick >= 900) {
-        let bad = f.tick >= 1_000;
-        assert_eq!(f.data.digital & (BUTTON | BUTTON_NM), if bad { BUTTON_NM } else { BUTTON }, "tick {}", f.tick);
-        assert_eq!(f.data.channels[8] == NOT_MEASURED, bad, "tick {}", f.tick);
+    s.run(9 * MS);
+    let measured = s.frames().iter().position(|f| f.data.digital & BUTTON_NM == 0).unwrap();
+    assert!((245..=252).contains(&measured), "{measured}");
+    assert!(s.frames()[..measured].iter().all(|f| f.data.digital & BUTTON == 0));
+    assert_eq!(s.last_slow(27, 4 * MS) & 0xF, 1, "the lever's reason, absent");
+}
+
+#[test]
+fn a_shorted_button_cable_is_never_a_press_whenever_it_comes() {
+    // The level wrong first and the fault line low 6 µs later, at every half microsecond of a frame, with the
+    // converter running; and 9.9 µs later with it stopped, when the booth is read from the live pins.
+    for (stops, lag) in [(None, 6_000), (Some(500), 9_900)] {
+        for phase in (0..FRAME_NS).step_by(500) {
+            let at = World::tick_ns(1_000) + phase;
+            let mut w = World::new(1_100);
+            w.adc_stops_at = stops;
+            w.gpio = Box::new(move |t| booth_with(1, t >= at + lag, t >= at));
+            let mut s = Sim::new(w);
+            s.run(21 * MS);
+            let what = format!("converter stops {stops:?}, {phase} ns into the frame");
+            assert!(s.frames().iter().all(|f| f.data.digital & BUTTON == 0), "{what}: a press");
+            let last = *s.frames().last().unwrap();
+            assert_eq!(last.data.digital & BUTTON_NM, BUTTON_NM, "{what}");
+            assert!(s.frames().iter().any(|f| f.tick == 999 && f.data.digital & BUTTON_NM == 0), "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_fault_that_ends_is_never_a_press_either() {
+    // The other way round: the fault line lets go while the level is still wrong for 6 µs.
+    for phase in (0..FRAME_NS).step_by(500) {
+        let at = World::tick_ns(1_000) + phase;
+        let mut w = World::new(1_400);
+        w.gpio = Box::new(move |t| booth_with(1, (at - 200_000..at).contains(&t), (at - 200_000..at + 6_000).contains(&t)));
+        let mut s = Sim::new(w);
+        s.run(27 * MS);
+        // The start of the fault has no lag here, so only its end could be read as a press.
+        assert!(s.frames().iter().all(|f| f.data.digital & BUTTON == 0), "{phase} ns into the frame");
     }
 }
 

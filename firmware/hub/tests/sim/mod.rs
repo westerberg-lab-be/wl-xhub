@@ -25,13 +25,14 @@ const TICK_LANDS: u64 = 400;
 const WORD_LANDS: [u64; 5] = [70, 950, 1_800, 2_650, 3_500];
 
 /// Every GPIO's level with the booth so; every other pin high.
-pub fn gpio(button: bool, present: [bool; 2], supply_ok: bool) -> u32 {
+pub fn gpio(button: bool, present: [bool; 2], lever_ok: bool, button_ok: bool) -> u32 {
     let mut g = u32::MAX;
     for (pin, low) in [
         (pins::BUTTON_N, button),
         (pins::LEVER_PRESENT_N, present[0]),
         (pins::BUTTON_PRESENT_N, present[1]),
-        (pins::BOOTH_FAULT_N, !supply_ok),
+        (pins::BOOTH_FAULT_N, !lever_ok),
+        (pins::BUTTON_FAULT_N, !button_ok),
     ] {
         g &= !((low as u32) << pin);
     }
@@ -61,7 +62,7 @@ impl World {
             bad_stop_every: None,
             out_of_step: 0..0,
             adc_stops_at: None,
-            gpio: Box::new(|_| gpio(false, [true; 2], true)),
+            gpio: Box::new(|_| gpio(false, [true; 2], true, true)),
         }
     }
 

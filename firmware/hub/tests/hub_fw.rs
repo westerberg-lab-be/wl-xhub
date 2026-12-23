@@ -9,15 +9,15 @@ use xhub_core::fir::{Decimator, R};
 use xhub_core::link_state::FRAME_NS;
 use xhub_core::sample::{Reason, Sample};
 use xhub_fw::busy::Busy;
-use xhub_fw::front::{Assoc, Front, MICS, RECORD_WAIT_NS, Records, SPAN, Sync, records_needed};
+use xhub_fw::front::{Assoc, Front, LIVE_GAP_NS, MICS, RECORD_WAIT_NS, Records, SPAN, Sync, records_needed};
 use xhub_fw::house::{self, mcp4728, opt4001};
 use xhub_fw::mailbox::{Mailbox, Shared};
 use xhub_fw::pins;
-use xhub_fw::record::{self, Record};
+use xhub_fw::record::{self, MISSING, Record};
 use xhub_fw::ring::{self, Count};
 use xhub_fw::selfcheck::{self, Fail, Seen};
 use xhub_link::slow::Threshold;
-use xhub_pio::{ADC_READ_CYCLES, ADC_RECORD_WORDS, SYS_CLK_HZ};
+use xhub_pio::{ADC_BUSY_INDEX, ADC_READ_CYCLES, ADC_RECORD_WORDS, SYS_CLK_HZ};
 
 /// A data word as `adc.pio` shifts it in: DOUTA's code on the even bits, DOUTB's on the odd, MSB
 /// first (written from adc.pio's comment, not from `adc_split`).
@@ -27,13 +27,14 @@ fn data_word(a: i16, b: i16) -> u32 {
 }
 
 /// Levels with each booth pin at the given level (true = high) and every other pin high.
-fn levels(button_n: bool, lever_present_n: bool, button_present_n: bool, fault_n: bool) -> u32 {
+fn levels(button_n: bool, lever_present_n: bool, button_present_n: bool, lever_fault_n: bool, button_fault_n: bool) -> u32 {
     let mut l = u32::MAX >> (32 - 15);
     for (pin, high) in [
         (pins::BUTTON_N, button_n),
         (pins::LEVER_PRESENT_N, lever_present_n),
         (pins::BUTTON_PRESENT_N, button_present_n),
-        (pins::BOOTH_FAULT_N, fault_n),
+        (pins::BOOTH_FAULT_N, lever_fault_n),
+        (pins::BUTTON_FAULT_N, button_fault_n),
     ] {
         if !high {
             l &= !(1 << (pin - pins::ADC_DOUTA));
@@ -86,20 +87,59 @@ fn channels_take_their_inputs_from_the_pin_map() {
 
 #[test]
 fn booth_pins_are_active_low() {
-    const ALL: u32 = u32::MAX;
     // All high: button open, no plugs, no fault.
-    let b = record::booth(levels(true, true, true, true), ALL, Some(5));
-    assert!(!b.button_closed && b.present == [false, false] && b.supply_ok && b.lever_code == Some(5));
-    // All low: button closed, both plugs in, the supply faulted.
-    let b = record::booth(levels(false, false, false, false), ALL, None);
-    assert!(b.button_closed && b.present == [true, true] && !b.supply_ok && b.lever_code.is_none());
-    let b = record::booth(levels(true, false, true, true), ALL, None);
-    assert!(!b.button_closed && b.present == [true, false] && b.supply_ok);
-    // Of the levels now, only the fault counts: it may have come since the sample instant.
-    let b = record::booth(levels(true, true, true, true), levels(false, false, false, true) << pins::ADC_DOUTA, None);
-    assert!(!b.button_closed && b.present == [false, false] && b.supply_ok);
-    let b = record::booth(levels(false, false, false, true), levels(false, false, false, false) << pins::ADC_DOUTA, Some(5));
-    assert!(b.button_closed && b.present == [true, true] && !b.supply_ok);
+    let b = record::booth([levels(true, true, true, true, true); 3], Some(5));
+    assert!(!b.button_closed && b.present == [false, false] && b.lever_ok && b.button_ok && b.lever_code == Some(5));
+    // The button closed and both plugs in, no fault.
+    let b = record::booth([levels(false, false, false, true, true); 3], None);
+    assert!(b.button_closed && b.present == [true, true] && b.lever_ok && b.button_ok && b.lever_code.is_none());
+    let b = record::booth([levels(true, false, true, true, true); 3], None);
+    assert!(!b.button_closed && b.present == [true, false]);
+    // The state and the plugs are the middle word's alone.
+    let (quiet, busy) = (levels(true, true, true, true, true), levels(false, false, false, true, true));
+    let b = record::booth([busy, quiet, busy], None);
+    assert!(!b.button_closed && b.present == [false, false]);
+    let b = record::booth([quiet, busy, quiet], None);
+    assert!(b.button_closed && b.present == [true, true]);
+}
+
+#[test]
+fn a_fault_line_low_in_any_of_the_three_words_voids_its_own_input_alone() {
+    let good = levels(false, false, false, true, true);
+    for at in 0..3 {
+        let mut w = [good; 3];
+        w[at] = levels(false, false, false, false, true); // the lever's line
+        let b = record::booth(w, Some(5));
+        assert!(!b.lever_ok && b.button_ok && b.button_closed && b.present == [true, true], "word {at}");
+        w[at] = levels(false, false, false, true, false); // the button's
+        let b = record::booth(w, Some(5));
+        assert!(b.lever_ok && !b.button_ok && b.lever_code == Some(5) && b.present == [true, true], "word {at}");
+        assert!(!b.button_closed, "word {at}: a button that is not measured is never given as closed");
+        // A word that is not in hand is both.
+        w[at] = MISSING;
+        let b = record::booth(w, Some(5));
+        assert!(!b.lever_ok && !b.button_ok && !b.button_closed, "word {at}");
+    }
+}
+
+#[test]
+fn a_word_that_is_no_levels_word_is_missing() {
+    let good = levels(false, false, false, true, true);
+    assert_eq!(record::sampled(good), good);
+    // An idle ring, a line stuck high throughout, one bit above the 15, and BUSY low.
+    for w in [0, u32::MAX, good | 1 << 15, good & !(1 << ADC_BUSY_INDEX)] {
+        assert_eq!(record::sampled(w), MISSING, "{w:#010x}");
+    }
+    // The path: such a word in any of the three records voids both inputs.
+    let k = 30;
+    for bad in [0, u32::MAX] {
+        for at in k - 1..=k + 1 {
+            let s = Front::new(true).on_tick(0, Some(&recs_at(k, |c| if c == at { bad } else { good })), GPIO_OK, PH_OK, AMB);
+            assert!(!s.booth.lever_ok && !s.booth.button_ok && !s.booth.button_closed, "{bad:#x} in record {at}");
+        }
+    }
+    let s = Front::new(true).on_tick(0, Some(&recs_at(k, |_| good)), GPIO_OK, PH_OK, AMB);
+    assert!(s.booth.lever_ok && s.booth.button_ok && s.booth.button_closed);
 }
 
 #[test]
@@ -107,7 +147,7 @@ fn the_booth_and_the_lever_are_the_ticks_own_conversion_never_a_later_one() {
     // The button is closed only at conversion k: record k's levels. Records k − 1 and k + 1 say
     // open; a front reading a later (or earlier) record's levels sees it open.
     let k = 30;
-    let lv = |c: u64| levels(c != k, false, false, true);
+    let lv = |c: u64| levels(c != k, false, false, true, true);
     let mut f = Front::new(true);
     let s = f.on_tick(0, Some(&recs_at(k, lv)), GPIO_OK, PH_OK, AMB);
     assert!(s.booth.button_closed);
@@ -168,18 +208,62 @@ fn a_mic_is_stale_until_its_span_is_one_unbroken_run() {
 
 #[test]
 fn a_tick_without_its_records_is_reason_4_on_every_adc_channel() {
+    let pressed = levels(false, false, false, true, true) << pins::ADC_DOUTA;
     let mut f = Front::new(true);
-    f.on_tick(0, Some(&recs_at(9, |_| levels(false, false, false, false))), GPIO_OK, PH_OK, AMB);
-    let s = f.on_tick(FRAME_NS, None, GPIO_OK, PH_OK, AMB);
+    // Two ticks with their records, their live pins quiet and their records' levels pressed.
+    for n in 0..2 {
+        f.on_tick(n * FRAME_NS, Some(&recs_at(9 + 3 * n, |_| levels(false, false, false, true, true))), GPIO_OK, PH_OK, AMB);
+    }
+    let s = f.on_tick(2 * FRAME_NS, None, pressed, PH_OK, AMB);
     for ch in 0..7 {
         assert_eq!(s.samples[ch], Sample::NotMeasured(Reason::AdcFault), "channel {ch}");
     }
     assert_eq!(s.samples[7], AMB);
-    // The booth is its pins now, never the last record's levels; the lever has no code.
-    assert!(!s.booth.button_closed && s.booth.present == [false; 2] && s.booth.supply_ok && s.booth.lever_code.is_none());
-    let pressed = levels(false, false, false, true) << pins::ADC_DOUTA;
-    let s = f.on_tick(2 * FRAME_NS, None, pressed, PH_OK, AMB);
-    assert!(s.booth.button_closed && s.booth.present == [true; 2] && s.booth.supply_ok && s.booth.lever_code.is_none());
+    // The booth is the last tick's live pins, never the last record's levels; the lever has no code.
+    assert!(!s.booth.button_closed && s.booth.present == [false; 2] && s.booth.lever_code.is_none());
+    assert!(s.booth.lever_ok && s.booth.button_ok);
+    let s = f.on_tick(3 * FRAME_NS, None, GPIO_OK, PH_OK, AMB);
+    assert!(s.booth.button_closed && s.booth.present == [true; 2] && s.booth.button_ok && s.booth.lever_code.is_none());
+}
+
+#[test]
+fn a_missing_record_never_gives_a_measured_booth_by_default() {
+    let pressed = levels(false, false, false, true, true) << pins::ADC_DOUTA;
+    let ok = |f: &mut Front, t: u64| {
+        let b = f.on_tick(t, None, pressed, PH_OK, AMB).booth;
+        assert!(b.lever_code.is_none() && b.lever_ok, "no reading of the lever, and no fault of its cable");
+        assert_eq!(b.button_closed, b.button_ok, "closed is never said of a button that is not good");
+        b.button_ok
+    };
+    // From the start: three reads of the live pins before either input is good.
+    for adc_ok in [true, false] {
+        let mut f = Front::new(adc_ok);
+        assert_eq!([0, 1, 2, 3].map(|n| ok(&mut f, n * FRAME_NS)), [false, false, true, true]);
+        // A gap longer than a break, and a core 0 catching up (reads too close together): three again.
+        assert_eq!([5, 6, 7].map(|n| ok(&mut f, n * FRAME_NS)), [false, false, true]);
+        let t = 7 * FRAME_NS + LIVE_GAP_NS - 1;
+        assert_eq!([0, 1, 2].map(|n| ok(&mut f, t + n * FRAME_NS)), [false, false, true]);
+        assert!(ok(&mut f, t + 2 * FRAME_NS + LIVE_GAP_NS), "far enough apart");
+    }
+}
+
+#[test]
+fn a_live_fault_line_low_in_any_of_the_three_ticks_voids_the_button() {
+    let good = levels(false, false, false, true, true);
+    for at in 0..3 {
+        for (lever, button) in [(false, true), (true, false)] {
+            let mut f = Front::new(false);
+            let mut last = None;
+            for n in 0..3 {
+                let l = if n == at { levels(false, false, false, lever, button) } else { good };
+                last = Some(f.on_tick(n * FRAME_NS, None, l << pins::ADC_DOUTA, PH_OK, AMB).booth);
+            }
+            let b = last.unwrap();
+            // The lever has no reading in any case: its line, as it is now, only gives the reason.
+            assert!(b.lever_code.is_none());
+            assert_eq!((b.lever_ok, b.button_ok), (lever || at != 2, button), "tick {at}");
+        }
+    }
 }
 
 #[test]
@@ -262,7 +346,7 @@ fn the_record_wait_is_a_conversion_period_the_read_and_2_us() {
 fn ticks_through_the_ring_take_their_own_conversions() {
     const N: usize = 256;
     let ring: [AtomicU32; N] = [const { AtomicU32::new(0) }; N];
-    let lv = |c: u64| levels(c % 7 != 0, false, false, true);
+    let lv = |c: u64| levels(c % 7 != 0, false, false, true, true);
     let stream = |i: u64| rec(lv(i / 5), &conv((i / 5).wrapping_sub(1)))[(i % 5) as usize];
     let mut written = 0u64;
     let mut fill = |upto: u64| {

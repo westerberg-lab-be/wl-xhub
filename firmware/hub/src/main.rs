@@ -224,6 +224,8 @@ mod hub {
 
         // The status LED is not used by this firmware: held off.
         let _led = hub_gpio!(pins, STATUS_LED).into_push_pull_output_in_state(PinState::Low);
+        // The expansion header's own conversion start: no board uses it, so it is held low.
+        let _exp_convst = hub_gpio!(pins, EXP_CONVST).into_push_pull_output_in_state(PinState::Low);
         // Core 0's busy pin (xhub_fw::busy), at the expansion header: the weakest, slowest driver, since it
         // switches four times a frame.
         let mut busy_pin = hub_gpio!(pins, EXP_SCLK).into_push_pull_output_in_state(PinState::Low);
@@ -292,7 +294,7 @@ mod hub {
         let unit = UnitBlock::from_flash(unsafe { &*(UNIT_BLOCK_ADDR as *const [u8; 32]) });
         let hub = Hub::new(unit, FW);
 
-        // The PIO machines' pins. The booth's four go to PIO1 as inputs only, so `adc` reads them.
+        // The PIO machines' pins. The booth's five go to PIO1 as inputs only, so `adc` reads them.
         let _tick_pin = hub_gpio!(pins, TICK_RX).into_pull_type::<PullNone>().into_function::<FunctionPio0>();
         let _convst = convst.into_function::<FunctionPio0>();
         let _cs = cs.into_function::<FunctionPio1>();
@@ -305,6 +307,7 @@ mod hub {
         let _b1 = hub_gpio!(pins, LEVER_PRESENT_N).into_pull_type::<PullNone>().into_function::<FunctionPio1>();
         let _b2 = hub_gpio!(pins, BUTTON_PRESENT_N).into_pull_type::<PullNone>().into_function::<FunctionPio1>();
         let _b3 = hub_gpio!(pins, BOOTH_FAULT_N).into_pull_type::<PullNone>().into_function::<FunctionPio1>();
+        let _b4 = hub_gpio!(pins, BUTTON_FAULT_N).into_pull_type::<PullNone>().into_function::<FunctionPio1>();
         let _link_pin = hub_gpio!(pins, LINK_TX).into_function::<FunctionPio1>();
 
         let (mut pio0, sm00, sm01, _, _) = pac.PIO0.split(&mut pac.RESETS);

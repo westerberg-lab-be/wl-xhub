@@ -108,7 +108,8 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
      frames, and the frame it is measured again starts a lockout as a transition does; a hub just
      started is held as if a cause had been seen the frame before its first. The lever is also not
      measured in a frame with no reading on channel 8, that frame alone, and channel 8's reason is
-     then 4. The debounce of the 12.5 MBd fallback is not in the set yet (the hub's Task 8/9).
+     then 4. (Since 2026-12-23 each input has a fault line of its own, so a cable fault can void either
+     input alone; the cases' "supply" bit is a fault of both. Neither the format nor a case changed.) The debounce of the 12.5 MBd fallback is not in the set yet (the hub's Task 8/9).
 
 ## For information
 

@@ -77,7 +77,7 @@ impl TickInput {
                 Sample::Value(100),
             ],
             clip_in: 0,
-            booth: BoothRaw { lever_code: Some(0), button_closed: false, present: [true, true], supply_ok: true },
+            booth: BoothRaw { lever_code: Some(0), button_closed: false, present: [true, true], lever_ok: true, button_ok: true },
             hk: Housekeeping {
                 battery: BatteryReport { bay_mv: [7400, 0], charge_pct: [0xFF, 0xFF], bits: 0b0011 },
                 temp_decic: 250,
@@ -405,7 +405,7 @@ impl DebounceModel {
         self.frame += 1;
         let mut nm: [Option<Reason>; 2] = [None, None];
         for k in 0..2 {
-            let cause = if !raw.supply_ok {
+            let cause = if ![raw.lever_ok, raw.button_ok][k] {
                 Some(Reason::Fault)
             } else if !raw.present[k] {
                 Some(Reason::Absent)
@@ -647,7 +647,7 @@ impl Sensors {
 
     /// The lever's position and the button, by the frame's place in a 20,000-frame cycle.
     fn booth(&mut self, k: u64) -> BoothRaw {
-        let mut b = BoothRaw { lever_code: Some(0), button_closed: false, present: [true, true], supply_ok: true };
+        let mut b = BoothRaw { lever_code: Some(0), button_closed: false, present: [true, true], lever_ok: true, button_ok: true };
         if !self.cfg.booth_script {
             return b;
         }
@@ -683,7 +683,9 @@ impl Sensors {
         };
         b.present[1] = !(15_000..15_500).contains(&c);
         b.present[0] = !(16_000..17_000).contains(&c);
-        b.supply_ok = !(18_000..18_300).contains(&c);
+        // Each input's own cable fault, apart and then together.
+        b.lever_ok = !(18_000..18_300).contains(&c);
+        b.button_ok = !(18_200..18_500).contains(&c);
         b
     }
 }
