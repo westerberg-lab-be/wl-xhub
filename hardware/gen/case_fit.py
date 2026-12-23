@@ -43,15 +43,48 @@ class Front:
 FRONT = {
     # The body stands on the board: 12.5 mm from its underside to the axis and 12.5 to its top. The 3.6
     # mm of the same view is the pins' length below the body.
-    "NC3FAAH2": Front(12.5, 25.0, 3.6, "Ø22, two Ø3.2 at ±9.9 mm", "Neutrik ST-NC3FAAH2 index B, 17.11.08"),
+    "NC3FAAH2": Front(12.5, 25.0, 3.6, "Ø22 with the PUSH tab's notch, two Ø3.2 at ±9.9 mm", "Neutrik ST-NC3FAAH2 index B, 17.11.08"),
     "B6252HB-NPP3G-50": Front(8.18, 15.6, 4.1, "Ø12.83, flat 11.7",
                               "Amphenol RF 31-5431 rev L, 2012-10-02, the drawn equivalent (XH-031)"),
     "RJHSE5380": Front(6.73, 15.5, 3.18, "body-sized (XH-039)",
                        "KiCad's STEP model: 13.46 body, its springs to 15.5; no drawing read, UNVERIFIED"),
-    "AFBR-2624Z": Front(4.19, 7.62, 3.81, "the port's outline", "Broadcom AV02-4369EN p.3"),
-    "AFBR-1624Z": Front(4.19, 7.62, 3.81, "the port's outline", "Broadcom AV02-4369EN p.3"),
+    "AFBR-2624Z": Front(4.2, 7.6, 3.8, "the port's outline", "Broadcom AV02-4369EN p.3"),
+    "AFBR-1624Z": Front(4.2, 7.6, 3.8, "the port's outline", "Broadcom AV02-4369EN p.3"),
     "HFBR-1414TZ": Front(5.1, 10.2, 3.6, "3/8-32 UNEF barrel", "Broadcom AV02-0176EN p.10"),
 }
+
+
+# The XLR's PUSH tab (Neutrik ST-NC3FAAH2 index B, read 2026-12-23): not dimensioned, so scaled from the
+# drawing's own 19.5 mm. It stands wholly in front of the panel and higher than the Ø22 hole reaches, and
+# the panel goes on from the front, over it: hence a notch above the hole (hardware review 5's I-3).
+TAB_TOP = 16.64  # above the axis
+TAB_WIDTH = 10.0
+TAB_FORWARD = 6.83  # its front, before the panel's rear face
+XLR_HOLE = 22.0
+NOTCH_WIDTH, NOTCH_TOP = 12.0, 17.5  # centered on the axis; its top above the axis [call]
+NOTCH_CLEAR = 0.8  # the least room round the tab: more than 1:3 scaling and the drawing's ISO 2768-m can hide
+PANEL_HIGH = 53.0  # centered on the case, like the opening
+
+
+def notch_faults() -> list[str]:
+    """What stops the panel from going on over the XLRs from the front, or leaves it too weak."""
+    axis = board_top() + FRONT["NC3FAAH2"].axis
+    out = []
+    if NOTCH_TOP - TAB_TOP < NOTCH_CLEAR or (NOTCH_WIDTH - TAB_WIDTH) / 2 < NOTCH_CLEAR:
+        out.append("the PUSH tab does not pass its notch")
+    if OPENING_CENTER + PANEL_HIGH / 2 - (axis + NOTCH_TOP) < 5.0:
+        out.append("less than 5 mm of panel left above the notch")
+    if 9.9 - 3.2 / 2 - NOTCH_WIDTH / 2 < 2.0:
+        out.append("less than 2 mm between the notch and the XLR's screw hole")
+    return out
+
+
+def tab_over_opening() -> float:
+    """How far the tab's top stands above the frames' opening at its smallest, the board let down until the
+    XLR's pins touch the opening's lower edge: what a tilt must win as the board goes in."""
+    lo, hi = opening()
+    pins = board_top() - FRONT["NC3FAAH2"].below
+    return board_top() + FRONT["NC3FAAH2"].axis + TAB_TOP - (pins - lo) - hi
 
 
 def board_top(standoff: float = STANDOFF) -> float:
@@ -93,4 +126,4 @@ def table(standoff: float = STANDOFF) -> list[str]:
 
 if __name__ == "__main__":
     print("\n".join(table()))
-    print("\n".join(faults()) or "every connector passes the opening")
+    print("\n".join(faults() + notch_faults()) or "every connector passes the opening")

@@ -170,11 +170,11 @@ case at one point, and the openings are small (§5). Being stock or custom chang
   | Connector | Board position | Panel cut-out | Panel limit | Source |
   |---|---|---|---|---|
   | BNC J801-J805, Amphenol B6252HB | body's front face at the board's edge (y = 0) | Ø12.83 mm with a flat at 11.7 mm; 1/2-28 UNEF, 8.7 mm of thread | 3.2 mm max | Amphenol drawing B6252HB-NPP3G-75T, issue A, 10-11-01 (the 75 Ω part on the same HB body; the 50 Ω part's own drawing was not obtained, so its fit is UNVERIFIED, XH-031). Amphenol's catalog page (Farnell 2006) gives the same body but a 11.95 mm flat and a 5 mm limit; the panel takes the drawing's 11.7 mm and 3.2 mm. |
-  | XLR J701-J702, Neutrik NC3FAAH2 | panel's rear face 12.7 mm forward of pin 1 (y = 0) | Ø22 mm with two Ø3.2 mm screw holes at 19.8 mm | per Neutrik's data sheet | Neutrik NC3FAAH2 data sheet (read 2026-12-20) |
+  | XLR J701-J702, Neutrik NC3FAAH2 | panel's rear face 12.7 mm forward of pin 1 (y = 0) | Ø22 mm, with a notch 12 mm wide above it for the PUSH tab (below), and two Ø3.2 mm screw holes at 19.8 mm | per Neutrik's data sheet | Neutrik NC3FAAH2 data sheet (read 2026-12-20) |
   | Booth, Switchcraft EN3P9F26X | on the panel itself, in a room 28 mm wide and 13 mm deep behind it that no board part enters (`gen_pcb.BOOTH_ROOM`, `BOOTH_DEPTH`), its solder cups on a short harness to J901, the board's JST GH header, pin n to pin n | Ø15.5 mm with a flat at 14.8 mm | 4.8 mm (0.188 in) max | Switchcraft EN3 new product bulletin 602 (2023-03-23): 600 mating cycles minimum, bayonet lock; mate EN3C9M26X. Its nut's size was not read (UNVERIFIED). |
 
   | RJ45 J1001, Amphenol RJHSE5380 | body 19.6 mm wide (176.5 to 196.1 mm on the board), its courtyard 0.5 mm proud of the edge, into the panel | body-sized rectangle, from Amphenol's drawing | UNVERIFIED | Amphenol's drawing refused every fetch (XH-039); the footprint's courtyard (Task 15g, hardware review 3's M-15) |
-  | Versatile Link U401-U402, Broadcom AFBR-2624Z, AFBR-1624Z | ports 12.2 mm wide each (198.1 to 210.3 and 212.3 to 224.5 mm), 5.7 mm proud of the edge | the port's outline: 10.16 mm wide and 2.03 more at the latch side, 7.62 high | UNVERIFIED | AV02-4369EN p.3, read 2026-12-23 |
+  | Versatile Link U401-U402, Broadcom AFBR-2624Z, AFBR-1624Z | ports 12.2 mm wide each (198.1 to 210.3 and 212.3 to 224.5 mm), 5.7 mm proud of the edge | the port's outline: 10.2 mm wide and 2.0 more at the latch side, 7.6 high (as the drawing prints them) | UNVERIFIED | AV02-4369EN p.3, read 2026-12-23 |
   | ST U503-U504, Broadcom HFBR ST | ports 13.7 mm wide each (226.5 to 240.2 and 242.2 to 255.9 mm), the threaded barrel through the panel | the clearance of its 3/8-32 UNEF-2A barrel, 5.1 mm of thread | 2.8 mm (the ST nut's wall limit, §6's call) | AV02-0176EN p.10, read 2026-12-23; the nut not read |
 
 - **Heights** (`python3 hardware/gen/case_fit.py`, mm above the bottom cover's inside, on 17 mm
@@ -183,17 +183,28 @@ case at one point, and the openings are small (§5). Being stock or custom chang
 
   | Connector | Axis | Body, bottom to top | Cut-out | Drawing |
   |---|---|---|---|---|
-  | NC3FAAH2 | 31.05 | 18.55 to 43.55 | Ø22, two Ø3.2 at ±9.9 mm | Neutrik ST-NC3FAAH2 index B, 17.11.08 |
+  | NC3FAAH2 | 31.05 | 18.55 to 43.55 | Ø22 with the PUSH tab's notch, two Ø3.2 at ±9.9 mm | Neutrik ST-NC3FAAH2 index B, 17.11.08 |
   | B6252HB-NPP3G-50 | 26.73 | 18.55 to 34.15 | Ø12.83, flat 11.7 | Amphenol RF 31-5431 rev L, 2012-10-02, the drawn equivalent (XH-031) |
   | RJHSE5380 | 25.28 | 18.55 to 34.05 | body-sized (XH-039) | KiCad's STEP model: 13.46 body, its springs to 15.5; no drawing read, UNVERIFIED |
-  | AFBR-2624Z | 22.74 | 18.55 to 26.17 | the port's outline | Broadcom AV02-4369EN p.3 |
-  | AFBR-1624Z | 22.74 | 18.55 to 26.17 | the port's outline | Broadcom AV02-4369EN p.3 |
+  | AFBR-2624Z | 22.75 | 18.55 to 26.15 | the port's outline | Broadcom AV02-4369EN p.3 |
+  | AFBR-1624Z | 22.75 | 18.55 to 26.15 | the port's outline | Broadcom AV02-4369EN p.3 |
   | HFBR-1414TZ | 23.65 | 18.55 to 28.75 | 3/8-32 UNEF barrel | Broadcom AV02-0176EN p.10 |
 
   The booth connector is on the panel, not the board: its axis goes at 32.2 mm [call], midway between
   the board's face and the opening's upper edge, room for a nut up to 26 mm across (ARITH; its nut's
-  size is unread, XH-079). The XLR's PUSH tab, in front of the panel, reaches about 16.7 mm above its
-  axis, 47.8 mm, inside the 53 mm panel (scaled from the drawing, UNVERIFIED).
+  size is unread, XH-079). 
+  **The XLRs' PUSH tabs** (hardware review 5's I-3; Neutrik's drawing gives no dimension, so scaled from
+  its own 19.5 mm, UNVERIFIED on a part): each stands in front of the panel, 6.8 mm before its rear face,
+  10.0 mm wide, its top 16.6 mm above the axis, where the Ø22 hole reaches 11 mm. The five BNCs' barrels,
+  20.9 mm long, are in their holes before the tabs reach the panel, so the panel can only go on
+  straight. **Requirement for the panel's drawing: above each XLR hole, joined to it, a notch 12 mm wide,
+  its top 17.5 mm above the axis** (`case_fit.py`; `tests/test_case.py`): 1.0 mm clear each side of the
+  tab and 0.9 mm over it, 7.4 mm of panel left above, 2.3 mm to the XLR's screw hole (ARITH). The
+  copper-free ring follows the notch's edge. **And the tab meets the case's own frame:** as the board goes
+  in from behind, let down until the XLR's pins touch the opening's lower edge, the tab is still 0.4 mm too high for
+  the opening at its smallest (ARITH), so the board goes in with its rear lifted (a tilt
+  of about 1.5 degrees, 3 mm at the rear edge), top cover off, before the panel; or the upper support
+  frame goes on after it. Try both on the received case and a real XLR before the panel is cut (XH-084).
 
   The booth connector is a 9-position EN3 (Switchcraft makes no 8-position female panel part); pin 9 is
   unused. Hardware review 2's N-4 asked for a locking, high-cycle face connector: the board's JST GH
@@ -236,9 +247,9 @@ case at one point, and the openings are small (§5). Being stock or custom chang
     5.96 W, 0.89 A from a 7.2 V pack: 0.37 V, 0.33 W, 5 % (ARITH). **Run time** falls by about 2 % at the
     typical load, under half an hour of design §9's 20.
   - **The lowest battery:** at 5.96 W and a 6.60 V pack the bus stands at 5.94 V and the buck's enable at
-    0.954 V against its 0.930 V maximum turn-off (simulated, `hardware/spice/benches/swap_*.cir`). It
-    runs, with 2.5 % to spare; that load is far above the typical, where the bus stands about 0.2 V
-    under the pack.
+    1.009 V against its 0.930 V maximum turn-off (simulated, `hardware/spice/benches/swap_*.cir`), 8 % to
+    spare since Task 15j's divider. That load is far above the typical, where the bus stands about 0.2 V
+    under the pack. When the hub stops and what starts it again: `docs/hardware/parts.md`, "The rails".
   - **The warnings:** the board reads each bay behind the resistor, so the supplying pack reads low by
     0.12 V at the typical load and 0.37 V at the greatest. "Low" (7.00 V) and "critical" (6.60 V) come
     that much early, never late, and a pack's reading rises when the other takes over. Both are

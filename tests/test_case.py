@@ -24,8 +24,8 @@ DRAWN = {
     "NC3FAAH2": (12.5, 12.5 + 12.5),  # ST-NC3FAAH2: 12.5 below the axis and 12.5 above; the pins 3.6 more
     "B6252HB-NPP3G-50": (8.18, 15.6),  # 31-5431: 8.18 seat to axis, 15.6 the body's height
     "RJHSE5380": (13.46 / 2, 15.5),  # KiCad's STEP model (XH-039)
-    "AFBR-2624Z": (4.19, 7.62),
-    "AFBR-1624Z": (4.19, 7.62),
+    "AFBR-2624Z": (4.2, 7.6),
+    "AFBR-1624Z": (4.2, 7.6),
     "HFBR-1414TZ": (5.1, 10.2),
 }
 OPENING = (59 / 2 - 32.3 / 2, 59 / 2 + 32.3 / 2)  # AUPE66-36-16 sheets 2 and 5: 59 inside, 32.6 +-0.3
@@ -50,6 +50,16 @@ def test_front_connector_passes_the_case_opening(mpn):
 def test_nothing_faults_and_25_mm_does():
     assert case_fit.faults() == []
     assert [f.split(":")[0] for f in case_fit.faults(25.0)] == ["NC3FAAH2"]
+
+
+def test_the_panel_goes_on_over_the_xlr_tab():
+    """(Hardware review 5, I-3) The tab, 16.64 mm above the axis and 10 mm wide, passes the notch, which
+    leaves panel above it; the Ø22 hole alone does not pass it; the design states the notch."""
+    assert case_fit.notch_faults() == []
+    assert case_fit.TAB_TOP > case_fit.XLR_HOLE / 2
+    text = " ".join(DESIGN.read_text(encoding="utf-8").split())
+    assert f"notch {case_fit.NOTCH_WIDTH:g} mm wide, its top {case_fit.NOTCH_TOP:g} mm above the axis" in text
+    assert f"{case_fit.tab_over_opening():.1f} mm too high" in text
 
 
 def test_the_board_is_as_thick_as_its_stackup():
