@@ -4,7 +4,7 @@ Rewritten in place at the end of every session; what moved is in `git log`.
 
 ## Where the build is (2026-12-23)
 **The design and the build plan are approved (2026-12-19). The build is on branch `build-1`; Tasks 1
-to 16, 5b, 15b, 15c, 15d, 15e, 15f, 15g and 15h of 24 are done, all three boards routed and DRC-clean (the hub on six layers, its power on fills), Task 16's firmware
+to 16, 5b, 15b, 15c, 15d, 15e, 15f, 15g, 15h and 15i of 24 are done, all three boards routed and DRC-clean (the hub on six layers, its power on fills), Task 16's firmware
 built for the RP2354A but never run (no board exists). Nothing is ordered. The hub's case is chosen (Task 15h, on the PI's "Keep board, wider case" of 2026-12-21): Takachi AUPE66-36-16, a side-profile case, the 258 mm board on standoffs (case spec §5).** The link is format **v1.2** (design §8, agreed with
 wl-sync 2026-12-19): v1.1 plus the lever's position as channel 8 (n_ch 9, 27 bytes a frame), a 16-bit
 digital word of the lever and button after the slow word, byte 2's layout flag for the 12.5 MBd fallback,
@@ -196,7 +196,7 @@ written yet, and its rev B board is still being laid out.
   12.047 open (P12 limits UNVERIFIED, XH-004); Shook gain 0.9999998, open input 17 µV; joystick and
   lever 19.98 µs against 20 (no margin, XH-021); PD one rise and one fall on a 1 ms ramp with 176.9 µV of
   noise against the TIA's own 142.9; the pack pulled at 5.96 W of most-case load, the other at 7.2 V and
-  6.6 V: bus 7.011/6.393 V, buck EN 1.125/1.026 V against 0.93, no rail moves 1 %. The mic chain is two
+  6.6 V, each cable's fuse and resistor in place: bus 6.609/5.943 V, buck EN 1.061/0.954 V against 0.93, no rail moves 1 %. The mic chain is two
   benches cut at the THAT's output, as ngspice-47 will not solve THAT's and TI's models together
   (XH-036). Figures: `docs/hardware/parts.md`, "Simulation". New: ngspice (`wl.yaml`, `ci.yml`,
   `docs/dependencies.md`; XH-033, XH-034); XH-009 closed; XH-035 the swap's builder figures.
@@ -320,10 +320,23 @@ written yet, and its rev B board is still being laid out.
   R727-R730 new, since the -15 V fault (1.04 W a leg, sustained: +12V_PH is always on) exceeded the
   1/4 W RG3216P's 5 s overload rating (parts.md). The BNC B6252HB-NPP3G-50: not at DigiKey, other
   distributors unreadable, Amphenol RF 31-5431 named as the drawn equivalent on the same land
-  (parts.md). XH-083 to XH-085 filed. The XLRs clear the case's 32.6 mm front opening by 3.1 mm above
-  and 4.5 mm below on 25 mm standoffs (ARITH). Routed again: CASE's and PD1_CMP's split crossings are
+  (parts.md). XH-083 to XH-085 filed. Routed again: CASE's and PD1_CMP's split crossings are
   pre-laid, and `route_pcb._trim_stub` cuts a pre-laid track's loose end; DRC no error, no open
   connection, parity. Report: `.superpowers/sdd/2026-12-19-wl-xhub/task-15h-report.md` (ignored).
+- **(Task 15i) the fourth hardware review's fixes.** B-1: the XLR's axis is 12.5 mm above the board, not
+  3.6 (its pins' length), so the board stands on **17 mm standoffs** (Würth 970170365 nylon, 970170321
+  steel), the XLRs 2.1 mm under the case opening's edge (ARITH); every front connector's height comes from
+  `hardware/gen/case_fit.py`, held to the drawings by `tests/test_case.py`; the panel's rear face is 3.5
+  mm behind the case's outer front and the rear gap 38 mm (case spec §5; confirm on the received case,
+  XH-084). I-1: the mics' four coupling capacitors are bipolar (Würth 865250543005, 22 uF 35 V), and a
+  DFLS140 a mic (D715, D716) clamps the feed's node to AGND for the same fault with the hub off. I-2: the
+  firmware waits 100 ms for the ADC's supply, then resets and checks it until two tries in a row pass, ten
+  at the most (`selfcheck::start`). I-3: a 3 A fuse and 0.39 ohm in each bay's + lead (case spec §7), the
+  pack-swap simulation with them. Minors: a 100 nF at U1002's pin 10 (C1005) and at U701's pin 6 (C718
+  moved), a test pad on MCU_RUN (TP202), 4.5 mm round H301 for CASE alone (`board_rules.CASE_STUD`), the
+  BNC's order notes (parts.md); m-2 filed (XH-087). XH-080 closed: the order's assembly drawing,
+  `hardware/hub/fab/hub-assembly.pdf`, by `hardware/gen/assembly_drawing.py`. Routed once: DRC no error,
+  no open connection, parity. Report: `.superpowers/sdd/2026-12-19-wl-xhub/task-15i-report.md` (ignored).
 - **(Task 16) the hub's firmware, `firmware/hub` (`xhub-fw`).** Built for `thumbv8m.main-none-eabihf`,
   **never run.** `build.rs` takes every pin from `hardware/hub/pinmap.toml` (a missing net, the booth's
   four included, or a pin a PIO program cannot read fails the build). The library (`no_std`, host-tested
@@ -331,7 +344,7 @@ written yet, and its rev B board is still being laid out.
   count), `front` (each tick's conversion, waited or chained; its records k − 1 to k + 1; channels 2-6 and
   the lever from the tick's own conversion, the booth from its own record, the mics' decimators over
   conversions k − 2 to k, stale until 69 unbroken; reason 4 when the record is late, `RECORD_WAIT_NS`
-  12.174 µs ARITH), `selfcheck` (the ADC's reset and one-conversion check, reason 5; `Hub` sends channel 8
+  12.174 µs ARITH), `selfcheck` (the ADC's reset and one-conversion check, 100 ms after start and until two in a row pass, ten tries, reason 5; `Hub` sends channel 8
   as reason 5 after it fails), `mailbox` (core 1 to core 0, lock-free) and `house` (bays, phantom,
   temperature, OPT4001, MCP4728). `src/main.rs`: PIO0 `tick_rx` + `sample_timer`, PIO1 `adc` + `link_tx`,
   DMA rings for records and ticks, a DMA transfer per frame; core 0 frames, core 1 housekeeps and feeds
@@ -362,9 +375,11 @@ written yet, and its rev B board is still being laid out.
   default member).
 
 ## What is next
-1. Review 4 of the hub (it measures the board itself), then Task 17 on `build-1`. Before the hub's
-   fab output: XH-075 to XH-078 (layout minors deferred from review 3), XH-084 (the case's drawing)
-   and XH-050, XH-064 to XH-068 if the PI wants them first. The hardware tasks wait for boards the PI
+1. Task 17 on `build-1`: the fab package, with the assembly drawing (already written) and parts.md's
+   BNC notes for PCBWay; review 4 let XH-075 to XH-078, XH-081 to XH-083 and XH-085 stay open for the
+   first order. The case's panel and cover are cut only after XH-084's figures are confirmed on the
+   received case, and no pack goes into unit 1 without the fused cable (case spec §7); bring it up first
+   on a current-limited supply. XH-050 and XH-064 to XH-068 if the PI wants them first. The hardware tasks wait for boards the PI
    orders, and Task 18 runs Task 16's firmware for the first time (XH-043 to XH-046 are its checks).
 2. At the first push, read CI's ngspice version and whether TI's site serves its model fetches
    (XH-033, XH-034).
