@@ -777,6 +777,12 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
   start by itself (ARITH; parts.md, "The rails"). A pack too low to start a hub still carries a running
   one. A pack the hub
   cannot read (no voltage) is reported absent.
+- **What the lockout does not do (Task 17; ARITH, `docs/hardware/parts.md`, "The rails"):** a stopped hub still
+  drains its pack, about 175 µA typical and 295 µA at most (4 to 7 mAh a day), and nothing on the board ends it. **So the
+  pack comes out after a stop** (XH-090). The lowest pack the hub runs on is 5.11 V, 2.55 V a cell: some cells' data sheets
+  allow it (2.5 V) and others do not (2.75 V, 3.0 V). So use only packs whose maker states over-discharge
+  protection, and end the session at "critical" (XH-010). A stopped hub may not start under 7.14 V typical,
+  7.43 V at worst: start on a full pack.
 
 ## 10. Case and placement
 

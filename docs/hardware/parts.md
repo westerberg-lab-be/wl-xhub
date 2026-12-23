@@ -477,13 +477,18 @@ rating GATE to ANODE 15 V". EN tied to ANODE: always on.
   |---|---|---|
   | Pack that still carries the greatest load, 5.96 W through 0.79 ohm | 6.19 V | 6.37 V |
   | The pack when "critical" shows (6.60 V read, the reading 3 % high at worst) | 6.60 V | 6.41 V |
-  | Lowest pack the hub ever draws on, at next to no load | 5.30 V, 2.65 V a cell | 5.11 V, 2.55 V a cell |
+  | Lowest pack a running hub draws its load from, at next to no load | 5.30 V, 2.65 V a cell | 5.11 V, 2.55 V a cell |
+  | What a stopped hub still draws from its pack, at 5.3 V | 175 uA, 4.2 mAh a day | 295 uA, 7.1 mAh a day |
   | Pack that starts a stopped hub | 7.14 V | 6.73 to 7.43 V |
 
   So "critical" always shows first; the hub stops once and stays off, since a pack that stopped it at the greatest load
   comes back to at most 6.37 V and the cells' own recovery, against 6.73 V (0.36 V to spare; how far NP-F
   cells recover is UNVERIFIED, test P2). 2.5 V a cell is taken as the safe least (UNVERIFIED for these packs,
-  XH-010). The price: **a pack under about 7.1 V (7.43 V at worst) keeps a running hub going but does not start one.**
+  XH-010): some cells' data sheets allow it, others ask 2.75 V or 3.0 V. **A stopped hub does not let go of its pack.** Its
+  drain (ARITH, from data-sheet currents) is the LM74700-Q1's 80 uA typical and 130 uA greatest, the divider's 91 uA
+  (5.3 V through R107 and R108 with R122, PG being low), the TPS62913's shutdown 0.3 and 70 uA, and the bay's own divider 3.8 uA.
+  C105's and C106's leakage is not in it (their data sheet was not read: UNVERIFIED). Nothing ends it,
+  so the pack comes out after a stop (XH-090; `docs/bring-up.md`, "Battery rules"). The price: **a pack under about 7.1 V (7.43 V at worst) keeps a running hub going but does not start one.**
   PG and not +5V0 sets it because +5V0 falls slowly after the buck stops, and would hold the lower
   threshold long enough to start it again.
 - **TPS62913** (SLVSFP4B): input 3-17 V (p.4); "VH_EN High-level input-threshold voltage at EN/SYNC
