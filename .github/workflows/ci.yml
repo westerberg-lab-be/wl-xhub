@@ -39,15 +39,22 @@ jobs:
       - name: Python test dependencies
         run: pip install pytest numpy==2.3.5 scipy==1.16.3
 
-      # KiCad 10.0.5 (wl.yaml), for tests/test_schematic.py: kicad-cli and KiCad's own symbol and
-      # footprint libraries, which the tests read from /usr/share/kicad. From KiCad's stable PPA for
-      # 10.0 (its name UNVERIFIED, backlog XH-027); the step fails unless the installed kicad-cli
-      # reports 10.0.5, since another version may check the files differently.
+      # KiCad 10.0.5 (wl.yaml): kicad-cli and KiCad's own symbol and footprint libraries, which the
+      # tests read from /usr/share/kicad. Exactly that version, since the fabrication files are held
+      # byte for byte and name it. KiCad's PPA serves only its newest (10.0.9 on 2026-12-23), so it
+      # comes from KiCad's own container image, pinned by digest (tag 10.0.5, read 2026-12-23). The
+      # tests only ever call `kicad-cli`: a command of that name passes each call to the container,
+      # which sees the checkout and /tmp at the same paths, as the same user.
       - name: KiCad 10.0.5
+        env:
+          IMAGE: kicad/kicad@sha256:182c8005cb775a2c448a4c18681d489f1ff472a761885eba3e08b07e3c0564de
         run: |
-          sudo add-apt-repository --yes ppa:kicad/kicad-10.0-releases
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends kicad kicad-symbols kicad-footprints
+          mkdir -p /tmp/kicad-home
+          docker run --detach --name kicad --user "$(id -u):$(id -g)" --env HOME=/tmp/kicad-home \
+            --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" --volume /tmp:/tmp "$IMAGE" sleep infinity
+          sudo docker cp kicad:/usr/share/kicad /usr/share/kicad
+          printf '#!/bin/sh\nexec docker exec --workdir "$PWD" kicad kicad-cli "$@"\n' | sudo tee /usr/local/bin/kicad-cli
+          sudo chmod 755 /usr/local/bin/kicad-cli
           kicad-cli version
           test "$(kicad-cli version)" = "10.0.5"
 
