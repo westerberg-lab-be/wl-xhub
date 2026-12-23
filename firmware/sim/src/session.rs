@@ -405,10 +405,10 @@ impl DebounceModel {
         self.frame += 1;
         let mut nm: [Option<Reason>; 2] = [None, None];
         for k in 0..2 {
-            let cause = if ![raw.lever_ok, raw.button_ok][k] {
-                Some(Reason::Fault)
-            } else if !raw.present[k] {
+            let cause = if !raw.present[k] {
                 Some(Reason::Absent)
+            } else if ![raw.lever_ok, raw.button_ok][k] {
+                Some(Reason::Fault)
             } else {
                 None
             };

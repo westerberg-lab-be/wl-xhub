@@ -629,13 +629,16 @@ def test_reference_debounce_bit_8_mirrors_channel_8():
             raws.append((None if rng.random() < 0.03 else rng.randint(-31129, 32767), rng.random() < 0.5,
                          rng.random() > 0.05, rng.random() > 0.05, rng.random() > 0.02))
         words, lever_nm = linkref.debounce(rng.choice([0, 1, 2]), rng.randint(0, 32767), rng.randint(0, 32767), raws)
-        for (code, _, _, _, supply_ok), w, nm in zip(raws, words, lever_nm):
+        for (code, _, lever_present, _, supply_ok), w, nm in zip(raws, words, lever_nm):
             assert (w >> 8 & 1 == 1) == (nm is not None)
             if nm is not None:
                 assert w & 1 == 0
             assert w & ~0x0303 == 0
-            # A frame with no reading on channel 8 is never measured, and a supply fault is its cause.
+            # A frame with no reading on channel 8 is never measured. An open presence pin is the lever's cause,
+            # whatever its fault line says; a fault with the plug in is a fault.
             if code is None:
                 assert nm is not None
             if not supply_ok:
-                assert nm == "supply_fault" and w >> 9 & 1 == 1
+                assert nm == ("supply_fault" if lever_present else "absent") and w >> 9 & 1 == 1
+            elif not lever_present:
+                assert nm == "absent"

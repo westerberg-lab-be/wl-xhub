@@ -40,8 +40,22 @@ at Task 5b, the same day.
 - **The lever's threshold and hysteresis in force,** in codes, marked "hub default" the same way
   (sub-slot 24, bit 15), and the booth inputs' lockout (sub-slot 17).
 - Per channel, "not measured" with its reason (§11: 1 sensor absent, 2 sensor fault, 3 stale
-  reading, 4 ADC fault, 5 self-check, 6 phantom fault); each mic's phantom current; USB power present
+  reading, 4 ADC fault, 5 self-check, 6 phantom fault; **the lever's 1 and 2 need words of their own**, below); each mic's phantom current; USB power present
   (sub-slot 8, bit 8) and temperature warnings. All are warnings, not refusals.
+
+## The lever's two reasons (channel 8; changed 2026-12-23)
+
+The codes, the format and the rule are as before: `0x8000` is never a position, bit 8 is set with it. What changed is which reason comes, and
+what the hub can honestly say. Before, an unplugged lever always came as 2; the hub now sends 1. **For wl-xcon to change:**
+
+1. **Reason 1 on channel 8** is worded: "No lever seen: unplugged, or its presence or return wire is broken". Not plain "absent" or "unplugged": the
+   hub cannot tell the three apart.
+2. **Reason 2 on channel 8** is worded: "Lever plugged in, but its cable, supply or sensor is faulty". It no longer covers a lever that is not there.
+3. **On a rig with no lever**, reason 1 is the resting state: one quiet line, not a new warning each time. Reason 2 is always worth a warning.
+4. **For 5 ms (one lockout) after a plug is pushed in** the reason may read 2 before the lever is measured. Do not record that alone as a fault.
+5. The button has no reason: bit 9 says "not measured" for a plug that is out and for a broken or shorted wire alike. Word it so.
+
+wl-xcon held no text for these reasons on 2026-12-23 (searched there: none found).
 
 ## Values with a meaning of their own
 

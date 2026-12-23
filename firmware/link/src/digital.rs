@@ -132,10 +132,11 @@ pub struct BoothRaw {
 /// bit 8 are not measured in exactly the same frames.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LeverNm {
-    /// The plug's presence pin reads open, or has not yet read its short for a whole lockout.
+    /// No lever seen: its presence pin reads open, or last did within the lockout. The plug is out, or the
+    /// presence wire or the return is broken: the three look the same to the hub.
     Absent,
-    /// The lever's fault line reports a fault of its cable (supply, ground or position wire), or has not
-    /// yet read good for a whole lockout.
+    /// The plug is in and the lever's fault line reports a fault (its supply, sense or position wire, its sensor),
+    /// or last did within the lockout. A plug just pushed home passes through this for one lockout.
     SupplyFault,
     /// No conversion on channel 8 at this tick.
     NoReading,
@@ -201,9 +202,10 @@ impl Track {
 ///   before its first: they are measured from frame N − 1 if everything reads good.
 /// - **The lever's level** is its [`Comparator`]'s output on channel 8's code, stepped in every
 ///   frame the lever is measured; the button's is its contact.
-/// - **The lever's cause** ([`Debounce::lever_not_measured`]): a fault on its line seen in this frame
-///   first, then an open presence pin in this frame; during the hold after them, the last of those
-///   seen (`Absent` for a new `Debounce`, which has seen no plug yet); otherwise `NoReading`.
+/// - **The lever's cause** ([`Debounce::lever_not_measured`]): an open presence pin in this frame first,
+///   then a fault on its line seen in this frame; during the hold after them, the last of those
+///   seen (`Absent` for a new `Debounce`, which has seen no plug yet); otherwise `NoReading`. The pin comes
+///   first because the board holds the fault line low as well while no lever is plugged in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Debounce {
     /// The lockout in force, 0.1 ms (1-1000).
@@ -263,10 +265,11 @@ impl Debounce {
     /// One frame: the digital word for these readings.
     pub fn step(&mut self, raw: &BoothRaw) -> u16 {
         let n = self.n;
-        let lever_cause = if !raw.lever_ok {
-            Some(LeverNm::SupplyFault)
-        } else if !raw.present[0] {
+        // The open presence pin first: with no lever plugged in the board holds the fault line low too.
+        let lever_cause = if !raw.present[0] {
             Some(LeverNm::Absent)
+        } else if !raw.lever_ok {
+            Some(LeverNm::SupplyFault)
         } else {
             None
         };

@@ -190,10 +190,10 @@ fn test_bit_8_mirrors_channel_8() {
             if !raw.button_ok || !raw.present[1] {
                 assert_eq!(word & BUTTON_NM, BUTTON_NM);
             }
-            if !raw.lever_ok {
-                assert_eq!(nm, Some(LeverNm::SupplyFault));
-            } else if !raw.present[0] {
+            if !raw.present[0] {
                 assert_eq!(nm, Some(LeverNm::Absent));
+            } else if !raw.lever_ok {
+                assert_eq!(nm, Some(LeverNm::SupplyFault));
             }
         }
     }
@@ -310,10 +310,16 @@ fn test_the_hold_keeps_its_cause() {
     }
     d.step(&raw(0));
     assert_eq!(d.lever_not_measured(), None);
-    // A fault line outranks an open presence pin in the same frame.
-    d.step(&BoothRaw { lever_ok: false, present: [false, false], ..raw(0) });
+    // An open presence pin outranks the fault line in the same frame: with no lever plugged in the board holds
+    // that line low as well. A plug pushed home shows its presence first, then the line lets go.
+    let unplugged = BoothRaw { lever_ok: false, present: [false, true], ..raw(0) };
+    d.step(&unplugged);
+    assert_eq!(d.lever_not_measured(), Some(LeverNm::Absent));
+    d.step(&BoothRaw { lever_ok: false, ..raw(0) });
     assert_eq!(d.lever_not_measured(), Some(LeverNm::SupplyFault));
-    d.step(&BoothRaw { present: [false, true], ..raw(0) });
+    d.step(&raw(0));
+    assert_eq!(d.lever_not_measured(), Some(LeverNm::SupplyFault), "the hold keeps the last cause seen");
+    d.step(&unplugged);
     assert_eq!(d.lever_not_measured(), Some(LeverNm::Absent));
     // A hub just started has seen no plug yet: absent until its first lockout has passed.
     let mut d = Debounce::new(1, DEFAULTS);

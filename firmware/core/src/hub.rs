@@ -355,7 +355,7 @@ impl Hub {
 }
 
 /// Channel 8's sample: the lever's code, or not measured with the debounce's cause as its reason:
-/// 1 sensor absent (the plug), 2 sensor fault (the lever's cable), 4 ADC fault (no conversion), or
+/// 1 sensor absent (no plug seen), 2 sensor fault (plugged in, its cable or sensor faulty), 4 ADC fault (no conversion), or
 /// 5 when there was none because the ADC failed its start-up check (`adc_failed`).
 fn lever_sample(nm: Option<LeverNm>, code: Option<i16>, adc_failed: bool) -> Sample {
     let no_reading = if adc_failed { Reason::SelfCheck } else { Reason::AdcFault };

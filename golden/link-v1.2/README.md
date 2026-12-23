@@ -245,7 +245,7 @@ item of §8.4:
 Every other bit, and sub-slots 18 and 29-63, are zero. Each case's fields fit their bits, so the
 case holds both ways: the hub's layout of the state gives the hex exactly, and the board's reading
 of the hex gives the state, every field of it. Channel 8's not-measured reasons are 1 (sensor
-absent: the plug's presence pin open), 2 (sensor fault: the booth supply's fault) and 4 (ADC
+absent: the plug's presence pin open), 2 (sensor fault: plugged in, the lever's line faulty) and 4 (ADC
 fault: no reading); each has a case, as has channel 8 clipped.
 
 ### `debounce`: the hub's debounce of the lever and the button (§8.8)
@@ -289,9 +289,10 @@ effect at (it applies from that frame's reading on); `words` the digital word se
 5. **A hub just started** has both inputs not measured as if a cause had been seen in the frame
    before frame 0: with everything good they are measured from frame N − 1. (Every case rests for
    its first frames before anything happens.)
-6. **The lever's cause**: a supply fault seen in this frame; else an open presence pin in this
+6. **The lever's cause**: an open presence pin in this frame; else a supply fault seen in this
    frame; else, during the hold after either, the last of them seen (`absent` for a hub just
-   started, which has seen no plug yet); else `no_reading`.
+   started, which has seen no plug yet); else `no_reading`. (Until 2026-12-23 the supply fault came
+   first. No case holds both causes in one frame, so no case changed.)
 
 The cases: a button press and release; bounce within the lockout; a press shorter than the
 lockout; a release at exactly k + N and one just after; the lever ramped through the threshold and

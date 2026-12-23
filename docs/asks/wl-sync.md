@@ -109,7 +109,10 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
      started is held as if a cause had been seen the frame before its first. The lever is also not
      measured in a frame with no reading on channel 8, that frame alone, and channel 8's reason is
      then 4. (Since 2026-12-23 each input has a fault line of its own, so a cable fault can void either
-     input alone; the cases' "supply" bit is a fault of both. Neither the format nor a case changed.) The debounce of the 12.5 MBd fallback is not in the set yet (the hub's Task 8/9).
+     input alone; the cases' "supply" bit is a fault of both. Neither the format nor a case changed.)
+     **Since the same day the lever's cause has a new order:** an open presence pin first, then the fault line; it was the other way round, and
+     an unplugged lever, whose fault line the board also holds low, always said 2. The bytes, the codes and all 394 cases are unchanged: no
+     case has both causes in one frame. A copy of the hub's debounce made from §8.8 or the README (rule 6) needs the two swapped; a decoder needs nothing. The debounce of the 12.5 MBd fallback is not in the set yet (the hub's Task 8/9).
 
 ## For information
 

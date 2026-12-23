@@ -704,9 +704,9 @@ def debounce(lockout_100us: int, threshold: int, hysteresis: int, raws: list, le
       frame k + N - 1, and frame k + N is measured if k + 1 to k + N were all good. A hub just
       started has seen neither yet, as if a cause had been seen in frame -1. The lever is also not
       measured in any frame with no reading on channel 8 (an ADC fault), for that frame alone.
-    - The lever's cause, for channel 8's reason: a supply fault in this frame first, then an open
-      presence pin in this frame; in the hold after them, the last such cause (absent, at start);
-      otherwise no reading.
+    - The lever's cause, for channel 8's reason: an open presence pin in this frame first (the board
+      holds the fault line low too while no lever is plugged in), then a supply fault in this frame; in
+      the hold after them, the last such cause (absent, at start); otherwise no reading.
     - While not measured, the state bit is 0 and the not-measured bit (k + 8) is 1, and the lever's
       comparator rests at released.
     - The lever's reading is its comparator's output, stepped with every measured code; the
@@ -732,10 +732,10 @@ def debounce(lockout_100us: int, threshold: int, hysteresis: int, raws: list, le
         good = supply_ok if isinstance(supply_ok, tuple) else (supply_ok, supply_ok)
         nm_cause = [None, None]
         for k in range(2):
-            if not good[k]:
-                cause = "supply_fault"
-            elif not present[k]:
+            if not present[k]:
                 cause = "absent"
+            elif not good[k]:
+                cause = "supply_fault"
             else:
                 cause = None
             if cause:

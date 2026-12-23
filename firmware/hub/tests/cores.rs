@@ -169,6 +169,27 @@ fn both_inputs_start_not_measured_and_the_lever_absent() {
 }
 
 #[test]
+fn an_unplugged_lever_is_absent_and_a_faulty_cable_a_fault() {
+    // With no lever plugged in the board holds the lever's fault line low as well (U901's fourth comparator sees
+    // the open presence pin), so both pins say so at once. The reason is 1; with the plug in and the line low, 2.
+    for (present, reason) in [(false, 1), (true, 2)] {
+        let mut w = World::new(1_400);
+        w.gpio = Box::new(move |t| {
+            if t < World::tick_ns(700) { booth_with(0, false, true) } else { gpio(true, [present, true], false, true) }
+        });
+        let mut s = Sim::new(w);
+        s.run(27 * MS);
+        let frames = s.frames();
+        for f in frames.iter().filter(|f| f.tick >= 700) {
+            assert_eq!(f.data.digital, LEVER_NM | BUTTON, "tick {}: never measured, and the button stays", f.tick);
+            assert_eq!(f.data.channels[8], NOT_MEASURED);
+        }
+        assert!(frames.iter().any(|f| f.tick == 698 && f.data.digital & LEVER_NM == 0));
+        assert_eq!(s.last_slow(27, 26 * MS) & 0xF, reason, "plug in: {present}");
+    }
+}
+
+#[test]
 fn a_shorted_button_cable_is_never_a_press_whenever_it_comes() {
     // The level wrong first and the fault line low 6 µs later, at every half microsecond of a frame, with the
     // converter running; and 9.9 µs later with it stopped, when the booth is read from the live pins.

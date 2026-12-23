@@ -330,6 +330,19 @@ def test_a_booth_fault_is_flagged_and_never_read_as_a_press_a_release_or_a_posit
         assert button.all(), f"{case}: the button flagged too"
 
 
+def test_the_presence_pin_opens_for_an_absent_lever_and_for_a_broken_return_alone():
+    """Channel 8's reason (design §5.6): the plug out and a broken return both leave LEVER_PRESENT_N high, so both
+    are reason 1 and the hub cannot tell them apart; every other fault leaves it low, reason 2 (simulation)."""
+    opened = set()
+    for case, (line, _) in BOOTH_FAULTS.items():
+        last = bench("booth").table(f"booth_{case}")[f"v({gen_benches.node('LEVER_PRESENT_N')})"][-1]
+        assert last >= VIH or last < VIL, f"{case}: {last:.2f} V may read either way"
+        if last >= VIH:
+            opened.add(case)
+            assert line == "BOOTH_FAULT_N"
+    assert opened == {"lever_unplugged", "return_open", "return_open_low"}
+
+
 @pytest.mark.parametrize("case, level", [("press", "low"), ("release", "high")])
 def test_a_press_and_a_release_pass_at_once_and_unflagged(case, level):
     """BUTTON_N follows the contact in under 2 us, far inside one record, and no fault line moves (simulation)."""
