@@ -3,7 +3,7 @@
 //! (opcode 3). The golden `command` and `command_stream` cases are checked in `tests/frame.rs`
 //! with the rest of the golden file.
 
-use xhub_link::command::{Command, CommandParser, Reject, Verdict, encode_command};
+use xmultitap_link::command::{Command, CommandParser, Reject, Verdict, encode_command};
 
 const IDLE: u8 = 0x00;
 

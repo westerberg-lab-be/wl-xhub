@@ -315,7 +315,7 @@ def symbol_text(part: Part) -> str:
 
 def library_text() -> str:
     body = "\n".join(symbol_text(p) for p in PARTS)
-    return f'(kicad_symbol_lib\n\t(version 20251024)\n\t(generator "wl-xhub-gen")\n\t(generator_version "10.0")\n{body}\n)\n'
+    return f'(kicad_symbol_lib\n\t(version 20251024)\n\t(generator "wl-xmultitap-gen")\n\t(generator_version "10.0")\n{body}\n)\n'
 
 
 # The threaded-ST footprint, AV02-0176EN p.10: two columns of four pins on 2.54 mm, column A
@@ -346,7 +346,7 @@ def hfbr_footprint_text() -> str:
     return "\n".join([
         '(footprint "HFBR_ST"',
         "\t(version 20241229)",
-        '\t(generator "wl-xhub-gen")',
+        '\t(generator "wl-xmultitap-gen")',
         '\t(layer "F.Cu")',
         '\t(descr "Broadcom HFBR-x41xTZ threaded ST port, 8 pins 2.54 mm, AV02-0176EN p.10")',
         '\t(tags "fiber optic ST HFBR Broadcom")',
@@ -395,7 +395,7 @@ def dts_footprint_text() -> str:
     return "\n".join([
         '(footprint "DTS0008A"',
         "\t(version 20241229)",
-        '\t(generator "wl-xhub-gen")',
+        '\t(generator "wl-xmultitap-gen")',
         '\t(layer "F.Cu")',
         '\t(descr "TI DTS0008A (SOT-5X3, 8 pins, 0.5 mm), the land pattern example of SBOS993A p.49")',
         '\t(tags "SOT-5X3 DTS OPT4001")',
@@ -424,7 +424,7 @@ def _rect(x0, y0, x1, y1, layer: str, width: float) -> str:
 
 def _head(name: str, descr: str, tags: str, attr: str, ref_y: float, val_y: float) -> list[str]:
     font = "\t\t(effects\n\t\t\t(font\n\t\t\t\t(size 1 1)\n\t\t\t\t(thickness 0.15)\n\t\t\t)\n\t\t)\n\t)"
-    return [f'(footprint "{name}"', "\t(version 20241229)", '\t(generator "wl-xhub-gen")', '\t(layer "F.Cu")',
+    return [f'(footprint "{name}"', "\t(version 20241229)", '\t(generator "wl-xmultitap-gen")', '\t(layer "F.Cu")',
             f'\t(descr "{descr}")', f'\t(tags "{tags}")',
             f'\t(property "Reference" "REF**"\n\t\t(at 0 {_fmt(ref_y)} 0)\n\t\t(layer "F.SilkS")\n' + font,
             f'\t(property "Value" "{name}"\n\t\t(at 0 {_fmt(val_y)} 0)\n\t\t(layer "F.Fab")\n' + font,
@@ -585,8 +585,8 @@ def ep_vias_footprint_text(name: str) -> str:
     body, n = re.subn(r'\t\(pad "" smd roundrect\n(?:\t\t.*\n)*?\t\)\n', "", head)
     assert n >= 4, f"{stock}: {n} paste windows"
     assert '(layers "F.Paste")' not in body, stock
-    body = re.sub(r'\t\(generator "[^"]*"\)\n\t\(generator_version "[^"]*"\)', '\t(generator "wl-xhub-gen")', body)
-    body = re.sub(r'\t\(descr "([^"]*)"\)', lambda m: f'\t(descr "{m.group(1)}; vias in the exposed pad (wl-xhub '
+    body = re.sub(r'\t\(generator "[^"]*"\)\n\t\(generator_version "[^"]*"\)', '\t(generator "wl-xmultitap-gen")', body)
+    body = re.sub(r'\t\(descr "([^"]*)"\)', lambda m: f'\t(descr "{m.group(1)}; vias in the exposed pad (wl-xmultitap '
                   f'hub_lib.EP_VIAS)")', body, count=1)
     new = [f'\t(pad "" smd rect\n\t\t(at {_fmt((x0 + x1) / 2)} {_fmt((y0 + y1) / 2)})\n'
            f'\t\t(size {_fmt(x1 - x0)} {_fmt(y1 - y0)})\n\t\t(layers "F.Paste")\n\t)' for x0, y0, x1, y1 in paste]

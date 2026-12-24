@@ -3,12 +3,12 @@
 //!
 //! | Bytes | Content |
 //! |---|---|
-//! | 0-3 | `XHUB`, the magic |
+//! | 0-3 | `XMTP`, the magic |
 //! | 4 | the layout version, 1 |
 //! | 5 | 0 |
 //! | 6-9 | the unit ID, u32; never `0xFFFF_FFFF`, which the slow word sends for "no valid unit block" |
-//! | 10-11 | the Shook's raw code at 0.125 V, i16 |
-//! | 12-13 | the Shook's raw code at 4.000 V, i16 (both 819 and 26214 before Shook is calibrated) |
+//! | 10-11 | Tilt's raw code at 0.125 V, i16 |
+//! | 12-13 | Tilt's raw code at 4.000 V, i16 (both 819 and 26214 before Tilt is calibrated) |
 //! | 14-15 | the tick-to-sample delay, ns, u16; `0xFFFF` = not yet measured (slow word sub-slot 4) |
 //! | 16-17 | the booth inputs' lockout, 0.1 ms, u16: 0 = the default 5.0 ms, 1-1000 (design §8.8) |
 //! | 18-19 | the lever's default threshold, channel 8's code, u16: 0 = 16384, 1-32767 (§5.6) |
@@ -17,26 +17,29 @@
 //! | 30-31 | the CRC-16/IBM-3740 of bytes 0-29 (the link's CRC, Call 3) |
 //!
 //! Bytes 16-21 came with the plan's Task 8, in what Task 5 left reserved and zero; 0 in each means
-//! "the default", so a block Task 5 wrote still reads, with the defaults, and the layout version
+//! "the default", so a block with Task 5's fields only still reads, with the defaults, and the layout version
 //! stays 1. A value the hub would not run (a lockout above 1000, a lever value above 32767) makes
-//! the block invalid, as implausible Shook points do (design §8.8).
+//! the block invalid, as implausible Tilt points do (design §8.8).
+//!
+//! The magic was the project's old name, `XHUB`, until the rename of 2026-12-23. No unit had been made, so
+//! no block with it exists in any flash, and the layout version stays 1; such a block is refused.
 //!
 //! Every value little-endian. A block whose CRC, magic, version or reserved bytes are wrong, whose
-//! unit ID is `0xFFFF_FFFF`, whose Shook points are not plausible, or whose booth fields are out of
+//! unit ID is `0xFFFF_FFFF`, whose Tilt points are not plausible, or whose booth fields are out of
 //! range is no block: the hub runs as
-//! [`UnitBlock::DEFAULT`] (unit ID `0xFFFF_FFFF`, Shook uncorrected, delay `0xFFFF`), which the
+//! [`UnitBlock::DEFAULT`] (unit ID `0xFFFF_FFFF`, Tilt uncorrected, delay `0xFFFF`), which the
 //! console shows as "unit not set up". Erased flash (all `0xFF`) is such a block.
 //!
-//! `tools/unit_block.py` writes these blocks (Tasks 18, 20 and 22 fill in the delay and the Shook
+//! `tools/unit_block.py` writes these blocks (Tasks 18, 20 and 22 fill in the delay and Tilt
 //! points); `tests/fixtures/unit-block.json` holds blocks it wrote, which `tests/unit.rs` reads.
 
-use crate::shook::ShookCal;
-use xhub_link::consts::{LEVER_CODE_MAX, LOCKOUT_DEFAULT_100US, LOCKOUT_MAX_100US};
-use xhub_link::crc::crc16;
-use xhub_link::digital::LeverThresh;
+use crate::tilt::TiltCal;
+use xmultitap_link::consts::{LEVER_CODE_MAX, LOCKOUT_DEFAULT_100US, LOCKOUT_MAX_100US};
+use xmultitap_link::crc::crc16;
+use xmultitap_link::digital::LeverThresh;
 
 /// The block's first four bytes.
-pub const MAGIC: [u8; 4] = *b"XHUB";
+pub const MAGIC: [u8; 4] = *b"XMTP";
 /// The layout above. A different layout is a new version, read by a firmware that knows it.
 pub const LAYOUT_VERSION: u8 = 1;
 /// The unit ID the slow word sends when there is no valid unit block (§8.7, sub-slots 2-3).
@@ -49,8 +52,8 @@ pub const DELAY_NOT_MEASURED: u16 = 0xFFFF;
 pub struct UnitBlock {
     /// This unit's ID (slow word sub-slots 2-3).
     pub unit_id: u32,
-    /// Its Shook calibration (§5.2).
-    pub shook: ShookCal,
+    /// Its Tilt calibration (§5.2).
+    pub tilt: TiltCal,
     /// Its tick-to-sample delay, ns (sub-slot 4); `0xFFFF` = not yet measured.
     pub tick_to_sample_ns: u16,
     /// The booth inputs' lockout as the block holds it, 0.1 ms: 0 = the default, else 1-1000
@@ -74,7 +77,7 @@ impl UnitBlock {
     /// A unit with no valid block (Call 9); its booth fields hold 0, the defaults.
     pub const DEFAULT: UnitBlock = UnitBlock {
         unit_id: NO_UNIT_ID,
-        shook: ShookCal::IDENTITY,
+        tilt: TiltCal::IDENTITY,
         tick_to_sample_ns: DELAY_NOT_MEASURED,
         booth_lockout_100us: USE_DEFAULT,
         lever: LeverThresh { threshold: USE_DEFAULT, hysteresis: USE_DEFAULT },
@@ -103,7 +106,7 @@ impl UnitBlock {
     /// The block's 32 bytes, sealed with its CRC.
     pub fn to_bytes(&self) -> [u8; 32] {
         let mut b = [0u8; 32];
-        let (r0, r1) = self.shook.points();
+        let (r0, r1) = self.tilt.points();
         b[0..4].copy_from_slice(&MAGIC);
         b[4] = LAYOUT_VERSION;
         b[6..10].copy_from_slice(&self.unit_id.to_le_bytes());
@@ -133,12 +136,12 @@ impl UnitBlock {
         let (r0, r1) = (i16::from_le_bytes(word(10)), i16::from_le_bytes(word(12)));
         let lockout = u16::from_le_bytes(word(16));
         let lever = LeverThresh { threshold: u16::from_le_bytes(word(18)), hysteresis: u16::from_le_bytes(word(20)) };
-        if unit_id == NO_UNIT_ID || !ShookCal::plausible(r0, r1) || !Self::booth_ok(lockout, lever) {
+        if unit_id == NO_UNIT_ID || !TiltCal::plausible(r0, r1) || !Self::booth_ok(lockout, lever) {
             return None;
         }
         Some(UnitBlock {
             unit_id,
-            shook: ShookCal::from_points(r0, r1),
+            tilt: TiltCal::from_points(r0, r1),
             tick_to_sample_ns: u16::from_le_bytes(word(14)),
             booth_lockout_100us: lockout,
             lever,

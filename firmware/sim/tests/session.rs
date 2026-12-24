@@ -1,23 +1,23 @@
-//! The hub's link states, `Hub` and `Watch` (xhub-core), against the simulated board and in
+//! The hub's link states, `Hub` and `Watch` (xmultitap-core), against the simulated board and in
 //! whole simulated sessions (design §7, §8.6, §11, §13 stage 1; the plan's Task 8).
 //!
 //! Two ways in: `Feed` drives a `Hub` directly, tick by tick, as a board would, and reads its
-//! frames back with the host decoder; `Rig` (xhub-sim) joins a `Hub` and `Watch` to a `SimBoard`
+//! frames back with the host decoder; `Rig` (xmultitap-sim) joins a `Hub` and `Watch` to a `SimBoard`
 //! over a simulated line, so a test sees what the board's DACs and booth lines show.
 
-use xhub_core::hub::{Hub, PD_NOT_IN_FORCE, PD_THRESH_DEFAULT};
-use xhub_core::link_state::{FRAME_NS, LinkState, WatchAction};
-use xhub_core::sample::{Reason, Sample};
-use xhub_core::unit::UnitBlock;
-use xhub_link::command::{Command, encode_command};
-use xhub_link::consts::{FRAME_MAX, IDLE, NOT_MEASURED};
-use xhub_link::crc::crc16;
-use xhub_link::digital::{BUTTON, Input, LEVER_NM, LeverThresh};
-use xhub_link::frame::{DataFrame, Layout, decode_frame, encode_frame};
-use xhub_link::slow::{LeverThreshold, Threshold, read_slow};
-use xhub_sim::board::{SENTINEL_V, SimBoard};
-use xhub_sim::session::{DebounceModel, READBACK_BOUND_FRAMES, SIM_FW};
-use xhub_sim::{Faults, Period, Rig, SessionCfg, SplitMix, TickInput, run_session};
+use xmultitap_core::hub::{Hub, PD_NOT_IN_FORCE, PD_THRESH_DEFAULT};
+use xmultitap_core::link_state::{FRAME_NS, LinkState, WatchAction};
+use xmultitap_core::sample::{Reason, Sample};
+use xmultitap_core::unit::UnitBlock;
+use xmultitap_link::command::{Command, encode_command};
+use xmultitap_link::consts::{FRAME_MAX, IDLE, NOT_MEASURED};
+use xmultitap_link::crc::crc16;
+use xmultitap_link::digital::{BUTTON, Input, LEVER_NM, LeverThresh};
+use xmultitap_link::frame::{DataFrame, Layout, decode_frame, encode_frame};
+use xmultitap_link::slow::{LeverThreshold, Threshold, read_slow};
+use xmultitap_sim::board::{SENTINEL_V, SimBoard};
+use xmultitap_sim::session::{DebounceModel, READBACK_BOUND_FRAMES, SIM_FW};
+use xmultitap_sim::{Faults, Period, Rig, SessionCfg, SplitMix, TickInput, run_session};
 
 const IDLE_CHUNK: u8 = 0;
 
@@ -335,10 +335,10 @@ fn test_a_command_takes_effect_at_the_next_frame_boundary() {
 }
 
 #[test]
-fn test_the_shook_is_calibrated_before_its_clip_flag() {
+fn test_the_tilt_is_calibrated_before_its_clip_flag() {
     // A unit calibrated at raw 830 (0.125 V) and 26180 (4.000 V): raw 830 is sent as 819, and a
     // raw code at the rail stays at the rail, clipped (Call 7, Task 5).
-    let unit = UnitBlock { unit_id: 7, shook: xhub_core::shook::ShookCal::from_points(830, 26_180), ..UnitBlock::DEFAULT };
+    let unit = UnitBlock { unit_id: 7, tilt: xmultitap_core::tilt::TiltCal::from_points(830, 26_180), ..UnitBlock::DEFAULT };
     let mut f = Feed::new(unit);
     f.up();
     f.input.samples[2] = Sample::Value(830);
@@ -463,7 +463,7 @@ fn test_each_frame_answers_its_tick() {
 
 #[test]
 fn test_watch_counts_only_ticks_core_0_should_frame() {
-    use xhub_core::link_state::Watch;
+    use xmultitap_core::link_state::Watch;
     // The hub frames from the fourth tick of a run (§8.6), so the first three are never a stall;
     // five more without a frame are.
     let mut w = Watch::new();
@@ -506,10 +506,10 @@ fn test_ticks_the_hub_refuses_never_stall_the_watch() {
     // The link up, then a clock line gone bad: ticks doubled, and ticks out of step, far more than
     // `STALL_TICKS` of each in a row. Each is refused a frame, none is a stall, and what was set is kept.
     let mut f = Feed::new(UnitBlock::DEFAULT);
-    let mut w = xhub_core::link_state::Watch::new();
+    let mut w = xmultitap_core::link_state::Watch::new();
     f.up();
     f.send(Command::PdThresh { pd1: 1000, pd2: 2000 });
-    let watched = |f: &mut Feed, w: &mut xhub_core::link_state::Watch, t: u64, lo: u8| {
+    let watched = |f: &mut Feed, w: &mut xmultitap_core::link_state::Watch, t: u64, lo: u8| {
         w.on_tick_seen(t);
         let framed = f.tick_at(t, lo, IDLE_CHUNK).is_some();
         assert_eq!(f.hub.refused(), !framed);
@@ -628,7 +628,7 @@ fn test_slow_word_cycles_all_64() {
     let s = read_slow(&words);
     let hk = TickInput::quiet().hk;
     assert_eq!((s.fw, s.unit_id, s.tick_to_sample_ns), (SIM_FW, 0x1234_5678, 240));
-    assert_eq!(s.fir_delay_100ns, xhub_core::fir::group_delay_100ns(xhub_core::fir::R));
+    assert_eq!(s.fir_delay_100ns, xmultitap_core::fir::group_delay_100ns(xmultitap_core::fir::R));
     assert_eq!((s.bay_mv, s.power_bits, s.charge_pct), (hk.battery.bay_mv, hk.battery.bits, hk.battery.charge_pct));
     assert_eq!((s.temp_decic, s.phantom_100ua), (hk.temp_decic, hk.phantom_100ua));
     assert_eq!((s.amb_exponent, s.amb_mantissa, s.amb_conv), hk.ambient);
@@ -646,7 +646,7 @@ fn test_slow_word_cycles_all_64() {
 fn test_the_latches_hold_until_their_sub_slot_goes_out() {
     let mut f = Feed::new(UnitBlock::DEFAULT);
     f.up();
-    // Run to just after sub-slot 21, then one frame with mic 1 absent, the Shook clipped and the
+    // Run to just after sub-slot 21, then one frame with mic 1 absent, Tilt clipped and the
     // ambient stale; the rest clean.
     while f.tick(IDLE_CHUNK).unwrap().counter != 21 {}
     f.input.samples[0] = Sample::NotMeasured(Reason::Absent);
@@ -657,7 +657,7 @@ fn test_the_latches_hold_until_their_sub_slot_goes_out() {
     f.input = TickInput::quiet();
     let w19 = f.slow(19);
     assert_eq!(w19 & 0xFF, 0b1000_0001, "not measured: mic 1 and ambient, latched");
-    assert_eq!(w19 >> 8, 0b0000_0110, "clipped: mic 2 (clip_in) and the Shook");
+    assert_eq!(w19 >> 8, 0b0000_0110, "clipped: mic 2 (clip_in) and Tilt");
     assert_eq!(f.slow(20) & 0xF, 1);
     assert_eq!(f.slow(21) >> 12, 3);
     // Sent once, they start again.

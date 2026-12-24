@@ -7,7 +7,7 @@
 //! Every cycle here is a system cycle since the machines were enabled, unwrapped from the
 //! stamp's 32 bits to the value nearest `now`, the latest tick's cycle.
 
-use xhub_pio::standin::{EDGE_FIRST_LOOK_A, EDGE_FIRST_LOOK_B, EDGE_LEVEL, INPUT_SYNC_CYCLES, edge_look_cycle};
+use xmultitap_pio::standin::{EDGE_FIRST_LOOK_A, EDGE_FIRST_LOOK_B, EDGE_LEVEL, INPUT_SYNC_CYCLES, edge_look_cycle};
 
 /// Which of a line's two machines sent a word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

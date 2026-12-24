@@ -19,7 +19,7 @@
 //!   default; LEVER_THRESH starts at the unit block's lever values (16384 and 1638 where it holds
 //!   0), flagged the same way (sub-slot 24's bit 15). Both are kept across `Down` and lost with a
 //!   new `Hub`.
-//! - **Channels 0-7** come from the caller's samples; channel 2, the Shook, goes through the unit
+//! - **Channels 0-7** come from the caller's samples; channel 2, Tilt, goes through the unit
 //!   block's calibration first, so its clip flag is judged after it (Call 7, Task 5). **Channel 8**
 //!   is the lever's code from the booth readings, or `0x8000` with reason 1, 2 or 4 in exactly the
 //!   frames the debounce says the lever is not measured, so channel 8 and bit 8 agree frame by
@@ -39,11 +39,11 @@ use crate::fir;
 use crate::link_state::{Link, LinkState, TickEvent};
 use crate::sample::{Reason, Sample, to_wire};
 use crate::unit::UnitBlock;
-use xhub_link::command::{Command, CommandParser, Verdict};
-use xhub_link::consts::{FRAME_MAX, N_CH, N_CH_MAX};
-use xhub_link::digital::{BoothRaw, Debounce, LeverNm, LeverThresh};
-use xhub_link::frame::{DataFrame, Layout, Tick, encode_frame};
-use xhub_link::slow::{Ack, LeverThreshold, SlowState, Threshold, slow_word};
+use xmultitap_link::command::{Command, CommandParser, Verdict};
+use xmultitap_link::consts::{FRAME_MAX, N_CH, N_CH_MAX};
+use xmultitap_link::digital::{BoothRaw, Debounce, LeverNm, LeverThresh};
+use xmultitap_link::frame::{DataFrame, Layout, Tick, encode_frame};
+use xmultitap_link::slow::{Ack, LeverThreshold, SlowState, Threshold, slow_word};
 
 /// The photodiodes' edge threshold until a PD_THRESH arrives: 819, 1.00 V at the TIA output, half
 /// the nominal 2.0 V peak white (§8.5, [call]).
@@ -54,8 +54,8 @@ pub const PD_THRESH_DEFAULT: u16 = 819;
 /// so the hub sends this word for nothing else (§8.5, the hub's [call]).
 pub const PD_NOT_IN_FORCE: Threshold = Threshold { code: 0, default: true };
 
-/// The Shook's channel (§8.3).
-const SHOOK: usize = 2;
+/// Tilt's channel (§8.3).
+const TILT: usize = 2;
 
 /// The channels whose samples the caller gives: 0-7 (channel 8 is the lever's, from `BoothRaw`).
 const N_SAMPLED: usize = 8;
@@ -266,7 +266,7 @@ impl Hub {
         for k in 0..N_CH {
             let sample = if k < N_SAMPLED {
                 match samples[k] {
-                    Sample::Value(v) if k == SHOOK => Sample::Value(self.unit.shook.apply(v)),
+                    Sample::Value(v) if k == TILT => Sample::Value(self.unit.tilt.apply(v)),
                     s => s,
                 }
             } else {

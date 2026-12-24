@@ -7,10 +7,10 @@
 
 use core::sync::atomic::AtomicU32;
 
-use xhub_core::ambient::{Ambient, DEFAULT_CONVERSION_FIELD, conversion_time_ns};
-use xhub_core::hub::{Housekeeping, Hub};
-use xhub_link::consts::FRAME_MAX;
-use xhub_pio::FRAMING_ERROR;
+use xmultitap_core::ambient::{Ambient, DEFAULT_CONVERSION_FIELD, conversion_time_ns};
+use xmultitap_core::hub::{Housekeeping, Hub};
+use xmultitap_link::consts::FRAME_MAX;
+use xmultitap_pio::FRAMING_ERROR;
 
 use crate::busy::Busy;
 use crate::front::{Assoc, Front, RECORD_WAIT_NS, Records, Sync, records_needed};

@@ -1,6 +1,6 @@
 /* Copied from rp-hal (the rp-rs developers), rp235x-hal-examples/memory.x at commit
  * 95ac6b7d593bddb0f0b3ac33b912b7bf672798ec, licensed MIT OR Apache-2.0 (rp-hal's LICENSE-MIT,
- * LICENSE-APACHE). wl-xhub added this header and changed the two lines marked wl-xhub below
+ * LICENSE-APACHE). wl-xmultitap added this header and changed the two lines marked wl-xmultitap below
  * (docs/dependencies.md, Copied files): the stand-in's copy (firmware/standin/memory.x) with
  * FLASH ending 4 KiB short, so the hub's last flash sector, which holds its unit block (Call 9,
  * src/lib.rs's UNIT_BLOCK_ADDR), is never part of an image. */
@@ -11,7 +11,7 @@ MEMORY {
      *
      * 2 MiB is a safe default here, although a Pico 2 has 4 MiB.
      */
-    FLASH : ORIGIN = 0x10000000, LENGTH = 2044K /* wl-xhub: 2048K less the unit block's sector */
+    FLASH : ORIGIN = 0x10000000, LENGTH = 2044K /* wl-xmultitap: 2048K less the unit block's sector */
     /*
      * RAM consists of 8 banks, SRAM0-SRAM7, with a striped mapping.
      * This is usually good for performance, as it distributes load on
@@ -44,7 +44,7 @@ SECTIONS {
 } INSERT AFTER .vector_table;
 
 /* move .text to start /after/ the boot info */
-/* wl-xhub: aligned to 8, as .text's own sections ask (rp-hal's line has no ALIGN) */
+/* wl-xmultitap: aligned to 8, as .text's own sections ask (rp-hal's line has no ALIGN) */
 _stext = ALIGN(ADDR(.start_block) + SIZEOF(.start_block), 8);
 
 SECTIONS {

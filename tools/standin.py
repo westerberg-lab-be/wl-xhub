@@ -345,7 +345,7 @@ SUBSETS = {
     "a1": Subset(MICS, slow=True, why="the two mics' samples; why a mic is not measured, sub-slots 20 and 23 "
                                       "(design §13 A1)"),
     "a2": Subset(MICS, slow=True, why="the same (§13 A2)"),
-    "a3": Subset((2,), why="the Shook channel (§13 A3)"),
+    "a3": Subset((2,), why="the Tilt channel (§13 A3)"),
     "a4": Subset((5, 6), slow=True, why="both PD waveforms; the thresholds in force and the ack, "
                                          "sub-slots 11-13 (§13 A4); edges come as EDGE records"),
     "a5": Subset((7,), slow=True, why="ambient light and its raw result and conversion time, sub-slots "

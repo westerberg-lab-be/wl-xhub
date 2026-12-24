@@ -1,11 +1,11 @@
 //! The ambient channel (§5.5): the OPT4001's lux, the scale on the link, and when the channel is
 //! not measured.
 
-use xhub_core::ambient::{
+use xmultitap_core::ambient::{
     Ambient, CONVERSION_TIME_NS, DEFAULT_CONVERSION_FIELD, LUX_PER_COUNT, SensorError, ambient_code,
     conversion_time_ns, lux,
 };
-use xhub_core::{Reason, Sample};
+use xmultitap_core::{Reason, Sample};
 
 const MS: u64 = 1_000_000;
 

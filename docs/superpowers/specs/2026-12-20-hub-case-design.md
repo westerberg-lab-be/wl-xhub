@@ -1,11 +1,11 @@
 # The hub's case and front panel — design
 
-**Status:** APPROVED by the PI on 2026-12-20 ("Approve, add to the build"); built after the six-layer layout (Task 15c). It amends the wl-xhub design's §10 "Case and
+**Status:** APPROVED by the PI on 2026-12-20 ("Approve, add to the build"); built after the six-layer layout (Task 15c). It amends the wl-xmultitap design's §10 "Case and
 placement" and settles XH-040 (BNC shells on AGND through a metal panel). Nothing is ordered.
 
 ## 1. Intent
 
-The hub's analog inputs (two microphones, the Shook, the joystick, two photodiodes) are its reason to
+The hub's analog inputs (two microphones, Tilt, the joystick, two photodiodes) are its reason to
 exist. The case must keep them quiet, keep the hub floating (batteries and fiber only, design §11), and
 let a person swap a battery mid-session without tools. It also has to be cheap and quick to make, because
 the PI is not trained in enclosure or analog layout work and no specialist will check it (PI,

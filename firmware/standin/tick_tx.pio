@@ -1,7 +1,7 @@
 ; The stand-in's tick transmitter (design §8.1, §8.2, §13 stage 2): the board's side of the link,
 ; one tick byte a frame, timed by the stand-in's own crystal. One state machine.
 ;
-; Configuration (xhub_pio::standin names each value):
+; Configuration (xmultitap_pio::standin names each value):
 ;   clock divider  pio_divider(LINK_BAUD): 6 state-machine cycles a bit;
 ;   OUT base       the transmitter's GPIO; side-set base the same GPIO, as an output;
 ;   shift          OSR shifts right (LSB first); no autopull, no autopush;

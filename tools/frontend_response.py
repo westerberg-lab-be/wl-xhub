@@ -1,7 +1,7 @@
 """The hub's front ends in frequency (design sections 5 and 6, Task 13): each analog path from its
 connector to the ADC's code, from the values the generator draws (`hardware/gen/sheet_mics.py`,
 `sheet_analog.py`), with the ADC's own low-pass in every path. ARITH, not a measurement: tests A2
-(mic band), A3 (Shook), A4 (photodiodes) and L4 (joystick latency) measure the hub.
+(mic band), A3 (Tilt), A4 (photodiodes) and L4 (joystick latency) measure the hub.
 
 The models:
 
@@ -151,9 +151,9 @@ def pd_corners(f: float, fc: float = ADC_FC_HZ) -> tuple[float, float]:
     return min(out), max(out)
 
 
-def shook_path(f, fc: float = ADC_FC_HZ) -> np.ndarray:
+def tilt_path(f, fc: float = ADC_FC_HZ) -> np.ndarray:
     a = sheet_analog
-    return rc(f, value(a.SHOOK_R), value(a.SHOOK_C)) * adc(f, fc)
+    return rc(f, value(a.TILT_R), value(a.TILT_C)) * adc(f, fc)
 
 
 def joystick_path(f, fc: float = ADC_FC_HZ) -> np.ndarray:
@@ -178,11 +178,11 @@ def report() -> list[str]:
                  f"filter {sk_fc / 1e3:.1f} kHz Q {sk_q:.2f}")
     lines.append(f"mic: {h[0]:+.2f} dB at 20 Hz, {h[2]:+.2f} at 10 kHz, {h[3]:+.2f} at 20 kHz (the FIR equalizes it, "
                  f"XH-020); {h[4]:.1f} dB at 130 kHz")
-    # Shook.
+    # Tilt.
     a = sheet_analog
-    fsh = 1 / (2 * math.pi * value(a.SHOOK_R) * value(a.SHOOK_C))
-    hs = db(shook_path(np.array([10.0, 25_000.0])))
-    lines.append(f"Shook: first order at {fsh:.0f} Hz; {hs[0]:+.4f} dB at 10 Hz, {hs[1]:.1f} dB at 25 kHz")
+    fsh = 1 / (2 * math.pi * value(a.TILT_R) * value(a.TILT_C))
+    hs = db(tilt_path(np.array([10.0, 25_000.0])))
+    lines.append(f"Tilt: first order at {fsh:.0f} Hz; {hs[0]:+.4f} dB at 10 Hz, {hs[1]:.1f} dB at 25 kHz")
     # Joystick and lever.
     tau = group_delay(joystick_path, 10.0)
     tau_lo = group_delay(lambda x: joystick_path(x, ADC_FC_HZ * (1 - ADC_SPREAD)), 10.0)

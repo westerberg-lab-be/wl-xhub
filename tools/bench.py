@@ -38,7 +38,7 @@ import linkref  # noqa: E402
 import standin  # noqa: E402
 
 CYCLE_HZ = 150_000_000  # the stand-in's system clock (tools/standin.py: cycles of its 150 MHz)
-TICK_PERIOD_CYCLES = 3000  # one frame period of that clock (xhub_pio::standin::TICK_PERIOD_CYCLES)
+TICK_PERIOD_CYCLES = 3000  # one frame period of that clock (xmultitap_pio::standin::TICK_PERIOD_CYCLES)
 FRAME_HZ = 50_000  # frames a second (design §8)
 CODE_V = 5.0 / 32768  # a channel code's volts (design §8.3)
 NOT_MEASURED = -32768  # 0x8000 (design §8.3)

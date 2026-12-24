@@ -1,17 +1,17 @@
 //! The unit block (the plan's Call 9): 32 bytes in flash holding what was measured on one unit
-//! (its ID, its Shook calibration, its tick-to-sample delay), guarded by the link's CRC-16. A block
-//! that is absent, erased or corrupt is no block: unit ID `0xFFFF_FFFF`, Shook uncorrected, delay
+//! (its ID, its Tilt calibration, its tick-to-sample delay), guarded by the link's CRC-16. A block
+//! that is absent, erased or corrupt is no block: unit ID `0xFFFF_FFFF`, Tilt uncorrected, delay
 //! `0xFFFF`. Task 8 adds the booth inputs' lockout and the lever's default threshold and hysteresis
 //! (bytes 16-21), each 0 for "the default", so Task 5's blocks still read.
 
 use serde_json::Value;
-use xhub_core::shook::ShookCal;
-use xhub_core::unit::{LAYOUT_VERSION, MAGIC, NO_UNIT_ID, UnitBlock};
-use xhub_link::crc::crc16;
-use xhub_link::digital::LeverThresh;
+use xmultitap_core::tilt::TiltCal;
+use xmultitap_core::unit::{LAYOUT_VERSION, MAGIC, NO_UNIT_ID, UnitBlock};
+use xmultitap_link::crc::crc16;
+use xmultitap_link::digital::LeverThresh;
 
-fn block(unit_id: u32, shook: (i16, i16), tick_to_sample_ns: u16) -> UnitBlock {
-    UnitBlock { unit_id, shook: ShookCal::from_points(shook.0, shook.1), tick_to_sample_ns, ..UnitBlock::DEFAULT }
+fn block(unit_id: u32, tilt: (i16, i16), tick_to_sample_ns: u16) -> UnitBlock {
+    UnitBlock { unit_id, tilt: TiltCal::from_points(tilt.0, tilt.1), tick_to_sample_ns, ..UnitBlock::DEFAULT }
 }
 
 /// A block with the booth inputs' fields set as given (raw, 0 meaning the default).
@@ -59,17 +59,17 @@ fn test_unit_block() {
 
 #[test]
 fn test_the_layout() {
-    // Bytes 0-3 the magic "XHUB"; 4 the layout version; 5 zero; 6-9 the unit ID; 10-11 and 12-13
-    // the Shook raw codes at 0.125 V and 4.000 V (two's complement); 14-15 the delay, ns; 16-29
+    // Bytes 0-3 the magic "XMTP"; 4 the layout version; 5 zero; 6-9 the unit ID; 10-11 and 12-13
+    // the Tilt raw codes at 0.125 V and 4.000 V (two's complement); 14-15 the delay, ns; 16-29
     // the booth inputs' lockout (Task 8); 18-19 and 20-21 the lever's threshold and hysteresis
     // (Task 8); 22-29 zero; 30-31 the CRC-16/IBM-3740 of bytes 0-29. Everything little-endian.
-    assert_eq!(&MAGIC, b"XHUB");
+    assert_eq!(&MAGIC, b"XMTP");
     assert_eq!(LAYOUT_VERSION, 1);
     let b = UnitBlock { unit_id: 0x1234_5678, ..booth(0x0123, 0x4567, 0x0809) }.to_bytes();
     assert_eq!(b[16..22], [0x23, 0x01, 0x67, 0x45, 0x09, 0x08]);
     assert_eq!(b[22..30], [0u8; 8]);
     let b = block(0x1234_5678, (-819, 27852), 0xABCD).to_bytes();
-    assert_eq!(&b[0..4], b"XHUB");
+    assert_eq!(&b[0..4], b"XMTP");
     assert_eq!(b[4], 1);
     assert_eq!(b[5], 0);
     assert_eq!(b[6..10], [0x78, 0x56, 0x34, 0x12]);
@@ -84,8 +84,9 @@ fn test_the_layout() {
 fn test_a_sealed_block_must_still_make_sense() {
     let good = block(7, (830, 26180), 240).to_bytes();
     assert!(UnitBlock::from_bytes(&good).is_some());
-    let cases: [(&str, fn(&mut [u8; 32])); 7] = [
+    let cases: [(&str, fn(&mut [u8; 32])); 8] = [
         ("another magic", |b| b[0] = b'Y'),
+        ("the old name's magic", |b| b[0..4].copy_from_slice(b"XHUB")),
         ("layout version 2", |b| b[4] = 2),
         ("layout version 0", |b| b[4] = 0),
         ("byte 5 not zero", |b| b[5] = 1),
@@ -93,7 +94,7 @@ fn test_a_sealed_block_must_still_make_sense() {
         // 0xFFFF_FFFF is what the slow word sends for "no valid unit block": never a unit's ID.
         ("unit ID 0xFFFF_FFFF", |b| b[6..10].copy_from_slice(&[0xFF; 4])),
         // Points swapped: a calibration gone wrong is no calibration.
-        ("Shook points swapped", |b| {
+        ("Tilt points swapped", |b| {
             let (lo, hi) = ([b[10], b[11]], [b[12], b[13]]);
             b[10..12].copy_from_slice(&hi);
             b[12..14].copy_from_slice(&lo);
@@ -104,7 +105,7 @@ fn test_a_sealed_block_must_still_make_sense() {
         change(&mut b);
         assert_eq!(UnitBlock::from_bytes(&resealed(b)), None, "{what}");
     }
-    // A Shook point just outside its ±0.25 V window.
+    // A Tilt point just outside its ±0.25 V window.
     let mut b = good;
     b[10..12].copy_from_slice(&(819i16 + 1639).to_le_bytes());
     assert_eq!(UnitBlock::from_bytes(&resealed(b)), None);
@@ -114,13 +115,13 @@ fn test_a_sealed_block_must_still_make_sense() {
 
 #[test]
 fn test_the_default_is_call_9s() {
-    // Absent or corrupt: unit ID 0xFFFF_FFFF, Shook uncorrected, delay 0xFFFF (not yet measured).
+    // Absent or corrupt: unit ID 0xFFFF_FFFF, Tilt uncorrected, delay 0xFFFF (not yet measured).
     assert_eq!(NO_UNIT_ID, 0xFFFF_FFFF);
     assert_eq!(
         UnitBlock::DEFAULT,
         UnitBlock {
             unit_id: 0xFFFF_FFFF,
-            shook: ShookCal::IDENTITY,
+            tilt: TiltCal::IDENTITY,
             tick_to_sample_ns: 0xFFFF,
             booth_lockout_100us: 0,
             lever: LeverThresh { threshold: 0, hysteresis: 0 },
@@ -189,12 +190,12 @@ fn test_the_fixture_tools_unit_block_writes() {
         let bytes: [u8; 32] =
             core::array::from_fn(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).expect("hex"));
         let field = |k: &str| c[k].as_i64().unwrap_or_else(|| panic!("{name}: {k}"));
-        let shook = c["shook"].as_array().unwrap();
+        let tilt = c["tilt"].as_array().unwrap();
         let want = UnitBlock {
             unit_id: u32::try_from(field("unit_id")).unwrap(),
-            shook: ShookCal::from_points(
-                i16::try_from(shook[0].as_i64().unwrap()).unwrap(),
-                i16::try_from(shook[1].as_i64().unwrap()).unwrap(),
+            tilt: TiltCal::from_points(
+                i16::try_from(tilt[0].as_i64().unwrap()).unwrap(),
+                i16::try_from(tilt[1].as_i64().unwrap()).unwrap(),
             ),
             tick_to_sample_ns: u16::try_from(field("tick_to_sample_ns")).unwrap(),
             booth_lockout_100us: u16::try_from(field("booth_lockout_100us")).unwrap(),
@@ -203,7 +204,7 @@ fn test_the_fixture_tools_unit_block_writes() {
                 hysteresis: u16::try_from(field("lever_hysteresis")).unwrap(),
             },
         };
-        assert_eq!(want.shook.points(), (shook[0].as_i64().unwrap() as i16, shook[1].as_i64().unwrap() as i16));
+        assert_eq!(want.tilt.points(), (tilt[0].as_i64().unwrap() as i16, tilt[1].as_i64().unwrap() as i16));
         assert_eq!(UnitBlock::from_bytes(&bytes), Some(want), "{name}");
         assert_eq!(want.to_bytes(), bytes, "{name}");
     }

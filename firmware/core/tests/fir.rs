@@ -4,8 +4,8 @@
 //!
 //! Every R the hardware may choose (2, 3, 4) is tested, not only the provisional `R`.
 
-use xhub_core::fir::{Decimator, N_MAX, R, delay_100ns, group_delay_100ns, taps};
-use xhub_core::{Sample, to_wire};
+use xmultitap_core::fir::{Decimator, N_MAX, R, delay_100ns, group_delay_100ns, taps};
+use xmultitap_core::{Sample, to_wire};
 
 const FS_OUT: f64 = 50_000.0;
 const HALF_SCALE: f64 = 16384.0; // −6 dBFS: 0.5 × 32768

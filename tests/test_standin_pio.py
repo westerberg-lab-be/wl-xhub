@@ -36,7 +36,7 @@ def _pio_words(*args):
     cargo = shutil.which("cargo")
     assert cargo, "cargo is not on PATH: these tests run the words firmware/pio assembles"
     proc = subprocess.run(
-        [cargo, "run", "--quiet", "--locked", "-p", "xhub-pio", "--bin", "pio_words", "--", *args],
+        [cargo, "run", "--quiet", "--locked", "-p", "xmultitap-pio", "--bin", "pio_words", "--", *args],
         capture_output=True, text=True, cwd=ROOT, timeout=900,
     )
     assert proc.returncode == 0, proc.stderr

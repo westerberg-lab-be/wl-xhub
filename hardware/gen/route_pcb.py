@@ -3,6 +3,7 @@
     python3 hardware/gen/route_pcb.py hub|amb|standin --krt DIR [--krt-python PY] [--try FILE]
     python3 hardware/gen/route_pcb.py hub --krt DIR --finish FILE          # a trial, made the committed board
     python3 hardware/gen/route_pcb.py hub --freerouting JAR --try FILE     # a Freerouting trial
+    python3 hardware/gen/route_pcb.py hub --retext OLD NEW                 # a changed description, no routing
 
 The routing is KiCadRoutingTools' (MIT, https://github.com/drandyhaas/KiCadRoutingTools), its router
 `py_router/route.py` run on the placed board with every net, the board's own rules and nothing
@@ -540,6 +541,18 @@ def route(board: str, krt: Path, python: str, scratch: Path | None = None) -> in
     return 0
 
 
+def retext(routed: str, placed: str, stamp: dict, old: str, new: str) -> str:
+    """The routed board with the text `old` made `new`, where that is all that changed in its placement since
+    it was routed: the present placement with `new` put back to `old` must be, by its SHA-256 in
+    route.json, the one the board was routed from. So no track, pad or outline can have moved."""
+    before = placed.replace(new, old)
+    if hashlib.sha256(before.encode()).hexdigest() != stamp["placed_sha256"]:
+        raise ValueError(f"the placement differs from the routed one by more than {old!r} -> {new!r}: route again")
+    if not old or not before.count(old) == placed.count(new) == routed.count(old):
+        raise ValueError(f"{old!r} is not in the routed board as often as in the placement")
+    return routed.replace(old, new)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("board", choices=sorted(gen_pcb.PLANS))
@@ -549,11 +562,24 @@ def main(argv=None) -> int:
                     help="write the routed board to FILE only (a trial; a board in UNROUTABLE needs it)")
     ap.add_argument("--finish", type=Path, metavar="FILE",
                     help="take a board --try wrote from the present placement, finish it and commit it")
+    ap.add_argument("--retext", nargs=2, metavar=("OLD", "NEW"),
+                    help="carry a changed text of the placement into the committed board, which is not re-routed")
     ap.add_argument("--freerouting", type=Path, metavar="JAR",
                     help="a trial with Freerouting's jar instead (needs --try)")
     ap.add_argument("--kicad-python", default="/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework"
                     "/Versions/Current/bin/python3", help="a Python with KiCad's pcbnew (for --freerouting)")
     a = ap.parse_args(argv)
+    if a.retext:
+        dest, stamp_file = HARDWARE / a.board / f"{a.board}.kicad_pcb", HARDWARE / a.board / "route.json"
+        placed, stamp = gen_pcb.build(a.board), json.loads(stamp_file.read_text())
+        try:
+            text = retext(dest.read_text(), placed, stamp, *a.retext)
+        except ValueError as e:
+            ap.error(str(e))
+        stamp["placed_sha256"] = hashlib.sha256(placed.encode()).hexdigest()
+        dest.write_text(text)
+        stamp_file.write_text(json.dumps(stamp, indent=2) + "\n")
+        return 0
     if a.freerouting:
         if a.scratch is None:
             ap.error("--freerouting writes a trial only: give --try FILE")

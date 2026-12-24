@@ -15,7 +15,7 @@ def rust_crc16(inputs):
     cargo = shutil.which("cargo")
     assert cargo, "cargo is not on PATH: this test compares the Rust CRC and cannot run without it"
     proc = subprocess.run(
-        [cargo, "run", "--quiet", "--locked", "-p", "xhub-link", "--example", "crc"],
+        [cargo, "run", "--quiet", "--locked", "-p", "xmultitap-link", "--example", "crc"],
         input="".join(data.hex() + "\n" for data in inputs),
         capture_output=True,
         text=True,

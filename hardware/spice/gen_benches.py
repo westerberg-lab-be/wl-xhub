@@ -13,7 +13,7 @@ The benches (`hardware/spice/benches/`, written by this file, never by hand):
   output (ngspice will not solve THAT's and TI's models together; see `bench_mic_front`): the phantom
   feed and its 4.8 mA load, the input network and the THAT (`.op`, `.ac`); then the Sallen-Key and the
   ADC's own filter (`.ac`).
-- `shook.cir`: the Shook BNC to the ADC's code (`.dc` sweep for the buffer's gain; `.tran` of a
+- `tilt.cir`: the Tilt BNC to the ADC's code (`.dc` sweep for the buffer's gain; `.tran` of a
   cable pulled from 5 V for the open input's settling).
 - `joystick.cir`: joystick X, Y and the lever's position to their codes (`.ac`, for group delay).
 - `pd1.cir`: photodiode 1, its TIA, filter and edge comparator (`.noise` at the TIA's output; then
@@ -472,7 +472,7 @@ def bench_mic_front(net, rails):
         "Ngspice-47 solves the THAT's and TI's op amp models only apart, so the chain is two benches, cut",
         "at MIC1_PRE; mic1_back.cir is the other half.",
     ]
-    return deck("wl-xhub bench: mic 1, XLR to the THAT 1512", net, r, about, stim, ctl, rails)
+    return deck("wl-xmultitap bench: mic 1, XLR to the THAT 1512", net, r, about, stim, ctl, rails)
 
 
 def bench_mic_back(net, rails):
@@ -495,14 +495,14 @@ def bench_mic_back(net, rails):
         f"filter, the stand-in ADS8588S_AIN at {ADC_FC} (SBAS642A p.9, typical). `.ac` at 0 and 1 Hz, from 1 Hz",
         "to 1 MHz, and 0 to 20 kHz in 50 Hz steps (the analog response the mic FIR equalizes, Call 15).",
     ]
-    return deck("wl-xhub bench: mic 1, THAT 1512 to the ADC", net, r, about, stim, ctl, rails)
+    return deck("wl-xmultitap bench: mic 1, THAT 1512 to the ADC", net, r, about, stim, ctl, rails)
 
 
-def bench_shook(net, rails):
+def bench_tilt(net, rails):
     r = region(net, ["TILT_IN"], ANALOG_RAILS)
     stim = [
-        "* Shook, stood in for: a source at the BNC through a contact that opens at 1 ms (the cable pulled).",
-        "Vshook src 0 dc 5",
+        "* Tilt, stood in for: a source at the BNC through a contact that opens at 1 ms (the cable pulled).",
+        "Vtilt src 0 dc 5",
         f"Spull src {node('TILT_IN')} pull 0 SW_PULL",
         "Vpull pull 0 pwl(0 1 1m 1 1.001m 0)",
         ".model SW_PULL SW(Ron=1m Roff=1e15 Vt=0.5 Vh=0.1)",
@@ -510,16 +510,16 @@ def bench_shook(net, rails):
     code = code_node("ADC_TILT")
     ctl = [
         "set wr_singlescale", "set wr_vecnames", "option numdgt=9",
-        "dc Vshook 0.25 5 0.25",
-        f"wrdata shook_dc.data v({node('TILT_IN')}) v({node('TILT_BUF')}) v({code})",
+        "dc Vtilt 0.25 5 0.25",
+        f"wrdata tilt_dc.data v({node('TILT_IN')}) v({node('TILT_BUF')}) v({code})",
         "tran 10u 100m 0 10u",
-        f"wrdata shook_open.data v({node('TILT_IN')}) v({node('TILT_BUF')}) v({code})",
+        f"wrdata tilt_open.data v({node('TILT_IN')}) v({node('TILT_BUF')}) v({code})",
     ]
     about = [
-        "Shook, BNC to the ADC's code (design section 5.2): a `.dc` sweep from 0.25 to 5 V for the buffer's gain,",
+        "Tilt, BNC to the ADC's code (design section 5.2): a `.dc` sweep from 0.25 to 5 V for the buffer's gain,",
         "then `.tran` from 5 V with the cable pulled at 1 ms, to 100 ms, for the open input's settling.",
     ]
-    return deck("wl-xhub bench: Shook", net, r, about, stim, ctl, rails)
+    return deck("wl-xmultitap bench: Tilt", net, r, about, stim, ctl, rails)
 
 
 JOYSTICK_INPUTS = {"JOYX_IN": "ADC_JOYX", "JOYY_IN": "ADC_JOYY", "LEVER_POS": "ADC_LEVER"}
@@ -537,7 +537,7 @@ def bench_joystick(net, rails):
         "Joystick X, Y and the lever's position, input to the ADC's code (design sections 5.3, 5.6): `.ac` from",
         "1 to 201 Hz in 1 Hz steps, for the group delay. Their anti-alias is the ADC's own filter (Task 13).",
     ]
-    return deck("wl-xhub bench: joystick and lever", net, r, about, stim, ctl, rails)
+    return deck("wl-xmultitap bench: joystick and lever", net, r, about, stim, ctl, rails)
 
 
 def bench_pd(net, rails):
@@ -594,7 +594,7 @@ def bench_pd(net, rails):
         "at the TIA's output (the op amps' and resistors' noise, TI's model and the resistors), then a `.tran`",
         "of a slow ramp through the threshold with that noise, for the comparator's edges.",
     ]
-    return deck("wl-xhub bench: photodiode 1", net, r, about, stim, ctl, rails, options=GEAR)
+    return deck("wl-xmultitap bench: photodiode 1", net, r, about, stim, ctl, rails, options=GEAR)
 
 
 FAULT_AT = 100e-6
@@ -638,7 +638,7 @@ def bench_mic_fault(net, rails):
             "meas tran back when above=0.3 fall=last", f"let ldo_ms = (back - {FAULT_AT:.6g}) * 1000",
             "echo RESULT ldo_ms $&ldo_ms"]
     text = [
-        "* wl-xhub bench: a sudden -15 V on both mics", HEADER, "*",
+        "* wl-xmultitap bench: a sudden -15 V on both mics", HEADER, "*",
         "* Both pins of both XLRs go from the phantom feed's 12 V to a stiff -15 V in 0.1 us, the hub on (hardware",
         "* review 5, m-3): each leg's coupling capacitor (+20 %), its 10 ohm and its lower clamp, the capacitance",
         "* on -12V_A and -14V as the netlist sums it, -12V_A's own load, and the two guards. Left out, each on the",
@@ -744,7 +744,7 @@ def bench_booth(net, rails):
     about = ["The booth's lever and button (design section 5.6), each fault of their cable in turn, from the hub's",
              "connector to the MCU's pins and the lever's code. The cable, the sensor and the button's resistors are stood",
              "in for at the limits design section 5.6 sets (BOOTH_WIRE_R and on in gen_benches.py). Each case is one `.tran`."]
-    return deck("wl-xhub bench: the booth's lever and button, and their cable's faults", net, r, about, stim, ctl,
+    return deck("wl-xmultitap bench: the booth's lever and button, and their cable's faults", net, r, about, stim, ctl,
                 {k: v for k, v in rails.items() if k != "BOOTH_5V"}, options=GEAR)  # the lever's own regulator is in the bench
 
 
@@ -838,7 +838,7 @@ def bench_swap(net, rails, pulled: str):
              f"Each pack {PACK_R} ohm inside and its cable's fuse and resistor, {CABLE_R:.3g} ohm.",
              "Loads per rail (mA, LOADS): " + ", ".join(f"{k} {v:g}" for k, v in totals.items()) + "."]
     # Every rail is made on this sheet, by the parts the bench runs: none is an ideal source here.
-    return deck(f"wl-xhub bench: pack swap, bay {pulled} pulled", net, r, about, stim, ctl, {}, params)
+    return deck(f"wl-xmultitap bench: pack swap, bay {pulled} pulled", net, r, about, stim, ctl, {}, params)
 
 
 def build(net: nl.Netlist | None = None) -> dict[Path, str]:
@@ -847,7 +847,7 @@ def build(net: nl.Netlist | None = None) -> dict[Path, str]:
     return {
         BENCHES / "mic1_front.cir": bench_mic_front(net, rails),
         BENCHES / "mic1_back.cir": bench_mic_back(net, rails),
-        BENCHES / "shook.cir": bench_shook(net, rails),
+        BENCHES / "tilt.cir": bench_tilt(net, rails),
         BENCHES / "joystick.cir": bench_joystick(net, rails),
         BENCHES / "pd1.cir": bench_pd(net, rails),
         BENCHES / "booth.cir": bench_booth(net, rails),

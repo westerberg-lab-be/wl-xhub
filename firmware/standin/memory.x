@@ -1,6 +1,6 @@
 /* Copied from rp-hal (the rp-rs developers), rp235x-hal-examples/memory.x at commit
  * 95ac6b7d593bddb0f0b3ac33b912b7bf672798ec, licensed MIT OR Apache-2.0 (rp-hal's LICENSE-MIT,
- * LICENSE-APACHE). wl-xhub added this header and changed the one line marked wl-xhub below
+ * LICENSE-APACHE). wl-xmultitap added this header and changed the one line marked wl-xmultitap below
  * (docs/dependencies.md, Copied files). */
 
 MEMORY {
@@ -42,7 +42,7 @@ SECTIONS {
 } INSERT AFTER .vector_table;
 
 /* move .text to start /after/ the boot info */
-/* wl-xhub: aligned to 8, as .text's own sections ask (rp-hal's line has no ALIGN) */
+/* wl-xmultitap: aligned to 8, as .text's own sections ask (rp-hal's line has no ALIGN) */
 _stext = ALIGN(ADDR(.start_block) + SIZEOF(.start_block), 8);
 
 SECTIONS {

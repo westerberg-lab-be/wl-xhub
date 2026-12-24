@@ -1,6 +1,6 @@
 //! The stand-in's firmware for the Pico 2 (RP2350): the glue between the PIO blocks, the USB and
-//! the library (`xhub_standin`). Built with
-//! `cargo build --release -p xhub-standin --target thumbv8m.main-none-eabihf`; on the host this
+//! the library (`xmultitap_standin`). Built with
+//! `cargo build --release -p xmultitap-standin --target thumbv8m.main-none-eabihf`; on the host this
 //! file is an empty program. It has been built, never run: no Pico 2 has been flashed with it.
 //!
 //! Pins (GPIO numbers on the Pico 2's header, chosen here; the bench stage wires them):
@@ -47,9 +47,9 @@ mod pico {
     use usb_device::prelude::*;
     use usbd_serial::SerialPort;
 
-    use xhub_standin::Standin;
-    use xhub_standin::edges::Machine;
-    use xhub_standin::ring::Ring;
+    use xmultitap_standin::Standin;
+    use xmultitap_standin::edges::Machine;
+    use xmultitap_standin::ring::Ring;
 
     #[unsafe(link_section = ".start_block")]
     #[used]
@@ -68,7 +68,7 @@ mod pico {
     static FROM_HOST: Ring<1024> = Ring::new();
     static mut CORE1_STACK: Stack<8192> = Stack::new();
 
-    /// pio 0.4's program (xhub-pio) as the HAL's pio 0.3 one: the same words, origin, wrap and
+    /// pio 0.4's program (xmultitap-pio) as the HAL's pio 0.3 one: the same words, origin, wrap and
     /// side-set.
     fn to_pio03(p: &pio04::Program<32>) -> pio03::Program<32> {
         let mut code = pio03::ArrayVec::<u16, 32>::new();
@@ -117,7 +117,7 @@ mod pico {
         let (mut pio1, sm10, sm11, sm12, sm13) = pac.PIO1.split(&mut pac.RESETS);
         let div = (DIVIDER, 0u8);
 
-        let tick = pio0.install(&to_pio03(&xhub_pio::standin::tick_tx())).unwrap();
+        let tick = pio0.install(&to_pio03(&xmultitap_pio::standin::tick_tx())).unwrap();
         let (mut tick_sm, mut tick_rx, mut tick_tx) = PIOBuilder::from_installed_program(tick)
             .out_pins(TICK_PIN, 1)
             .side_set_pin_base(TICK_PIN)
@@ -127,9 +127,9 @@ mod pico {
         tick_sm.set_pins([(TICK_PIN, hal::pio::PinState::High)]);
         tick_sm.set_pindirs([(TICK_PIN, PinDir::Output)]);
         // The gap's loop count first: the program's first `pull block` takes it into Y.
-        tick_tx.write(xhub_pio::standin::tick_tx_gap(DIVIDER));
+        tick_tx.write(xmultitap_pio::standin::tick_tx_gap(DIVIDER));
 
-        let frame = pio0.install(&to_pio03(&xhub_pio::standin::frame_rx())).unwrap();
+        let frame = pio0.install(&to_pio03(&xmultitap_pio::standin::frame_rx())).unwrap();
         let (mut frame_sm, mut frame_rx, _) = PIOBuilder::from_installed_program(frame)
             .in_pin_base(FRAME_PIN)
             .jmp_pin(FRAME_PIN)
@@ -139,7 +139,7 @@ mod pico {
             .build(sm01);
         frame_sm.set_pindirs([(FRAME_PIN, PinDir::Input)]);
 
-        let (edge, entry_a, entry_b) = xhub_pio::standin::edge_stamp_with_entries();
+        let (edge, entry_a, entry_b) = xmultitap_pio::standin::edge_stamp_with_entries();
         let edge = pio1.install(&to_pio03(&edge)).unwrap();
         let (e0s, e0) = edge_machine(&edge, sm10, PD_PINS[0], entry_a);
         let (e1s, e1) = edge_machine(&edge, sm11, PD_PINS[0], entry_b);
@@ -216,7 +216,7 @@ mod pico {
         // pid.codes' test VID:PID, for devices that never leave the lab (UNVERIFIED: its terms
         // were not read for this task); the bench stage confirms or replaces it.
         let mut usb = UsbDeviceBuilder::new(&usb_bus, UsbVidPid(0x1209, 0x0001))
-            .strings(&[StringDescriptors::default().manufacturer("wl-xhub").product("xhub stand-in").serial_number("0")])
+            .strings(&[StringDescriptors::default().manufacturer("wl-xmultitap").product("xmultitap stand-in").serial_number("0")])
             .unwrap()
             .device_class(usbd_serial::USB_CLASS_CDC)
             .build();

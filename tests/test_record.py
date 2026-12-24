@@ -39,7 +39,7 @@ def rust_records(lines):
     cargo = shutil.which("cargo")
     assert cargo, "cargo is not on PATH: this test compares the Rust records and cannot run without it"
     proc = subprocess.run(
-        [cargo, "run", "--quiet", "--locked", "-p", "xhub-link", "--example", "record"],
+        [cargo, "run", "--quiet", "--locked", "-p", "xmultitap-link", "--example", "record"],
         input="".join(b.hex() + "\n" for b in lines), capture_output=True, text=True, cwd=ROOT, timeout=900,
     )
     assert proc.returncode == 0, proc.stderr

@@ -633,7 +633,7 @@ generator draws, with the ADC's own filter in each (its description gives the mo
 Front ends, connector to ADC code (ARITH; the ADC's filter at its typical 16 kHz)
 mic: gain 33.83 (RG 150 ohm, -0.49 % of x34); filter 49.9 kHz Q 0.74
 mic: -0.05 dB at 20 Hz, -0.23 at 10 kHz, -6.81 at 20 kHz (the FIR equalizes it, XH-020); -71.2 dB at 130 kHz
-Shook: first order at 1061 Hz; -0.0004 dB at 10 Hz, -39.4 dB at 25 kHz
+Tilt: first order at 1061 Hz; -0.0004 dB at 10 Hz, -39.4 dB at 25 kHz
 joystick, lever: ADC filter only, 19.9 us group delay (22.1 at -10 % cutoff); -0.000 dB at 1 kHz, -16.5 at 30 kHz, -29.2 at 49 kHz (a 20 us second-order Butterworth alone: -25.6)
 PD hub: TIA 180k || 10pF, filter 22.9 kHz Q 0.91; at 10 kHz +0.23 dB, +0.10 to +0.36 over the corners (-0.11 at -10 % ADC cutoff); -33.6 dB at 40 kHz; 32 us group delay
 PD at the NI, 10 kHz: hub +0.10 + board -0.66 = -0.56 dB worst (-0.77 at -10 % ADC cutoff), against -1.0 dB: within
@@ -778,15 +778,15 @@ and the FIR's per-hub equalization (A2) takes both.
   into any pin ... 10 mA" (the inputs' clamps).
 - p.7: "Input bias current ... +-5 +-20 pA"; "Input voltage noise density ... f = 1 kHz 5.5 nV/rtHz";
   p.8: "Gain bandwidth product ... 10 MHz"; "Quiescent current per amplifier ... 1 1.3 mA".
-- **+-15 V at a BNC** (ARITH): the Shook, joystick and lever inputs reach a follower through 10 kOhm:
+- **+-15 V at a BNC** (ARITH): the Tilt, joystick and lever inputs reach a follower through 10 kOhm:
   (15 - 12) / 10k = 0.3 mA into the + input's clamp when the hub is on, 15 / 10k = 1.5 mA off, both
   under 10 mA. A photodiode input reaches its TIA through 2.2 kOhm: 1.4 mA on, 6.8 mA off. The
   ADS8588S itself takes "-15 15 V" at its inputs (SBAS642A p.6).
 
-### Shook (design section 5.2)
+### Tilt (design section 5.2)
 
 1 MOhm 1 % from the BNC to AGND, ESD, 10 kOhm into an OPA2197 follower: the 1 MOhm is the only load
-the Shook sees (the follower's input draws "+-20 pA" at most). Then 1 kOhm and 150 nF (C0G) to AGND,
+Tilt sees (the follower's input draws "+-20 pA" at most). Then 1 kOhm and 150 nF (C0G) to AGND,
 1061 Hz first order, the ADC's own 1 MOhm input after it: 1 kOhm against it is a 0.1 % gain error,
 which the hub's two-point calibration removes (design section 5.2). The ESD2CAN24's leakage, "-50 5 50
 nA" at +-24 V, through 1 MOhm is at most 50 mV, and only near 24 V; at 5 V it is far less (its Figure,
@@ -1284,7 +1284,7 @@ its limit. A hub's own figures come from the bench tests (A2, A4, P1).
 - **Phantom** (`mic1_front.cir`): 12.047 V at the mic with no load, 10.367 V on each leg with the
   mic's 4.8 mA. P12's window at 4.8 mA, from 12 +- 1 V and 680 ohm +- 1 % a leg, is 9.35-11.38 V
   (UNVERIFIED: IEC 61938 is not read, XH-004).
-- **Shook** (`shook.cir`): the buffer's gain 0.9999998 over 0.25-5 V, against 1 +- 0.05 %; to the ADC's
+- **Tilt** (`tilt.cir`): the buffer's gain 0.9999998 over 0.25-5 V, against 1 +- 0.05 %; to the ADC's
   code 0.99900, the 1 kOhm series resistor into the ADC's 1 MOhm input (-0.10 %). With the cable pulled
   from 5 V the open input settles to 17 uV (the model's offset), against 5 mV. The data sheet's worst
   case, ARITH: 0.12 mV at 25 C (Vos 100 uV, IB 20 pA into 1 MOhm, SBOS737C p.7), 5.1 mV at 125 C (IB
@@ -1664,6 +1664,14 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
     it, `route_pcb.relieve` narrows any wider track the router adds, and `tests/test_layout.py` holds it.
   - **Names**: each board has one silkscreen line on its front: "wl-xmultitap rev A", "wl-xmultitap ambient rev A",
     "wl-xmultitap stand-in rev A".
+  - **The project's rename, 2026-12-23** (wl-xhub to wl-xmultitap), moved no copper. In the hub's board file it changed only the
+    descriptions of the seven footprints with vias in their exposed pad, which name `hub_lib.py`; `route_pcb.py --retext` carried
+    them into the routed board, after checking by SHA-256 that the placement was otherwise the one routed. The other two board files
+    did not change. The nets were already named Tilt. Method: every fab file was deleted, written again by `gen_fab.py` from
+    the renamed sources, and compared with `main`'s at `2297c41`, first whole, then with the header, date and net-name (`%TO.N`) lines taken out.
+    Result: all the Gerbers, drill files, drill maps, job files, position and centroid files, BOMs and zips are identical byte for byte, so every
+    drawn shape is too: 22 files of 22 for the hub, 18 of 18 for the ambient sensor's board and 18 of 18 for the stand-in's adapter. Only each
+    `fab/README.md`'s title and the hub's assembly drawing's page titles differ.
   - **The EMC check** (kicad-happy 2.1.0, on the routed board; Task 15e's run, 87 findings against
     Task 15d's 92): no ADC digital line off its plane; no BNC, XLR or booth-header ESD finding
     (ES-001 gone: the booth's ESD parts now stand at J901's pins, XH-055 closed); the USB pair on

@@ -1,6 +1,6 @@
 //! The link's constants against the design's §8 (format v1.2) and §5.6, value by value.
 
-use xhub_link::consts::*;
+use xmultitap_link::consts::*;
 
 #[test]
 fn test_constants_are_section_8s() {

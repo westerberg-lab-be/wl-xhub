@@ -1,7 +1,7 @@
 //! The real hub code against a simulated board: [`Rig`], one tick period at a time, and
 //! [`run_session`], a whole session checked frame by frame.
 //!
-//! **The rig** holds the `xhub-core` [`Hub`] (core 0's frame builder) and [`Watch`] (core 1's
+//! **The rig** holds the `xmultitap-core` [`Hub`] (core 0's frame builder) and [`Watch`] (core 1's
 //! guard), and a [`SimBoard`], joined by a simulated line: the hub's bytes go out back to back at
 //! 25 MBd (0.4 µs a byte, ARITH) from 1 µs after the tick that caused them, and reach the board
 //! when their last bit does. Each tick period it delivers the ticks that reach the hub, calls the
@@ -10,10 +10,10 @@
 //! speed.
 //!
 //! **The session's truth** (preflight F4e): each channel's true input is the wire value of the
-//! sample the simulated front end gave the hub (`to_wire`, after Call 7's clamp; the Shook after
+//! sample the simulated front end gave the hub (`to_wire`, after Call 7's clamp; Tilt after
 //! the unit's calibration; the mics after decimation), and channel 8's is the lever's code, or the
 //! sentinel where an independent model of §8.8's debounce (written here from the text, as
-//! `tools/linkref.py` is, not from `xhub-link`) says the lever is not measured. The booth inputs'
+//! `tools/linkref.py` is, not from `xmultitap-link`) says the lever is not measured. The booth inputs'
 //! truth is that model's word. The board shows, one frame period after the tick (the hub's fixed
 //! frame latency), either the truth of the tick just closed, the previous tick's truth for at most
 //! one period (the hold), or the sentinel on every channel with both inputs not measured. Anything
@@ -21,17 +21,17 @@
 
 use std::collections::{HashSet, VecDeque};
 
-use xhub_core::battery::{Battery, BatteryReport, PROVISIONAL};
-use xhub_core::fir::{Decimator, R};
-use xhub_core::hub::{Housekeeping, Hub, PD_NOT_IN_FORCE, PD_THRESH_DEFAULT};
-use xhub_core::link_state::{LinkState, Watch, WatchAction};
-use xhub_core::sample::{Reason, Sample, to_wire};
-use xhub_core::unit::UnitBlock;
-use xhub_link::command::Command;
-use xhub_link::consts::{FRAME_MAX, IDLE, N_CH, NOT_MEASURED};
-use xhub_link::digital::{BoothRaw, Input, LeverThresh, read_inputs};
-use xhub_link::frame::{DataFrame, FrameError, Layout, decode_frame};
-use xhub_link::slow::{Ack, LeverThreshold, Threshold};
+use xmultitap_core::battery::{Battery, BatteryReport, PROVISIONAL};
+use xmultitap_core::fir::{Decimator, R};
+use xmultitap_core::hub::{Housekeeping, Hub, PD_NOT_IN_FORCE, PD_THRESH_DEFAULT};
+use xmultitap_core::link_state::{LinkState, Watch, WatchAction};
+use xmultitap_core::sample::{Reason, Sample, to_wire};
+use xmultitap_core::unit::UnitBlock;
+use xmultitap_link::command::Command;
+use xmultitap_link::consts::{FRAME_MAX, IDLE, N_CH, NOT_MEASURED};
+use xmultitap_link::digital::{BoothRaw, Input, LeverThresh, read_inputs};
+use xmultitap_link::frame::{DataFrame, FrameError, Layout, decode_frame};
+use xmultitap_link::slow::{Ack, LeverThreshold, Threshold};
 
 use crate::SplitMix;
 use crate::board::{BYTE_NS, FRAME_NS, Faults, SimBoard};
@@ -887,7 +887,7 @@ fn truth_of(i: &TickInput, cfg: &SessionCfg, word: u16, lever_nm: Option<Reason>
     let mut codes = [0i16; 9];
     for (c, code) in codes.iter_mut().enumerate().take(8) {
         let s = match i.samples[c] {
-            Sample::Value(v) if c == 2 => Sample::Value(cfg.unit.shook.apply(v)),
+            Sample::Value(v) if c == 2 => Sample::Value(cfg.unit.tilt.apply(v)),
             s => s,
         };
         *code = to_wire(s).code;

@@ -1193,16 +1193,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 
 [[package]]
-name = "xhub-core"
+name = "xmultitap-core"
 version = "0.1.0"
 dependencies = [
  "libm",
  "serde_json",
- "xhub-link",
+ "xmultitap-link",
 ]
 
 [[package]]
-name = "xhub-fw"
+name = "xmultitap-fw"
 version = "0.1.0"
 dependencies = [
  "cortex-m",
@@ -1212,37 +1212,37 @@ dependencies = [
  "pio 0.4.0",
  "rp235x-hal",
  "toml",
- "xhub-core",
- "xhub-link",
- "xhub-pio",
+ "xmultitap-core",
+ "xmultitap-link",
+ "xmultitap-pio",
 ]
 
 [[package]]
-name = "xhub-link"
+name = "xmultitap-link"
 version = "0.1.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
-name = "xhub-pio"
+name = "xmultitap-pio"
 version = "0.1.0"
 dependencies = [
  "pio 0.4.0",
- "xhub-core",
- "xhub-link",
+ "xmultitap-core",
+ "xmultitap-link",
 ]
 
 [[package]]
-name = "xhub-sim"
+name = "xmultitap-sim"
 version = "0.1.0"
 dependencies = [
- "xhub-core",
- "xhub-link",
+ "xmultitap-core",
+ "xmultitap-link",
 ]
 
 [[package]]
-name = "xhub-standin"
+name = "xmultitap-standin"
 version = "0.1.0"
 dependencies = [
  "cortex-m",
@@ -1253,10 +1253,10 @@ dependencies = [
  "serde_json",
  "usb-device",
  "usbd-serial",
- "xhub-core",
- "xhub-link",
- "xhub-pio",
- "xhub-sim",
+ "xmultitap-core",
+ "xmultitap-link",
+ "xmultitap-pio",
+ "xmultitap-sim",
 ]
 
 [[package]]

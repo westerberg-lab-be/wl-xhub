@@ -1,4 +1,4 @@
-# wl-xhub: implementation plan
+# wl-xmultitap: implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -19,19 +19,19 @@ KiCad with ERC, DRC and simulation as their tests, then the hub's firmware for i
 then, once boards exist, the bring-up stages of §13, each a **HARDWARE** task.
 
 **Architecture:** a Rust workspace. Two `no_std` crates hold everything that can be decided without silicon and are
-tested on the host: `xhub-link` (the format of §8: CRC, tick byte, data frame, command chunks, slow word) and `xhub-core`
-(channel values, the mic decimator, battery logic, link states, and `Hub`, which turns ticks into frames). `xhub-sim`
-(std) is the simulated board of wl-sync's rules; whole sessions run there. `xhub-pio` holds the PIO programs, run on the
-host by a cycle-level interpreter. Two target crates link the rest: `xhub-fw` (the hub, RP2354A) and `xhub-standin` (the
+tested on the host: `xmultitap-link` (the format of §8: CRC, tick byte, data frame, command chunks, slow word) and `xmultitap-core`
+(channel values, the mic decimator, battery logic, link states, and `Hub`, which turns ticks into frames). `xmultitap-sim`
+(std) is the simulated board of wl-sync's rules; whole sessions run there. `xmultitap-pio` holds the PIO programs, run on the
+host by a cycle-level interpreter. Two target crates link the rest: `xmultitap-fw` (the hub, RP2354A) and `xmultitap-standin` (the
 bench stand-in, a Pico 2 board). Python holds an independent reference of §8, the golden files, the FIR design tool, the
-bench tools and the hardware checks. The boards are generated from Python into KiCad, as wl-shook's and wl-sync's are.
+bench tools and the hardware checks. The boards are generated from Python into KiCad, as wl-xtilt's and wl-sync's are.
 
 **Tech Stack:** Rust stable, pinned in `rust-toolchain.toml`, targets host and `thumbv8m.main-none-eabihf`; `rp235x-hal`,
 `pio` and `pio-proc` (Task 9); `libm` (Task 5); `serde_json` as a dev-dependency. Python ≥3.11, pytest, numpy; scipy
 (Task 6, the FIR tool only). KiCad 10.0.5 (`kicad-cli`), ngspice. `cargo-mutants` (developer tool). Each enters with the
 task that first needs it, under the dependency rule.
 
-**Spec:** `docs/superpowers/specs/2026-12-19-wl-xhub-design.md`, approved 2026-12-19 (§N below are its sections). **§8 is
+**Spec:** `docs/superpowers/specs/2026-12-19-wl-xmultitap-design.md`, approved 2026-12-19 (§N below are its sections). **§8 is
 the one source of the link format**; where this plan pins a detail §8 leaves open, it is a Call below, and Task 1 writes
 it into `docs/asks/wl-sync.md` for wl-sync's agreement.
 
@@ -63,7 +63,7 @@ inside it**, never a shared one.
 | **17 Fab package, panel, runbook; the whole-build review** | all above | | The case (XH-005), for the panel drawing only |
 | 18 **HARDWARE** Unit 1 alive | 17; boards made | | **The PI orders** (PCBWay, 5 boards, 1 assembled) |
 | 19 **HARDWARE** A1, A2 microphones | 18 | 20, 21 | |
-| 20 **HARDWARE** A3 Shook, A4 photodiodes, A6 lever and button | 18 | 19, 21 | |
+| 20 **HARDWARE** A3 Tilt, A4 photodiodes, A6 lever and button | 18 | 19, 21 | |
 | 21 **HARDWARE** P1, P2 power | 18 | 19, 20 | |
 | 22 **HARDWARE** L1-L4 with the rev B board | 19-21 | | **wl-sync's rev B board, built, with format v1.2 in its firmware** |
 | 23 **HARDWARE** A5 and B1-B3 in the booth | 22 | | Rig 1's booth; the case (XH-005); the wall crossing (XH-006) |
@@ -75,7 +75,7 @@ inside it**, never a shared one.
   (design §8.3), kept or dropped after L1 (XH-008). `F = 50_000` frames/s. Data frame 9 + 2·n_ch bytes (v1.1:
   7 + 2·n_ch), **n_ch = 9** (27 bytes), the digital word between the slow word and the CRC; byte 2 holds n_ch in bits
   4..0 and the layout flag in bits 7..6 (`00` at 25 MBd); `0xA5` sync; `0x8000` = not measured;
-  real samples ≥ −31129 (`0x8667`). Channel order: 0 mic 1, 1 mic 2, 2 Shook, 3 joystick X, 4 joystick Y, 5 PD1, 6 PD2,
+  real samples ≥ −31129 (`0x8667`). Channel order: 0 mic 1, 1 mic 2, 2 Tilt, 3 joystick X, 4 joystick Y, 5 PD1, 6 PD2,
   7 ambient, 8 lever position. A change to the format is a new version in §8, agreed with wl-sync, and new golden files; never one alone.
 - **Every speed, latency, noise and runtime is a TARGET or ARITH** until its script has a record (the table below).
   Host tests assert behavior on a simulated clock, never a time on real hardware.
@@ -90,20 +90,20 @@ inside it**, never a shared one.
 - **No home paths, personal names, e-mail addresses or machine names in any file**; `tests/test_public.py` (Task 1)
   catches paths, addresses and retired navies; names are the builder's to catch. A measurement names its unit by number
   and its instruments by model.
-- **Neighbors are not changed.** What we need of wl-sync, wl-xcon, wl-shook and wl-xpreproc goes in `docs/asks/<repo>.md`.
+- **Neighbors are not changed.** What we need of wl-sync, wl-xcon, wl-xtilt and wl-xpreproc goes in `docs/asks/<repo>.md`.
   Files copied from a neighbor are declared under `tools:` in `wl.yaml` with `forked_from` at the full SHA copied.
 - **Dependencies:** a one-line reason where declared, a `third_party` entry in `wl.yaml`, a line in
   `docs/dependencies.md` with the license read from the project's own files and the date, else UNVERIFIED. Copyleft or
   closed licenses need the PI's yes.
-- **KiCad and ngspice tests never pass by skipping.** In CI, and in the commit chain, `XHUB_REQUIRE_TOOLS=1` turns a
+- **KiCad and ngspice tests never pass by skipping.** In CI, and in the commit chain, `XMULTITAP_REQUIRE_TOOLS=1` turns a
   missing `kicad-cli` or `ngspice` into a failure (Task 1's `conftest.py`).
 - **Commit only behind every suite, in one chain**, from the task's worktree:
   ```bash
-  set -o pipefail; cargo test 2>&1 | tail -3 && cargo build --release -p xhub-fw -p xhub-standin \
-    --target thumbv8m.main-none-eabihf 2>&1 | tail -2 && XHUB_REQUIRE_TOOLS=1 pytest -q 2>&1 | tail -5 \
+  set -o pipefail; cargo test 2>&1 | tail -3 && cargo build --release -p xmultitap-fw -p xmultitap-standin \
+    --target thumbv8m.main-none-eabihf 2>&1 | tail -2 && XMULTITAP_REQUIRE_TOOLS=1 pytest -q 2>&1 | tail -5 \
     && wl-check . && git add <files> && git commit -F <message file>
   ```
-  The target build names only the target crates that exist: `xhub-standin` from Task 10, `xhub-fw` from Task 16. Read the last lines, not the exit code.
+  The target build names only the target crates that exist: `xmultitap-standin` from Task 10, `xmultitap-fw` from Task 16. Read the last lines, not the exit code.
   Messages are imperative and end with the session's attribution lines.
 - **Docs in the same commit** where a task changes what one says; `docs/CHECKPOINT.md` rewritten at each task's end; a
   backlog line (`XH-NNN`) for anything deferred.
@@ -128,8 +128,8 @@ inside it**, never a shared one.
 
 ## Calls taken in this plan
 
-1. **Crates:** `firmware/link` (`xhub-link`, `no_std`), `firmware/core` (`xhub-core`, `no_std`), `firmware/sim`
-   (`xhub-sim`), `firmware/pio` (`xhub-pio`), `firmware/hub` (`xhub-fw`), `firmware/standin` (`xhub-standin`). The root
+1. **Crates:** `firmware/link` (`xmultitap-link`, `no_std`), `firmware/core` (`xmultitap-core`, `no_std`), `firmware/sim`
+   (`xmultitap-sim`), `firmware/pio` (`xmultitap-pio`), `firmware/hub` (`xmultitap-fw`), `firmware/standin` (`xmultitap-standin`). The root
    `Cargo.toml`'s `default-members` are the four host crates, so `cargo test` never builds a target crate.
 2. **`rp235x-hal`**, blocking and close to the registers, not an async framework: the frame path is one loop per tick.
    PIO programs live in `.pio` files and are assembled by `pio-proc`, so the firmware and the interpreter load the same
@@ -178,8 +178,8 @@ inside it**, never a shared one.
    both sides must reproduce them byte for byte. JSON, hex strings, in `golden/link-v1.1/`, declared in `wl.yaml` as
    `hub-link-golden`, frozen; v1.2's in `golden/link-v1.2/`, `hub-link-golden-v1.2` (Task 5b). wl-sync copies them at a
    commit.
-9. **A unit block in flash** (unit ID, Shook calibration, tick-to-sample delay) with a CRC-16 (Call 3). Absent or corrupt:
-   unit ID `0xFFFF_FFFF`, Shook uncorrected, delay `0xFFFF`; the console shows "unit not set up" (asked of wl-xcon).
+9. **A unit block in flash** (unit ID, Tilt calibration, tick-to-sample delay) with a CRC-16 (Call 3). Absent or corrupt:
+   unit ID `0xFFFF_FFFF`, Tilt uncorrected, delay `0xFFFF`; the console shows "unit not set up" (asked of wl-xcon).
 10. **Battery warnings before P2:** charge reads `0xFF` (unknown) until P2's measured table is committed; until then
     "low" and "critical" come from a voltage pair in a table marked `PROVISIONAL`, which Task 21 replaces. Absent below
     2.0 V; flags clear only 2 percentage points (or 50 mV, provisional table) past where they set.
@@ -199,7 +199,7 @@ inside it**, never a shared one.
     input; Task 14 uses it if the analog filter alone misses A2's band.
 16. **The bench stand-in is a Pico 2 on a small adapter board of ours** (AFBR-1624Z, AFBR-2624Z, two HFBR-2412TZ), so the
     hub floats on the bench as in the booth. It is the third KiCad project, ordered like the others (a question below).
-17. **KiCad 10.0.5, as wl-shook pins it,** so fab outputs compare byte for byte. The generators `kicad_sch.py`,
+17. **KiCad 10.0.5, as wl-xtilt pins it,** so fab outputs compare byte for byte. The generators `kicad_sch.py`,
     `kicad_pcb.py`, `export_fab.py` and `silk_art.py` are copied from wl-sync's `hardware/gen/`.
 18. **The whole-build review is Task 17's**, over everything a builder wrote, before the fab ask. Hardware tasks are
     measurements; their records go to the PI as they come.
@@ -219,7 +219,7 @@ commit and the instruments by model.
 | Sentinel on all 9 within 5 ms of a pulled fiber (§8.3, the board's hardware) | `tools/l3_fiber_pull.py` | 22 |
 | Zero CRC errors in 8 h at 25 MBd as installed (§13 L1) | `tools/l1_link_margin.py` | 22 |
 | Mic input-referred noise ≤ 2.8 µV rms, A-weighted (§13 A1) | `tools/a1_mic_noise.py` | 19 |
-| Shook error ≤ 2 mV at the link (§5.2) | `tools/a3_shook_dc.py` | 20 |
+| Tilt error ≤ 2 mV at the link (§5.2) | `tools/a3_tilt_dc.py` | 20 |
 | Core 0's work per frame inside 20 µs with the chosen R | `tools/frame_budget.py` | 18 |
 | Runtime per pack, ~20 h ARITH (§9) | `tools/p2_discharge.py` | 21 |
 
@@ -232,7 +232,7 @@ commit and the instruments by model.
 | `firmware/link/src/frame.rs`, `tools/linkref.py`, `tools/make_golden.py`, `golden/link-v1.1/` | 2 | tick byte, data frame, golden files |
 | `firmware/link/src/command.rs` | 3 | command chunks |
 | `firmware/link/src/slow.rs` | 4 | the slow word |
-| `firmware/core/src/{sample,ambient,shook,phantom,unit}.rs` | 5 | channel values, the unit block |
+| `firmware/core/src/{sample,ambient,tilt,phantom,unit}.rs` | 5 | channel values, the unit block |
 | `firmware/link/src/digital.rs`, `golden/link-v1.2/` | 5b | link v1.2: channel 8, the layout flag, the digital word, the lever's comparator, its debounce, LEVER_THRESH, golden files |
 | `tools/design_fir.py`, `firmware/core/src/{fir,fir_coeffs}.rs` | 6 | mic decimation |
 | `firmware/core/src/battery.rs` | 7 | packs and warnings |
@@ -268,28 +268,28 @@ pass line. A failure that §13 sends to the PI (A1, A5) goes to him as a questio
 **Files:** create `Cargo.toml` (workspace, Call 1), `rust-toolchain.toml` (a stable version, the builder's, with targets
 host and `thumbv8m.main-none-eabihf`), `firmware/link/{Cargo.toml,src/lib.rs,src/consts.rs,src/crc.rs}`,
 `pyproject.toml`, `conftest.py`, `.github/workflows/ci.yml`, `tests/test_public.py`, `tests/test_crc.py`,
-`docs/dependencies.md`, `docs/asks/{wl-sync,wl-xcon,wl-shook,wl-xpreproc}.md`. Modify `wl.yaml` (`third_party`: rust,
+`docs/dependencies.md`, `docs/asks/{wl-sync,wl-xcon,wl-xtilt,wl-xpreproc}.md`. Modify `wl.yaml` (`third_party`: rust,
 python, pytest; `builds_on` unchanged), `docs/backlog.md` (closes XH-002).
 
-**Interfaces — Produces:** in `xhub_link::consts`: `LINK_BAUD: u32 = 25_000_000`, `FRAME_RATE_HZ: u32 = 50_000`,
+**Interfaces — Produces:** in `xmultitap_link::consts`: `LINK_BAUD: u32 = 25_000_000`, `FRAME_RATE_HZ: u32 = 50_000`,
 `SYNC: u8 = 0xA5`, `IDLE: u8 = 0x55`, `N_CH: usize = 8`, `N_CH_MAX: usize = 16`, `NOT_MEASURED: i16 = i16::MIN`,
-`CLAMP_MIN: i16 = -31129`, `FORMAT_VERSION: u8 = 1`, `FRAME_MAX: usize = 39`. In `xhub_link::crc`:
+`CLAMP_MIN: i16 = -31129`, `FORMAT_VERSION: u8 = 1`, `FRAME_MAX: usize = 39`. In `xmultitap_link::crc`:
 `pub fn crc16(data: &[u8]) -> u16`; `pub struct Crc16` with `new() -> Self`, `update(&mut self, data: &[u8])`,
-`finish(&self) -> u16`. `conftest.py`: markers `kicad`, `ngspice`; with `XHUB_REQUIRE_TOOLS=1` a missing tool fails.
+`finish(&self) -> u16`. `conftest.py`: markers `kicad`, `ngspice`; with `XMULTITAP_REQUIRE_TOOLS=1` a missing tool fails.
 
 **CI** (`ci.yml`, on push and pull request, `ubuntu-24.04`): `cargo test`; from Task 10, the target build; pytest with
-`XHUB_REQUIRE_TOOLS=1` once KiCad 10.0.5 and ngspice are installed by the job (Tasks 12, 14 add the installs).
+`XMULTITAP_REQUIRE_TOOLS=1` once KiCad 10.0.5 and ngspice are installed by the job (Tasks 12, 14 add the installs).
 
 **The asks.** `wl-sync.md`: §14's list; Calls 3, 4, 5, 6, 9, 10, 12 and 13 for its agreement; the golden files' path
 and that they are copied at a commit; that the sender of PD_THRESH compares sub-slots 11-12 with what it sent, since the
 mod-32 check passes some two-bit errors; Call 2. `wl-xcon.md`: §14's list and §12's console items; unit ID
 `0xFFFF_FFFF` shown as "unit not set up"; charge `0xFF` shown as unknown; the same threshold comparison.
-`wl-shook.md` and `wl-xpreproc.md`: §14's lines.
+`wl-xtilt.md` and `wl-xpreproc.md`: §14's lines.
 
 **Tests:**
 - `test_crc16_check_value`: `crc16(b"123456789") == 0x29B1`; `crc16(b"") == 0xFFFF`.
 - `test_crc16_streaming_equals_one_shot`: any split of the input into `update` calls gives the same `finish`.
-- `test_crc16_matches_python_crc_hqx` (`tests/test_crc.py`, via a tiny `cargo run -p xhub-link --example crc` over
+- `test_crc16_matches_python_crc_hqx` (`tests/test_crc.py`, via a tiny `cargo run -p xmultitap-link --example crc` over
   stdin): 1000 random lengths 0-64 agree with `binascii.crc_hqx(data, 0xFFFF)`.
 - `test_every_one_two_and_three_bit_error_in_a_frame_is_caught`: in the frame
   `a5 17 08 00 00 01 00 ff ff ff 7f 67 86 00 80 64 00 9c ff 00 01 a9 9f` (CRC `0x9FA9` over bytes 1-20), every 1- and
@@ -305,7 +305,7 @@ mod-32 check passes some two-bit errors; Call 2. `wl-xcon.md`: §14's list and �
 `golden/link-v1.1/{cases.json,README.md}`, `tests/test_golden.py`. Modify `wl.yaml` (publishes `hub-link-golden`, at
 `golden/link-v1.1/`, `provisional`).
 
-**Interfaces — Consumes:** Task 1's consts and `crc16`. **Produces** in `xhub_link::frame`:
+**Interfaces — Consumes:** Task 1's consts and `crc16`. **Produces** in `xmultitap_link::frame`:
 - `pub struct Tick { pub frame_lo: u8, pub chunk: u8 }` (`chunk` = bits 5..0); `Tick::from_byte(u8) -> Tick`,
   `Tick::to_byte(self) -> u8`.
 - `pub struct DataFrame { pub counter: u8, pub frame_lo: u8, pub n_ch: u8, pub channels: [i16; N_CH_MAX], pub slow: u16 }`
@@ -341,7 +341,7 @@ byte's split for `frame_lo` 0-3 with chunks `0x00`, `0x1F` (idle, Call 5) and `0
 
 **Files:** create `firmware/link/src/command.rs`; add the command cases to `make_golden.py` and `cases.json`.
 
-**Interfaces — Produces** in `xhub_link::command`:
+**Interfaces — Produces** in `xmultitap_link::command`:
 - `pub enum Command { PdThresh { pd1: u16, pd2: u16 }, Ping }`;
   `pub fn encode_command(c: Command, out: &mut [u8; 8]) -> usize` (the flagged 6-bit chunks, without the idle around).
 - `pub enum Reject { BadCheck = 1, UnknownOpcode = 2, BadLength = 3 }`;
@@ -371,7 +371,7 @@ byte's split for `frame_lo` 0-3 with chunks `0x00`, `0x1F` (idle, Call 5) and `0
 
 **Files:** create `firmware/link/src/slow.rs`; add slow-word cases to the golden files.
 
-**Interfaces — Consumes:** `Verdict`, `Reject` (Task 3). **Produces** in `xhub_link::slow`:
+**Interfaces — Consumes:** `Verdict`, `Reject` (Task 3). **Produces** in `xmultitap_link::slow`:
 - `pub struct Threshold { pub code: u16, pub default: bool }`; `pub struct Ack { pub opcode: u8, pub check: u8,
   pub result: u8, pub accepted: u8 }` with `Ack::record(&mut self, v: &Verdict)` (accepted counts mod 16).
 - `pub struct SlowState { pub fw: [u8; 3], pub unit_id: u32, pub tick_to_sample_ns: u16, pub fir_delay_100ns: u16,
@@ -392,10 +392,10 @@ byte's split for `frame_lo` 0-3 with chunks `0x00`, `0x1F` (idle, Call 5) and `0
 
 ### Task 5: Channel values and the unit block (§5, §8.3, §11)
 
-**Files:** create `firmware/core/{Cargo.toml,src/lib.rs,src/sample.rs,src/ambient.rs,src/shook.rs,src/phantom.rs,
+**Files:** create `firmware/core/{Cargo.toml,src/lib.rs,src/sample.rs,src/ambient.rs,src/tilt.rs,src/phantom.rs,
 src/unit.rs}`. Modify `wl.yaml`, `docs/dependencies.md` (`libm`).
 
-**Interfaces — Consumes:** Task 1's consts, `crc16`. **Produces** in `xhub_core`:
+**Interfaces — Consumes:** Task 1's consts, `crc16`. **Produces** in `xmultitap_core`:
 - `pub enum Reason { Absent = 1, Fault = 2, Stale = 3, AdcFault = 4, SelfCheck = 5, Phantom = 6 }`;
   `pub enum Sample { Value(i16), NotMeasured(Reason) }`; `pub struct WireValue { pub code: i16, pub clip: bool,
   pub nm: Option<Reason> }`; `pub fn to_wire(s: Sample) -> WireValue` (Call 7).
@@ -403,10 +403,10 @@ src/unit.rs}`. Modify `wl.yaml`, `docs/dependencies.md` (`libm`).
   quoted in a comment with page); `pub fn ambient_code(lux: f32) -> i16` (§5.5: V = 0.5 × (log10 lux + 4), 0-5 V,
   code = round(V × 32768 / 5), capped at 32767); `pub struct Ambient` with `on_reading(&mut self, now_ns: u64,
   r: Result<(u8, u32), SensorError>)` and `sample(&self, now_ns: u64) -> Sample`, stale after 3 conversion periods.
-- `shook`: `pub struct ShookCal`; `ShookCal::from_points(raw_at_0v125: i16, raw_at_4v000: i16) -> ShookCal`;
-  `ShookCal::IDENTITY`; `apply(&self, raw: i16) -> i16`.
+- `tilt`: `pub struct TiltCal`; `TiltCal::from_points(raw_at_0v125: i16, raw_at_4v000: i16) -> TiltCal`;
+  `TiltCal::IDENTITY`; `apply(&self, raw: i16) -> i16`.
 - `phantom`: `pub fn phantom_reason(current_100ua: u16) -> Option<Reason>` (Call 14).
-- `unit`: `pub struct UnitBlock { pub unit_id: u32, pub shook: ShookCal, pub tick_to_sample_ns: u16 }`;
+- `unit`: `pub struct UnitBlock { pub unit_id: u32, pub tilt: TiltCal, pub tick_to_sample_ns: u16 }`;
   `to_bytes(&self) -> [u8; 32]`; `from_bytes(b: &[u8; 32]) -> Option<UnitBlock>`; `UnitBlock::DEFAULT` (Call 9).
 
 **Tests:**
@@ -418,7 +418,7 @@ src/unit.rs}`. Modify `wl.yaml`, `docs/dependencies.md` (`libm`).
   `ambient_code(117_000.0) == 29714`, `ambient_code(1e7) == 32767`; monotonic over 1e-5 to 2e5 lux.
 - `test_ambient_goes_stale`: with 6.5 ms conversions, a reading 19.4 ms old is a value, 19.6 ms old is `Stale`; a sensor
   error is `Fault`; never read is `Absent`.
-- `test_shook_two_points`: with raw codes 830 at 0.125 V and 26180 at 4.000 V, `apply` gives 819 and 26214 exactly, and
+- `test_tilt_two_points`: with raw codes 830 at 0.125 V and 26180 at 4.000 V, `apply` gives 819 and 26214 exactly, and
   is within one code of the line between them for every raw code; `IDENTITY` changes nothing; an open input's 0 stays
   within 1 code of 0.
 - `test_phantom_reasons`: 0.5 mA → `Absent`; 2.0 mA → `Phantom`; 4.8 mA → none; 7.5 mA → `Phantom`.
@@ -442,7 +442,7 @@ lever's threshold and hysteresis as a console setting, with its warnings, design
 channels, the lever's position among them), `golden/link-v1.1/README.md` (one line pointing to v1.2; its `cases.json` is
 not touched). `hub-link-golden` (v1.1) stays `stable` and frozen.
 
-**Interfaces — Consumes:** Tasks 1-4. **Produces** (changes and additions in `xhub_link`):
+**Interfaces — Consumes:** Tasks 1-4. **Produces** (changes and additions in `xmultitap_link`):
 - `consts`: `FORMAT_VERSION: u8 = 0x12` (§8.8: major in bits 7..4, minor in 3..0); **`N_CH: usize = 9`** (`N_CH_MIN`
   stays 8, `N_CH_MAX` 16); `FRAME_MAX: usize = 41` (9 + 2·`N_CH_MAX`); `LOCKOUT_DEFAULT_100US: u16 = 50`;
   `LOCKOUT_MAX_100US: u16 = 1000`; `LEVER_CODE_MAX: u16 = 32767` (15 bits); `LEVER_THRESH_DEFAULT: u16 = 16384`;
@@ -614,7 +614,7 @@ src/board.rs,src/session.rs}`, `firmware/sim/tests/session.rs`. Modify `firmware
 - `pub struct Housekeeping { pub battery: BatteryReport, pub temp_decic: i16, pub ambient: (u8, u32, u8),
   pub phantom_100ua: [u8; 2], pub usb: bool }` (core 1's snapshot).
 - `UnitBlock` gains `pub booth_lockout_100us: u16` at bytes 16-17 (design §8.8): 0 = the default 5.0 ms, 1-1000
-  accepted, anything else makes the block invalid (`None`), as implausible Shook points do; Task 5's blocks, zero there,
+  accepted, anything else makes the block invalid (`None`), as implausible Tilt points do; Task 5's blocks, zero there,
   still read, with the default. It gains `pub lever: LeverThresh` too, the threshold at bytes 18-19 and the hysteresis
   at 20-21 (design §5.6): 0 = the default (16384, 1638), 1-32767 accepted, above that invalid.
   `tools/unit_block.py write --lockout <0.1 ms> --lever-threshold <code> --lever-hysteresis <code>` refuses what the
@@ -634,7 +634,7 @@ src/board.rs,src/session.rs}`, `firmware/sim/tests/session.rs`. Modify `firmware
 - `pub struct Watch` (core 1's guard, Call 12) with `on_tick_seen(&mut self, now_ns: u64)`,
   `on_frame_queued(&mut self, now_ns: u64)` and `poll(&mut self, now_ns: u64) -> WatchAction`;
   `pub enum WatchAction { None, SendIdle, StopFeedingWatchdog }`.
-- `xhub_sim::SimBoard` with `new(seed: u64, faults: Faults) -> Self`; `next_tick(&mut self) -> (u64, u8)`;
+- `xmultitap_sim::SimBoard` with `new(seed: u64, faults: Faults) -> Self`; `next_tick(&mut self) -> (u64, u8)`;
   `send(&mut self, c: Command)`; `receive(&mut self, now_ns: u64, bytes: &[u8])`; `outputs(&self, now_ns: u64) ->
   [f64; 9]` (volts at its DACs, channel 8 the lever's analog line; a frame with n_ch = 8 leaves it −5.0 V); `counters(&self) -> BoardCounters`. It applies §8.3's board rules as written: CRC or
   n_ch bad → hold the last good value for at most one frame, then −5.0 V per channel until a good frame; `0x8000` →
@@ -648,7 +648,7 @@ src/board.rs,src/session.rs}`, `firmware/sim/tests/session.rs`. Modify `firmware
   parses byte 2's layout flag and handles `10` and `11` frames (Task 5b's encoder makes them for a test; `Hub` sends
   only `00` until XH-008 keeps the fallback). `pub struct Faults { pub drop_tick: f64, pub double_tick: f64, pub flip_tick_bit: f64,
   pub flip_frame_bit: f64, pub gaps: Vec<(u64, u64)> }`.
-- `xhub_sim::run_session(cfg: &SessionCfg) -> SessionReport`: a board, a hub and simulated sensors (each channel a known
+- `xmultitap_sim::run_session(cfg: &SessionCfg) -> SessionReport`: a board, a hub and simulated sensors (each channel a known
   function of time, with absences scheduled), per frame the true input and the board's output.
 
 **Tests:**
@@ -700,7 +700,7 @@ src/board.rs,src/session.rs}`, `firmware/sim/tests/session.rs`. Modify `firmware
 link_tx.pio}`, `tests/piosim.py` (copied from wl-sync `tests/piosim.py`, then extended), `tests/test_pio.py`. Modify
 `wl.yaml` (`tools:` piosim with `forked_from`; `pio`, `pio-proc` in `third_party`), `docs/dependencies.md`.
 
-**Interfaces — Produces** in `xhub_pio`: `pub fn tick_rx() -> pio::Program<32>`, `sample_timer()`, `link_tx()`;
+**Interfaces — Produces** in `xmultitap_pio`: `pub fn tick_rx() -> pio::Program<32>`, `sample_timer()`, `link_tx()`;
 `pub const CYCLES_PER_BIT: u32 = 6`; `pub const CONVST_DELAY_CYCLES: u32` (≥ 3, Call 13);
 `pub const fn pio_divider(baud: u32) -> u16` (150 MHz / (6 × baud)); the `pio_words` binary prints JSON
 `{name: {words, wrap_target, wrap, side_set, origin}}`. Interpreter extensions model only what these programs use and
@@ -735,7 +735,7 @@ format `firmware/link/src/record.rs`, `tools/standin.py`, `tests/test_record.py`
 (6 cycles a bit, by `FrameReceiver`); stamps each PD edge input's transitions in PIO cycles; streams over USB CDC a
 record per frame (the frame's bytes or its error, its tick's cycle count) and per edge (line, level, cycle count).
 
-**Interfaces — Produces:** `xhub_link::record::{Record, encode_record, decode_record}`; in Python
+**Interfaces — Produces:** `xmultitap_link::record::{Record, encode_record, decode_record}`; in Python
 `tools/standin.py`: `open_standin(port) -> Standin` with `frames()`, `edges()`, `send(command)`, and
 `read_recording(path)` for files written by `Standin.record(path, seconds)`.
 
@@ -749,14 +749,14 @@ arrives); `test_edge_stamp_resolution` (an edge stamped to the cycle it arrived)
 ### Task 11: The bench tools (§13)
 
 **Files:** create `tools/bench.py` (shared: read a recording, A-weighting, rms, percentiles, the record writer) and
-one script per test of the Speeds table and §13 (`a1_mic_noise.py`, `a2_mic_band.py`, `a3_shook_dc.py`,
+one script per test of the Speeds table and §13 (`a1_mic_noise.py`, `a2_mic_band.py`, `a3_tilt_dc.py`,
 `a4_photodiodes.py`, `a5_ambient_lamps.py`, `l1_link_margin.py`, `l2_sample_delay.py`, `l3_fiber_pull.py`,
 `l4_joystick_latency.py`, `p1_hot_swap.py`, `p2_discharge.py`, `b1_mic_in_situ.py`, `b2_ground_strap.py`,
 `b3_session_read.py`, `a6_booth_inputs.py`, `frame_budget.py`), `tests/test_bench_tools.py`.
 
 Each script reads a stand-in recording (or a scope's CSV where §13 says scope), computes §13's quantity, writes the
 record with its pass line, and refuses to write "pass" from an empty or short recording. Tests run each on recordings
-made by `xhub-sim` with a known answer.
+made by `xmultitap-sim` with a known answer.
 
 **Tests:** `test_a1_recovers_known_noise` (white noise of 2.0 µV rms input-referred in a simulated recording: reports
 2.0 µV ± 2 %, A-weighted per IEC 61672's weighting); `test_a2_band_from_tones`; `test_a3_levels_classify` (0, 0.125,
@@ -775,7 +775,7 @@ recording`** for every script.
 
 ### Task 12: Schematic I: parts, power, MCU, ADC, link, edges, and the stand-in adapter (§3, §6, §7, §9, §10)
 
-**Read first:** wl-shook's `docs/lessons-for-future-projects.md` §0-§2a.
+**Read first:** wl-xtilt's `docs/lessons-for-future-projects.md` §0-§2a.
 
 **Files:** create `hardware/gen/` (copies per Call 17, declared), `hardware/gen/gen_hub.py` with one module per sheet,
 `hardware/hub/hub.{kicad_pro,kicad_sch}` (generated), `hardware/hub/pinmap.toml`, `hardware/standin/`,
@@ -814,7 +814,7 @@ goes to the PI** (it trades against his ×34).
 feed resistors are marked UNVERIFIED in `parts.md`).
 
 **Contents (§5):** two XLR inputs, P12 phantom per IEC 61938 with a current sense per mic, a low-noise differential
-preamp at ×34 (the THAT 1512 the candidate) with its maker's phantom protection, into the mic anti-alias filter; Shook:
+preamp at ×34 (the THAT 1512 the candidate) with its maker's phantom protection, into the mic anti-alias filter; Tilt:
 1 MΩ pull-down at the BNC to analog ground, a unity-gain precision buffer, first-order low-pass near 1 kHz; joystick X,
 Y: ≥ 100 kΩ single-ended, second-order low-pass, group delay ≤ 20 µs; PD1, PD2: OPA2197 TIA with 180 kΩ, an unfitted
 trim position, a second-order low-pass near 20 kHz to the ADC, and a comparator with fixed hysteresis on the TIA output
@@ -829,7 +829,7 @@ digital inputs: a pull-up to a rail fed through the current-limited switch with 
 its MCU pin, and ESD protection at the connector; the fault output to an MCU pin; those four nets added to
 `pinmap.toml`. The connector's part and its pinout in `parts.md`.
 
-**Tests:** `test_erc_is_clean` (whole hub and `amb`); `test_shook_has_1M_pulldown_and_one_load` (the BNC net holds the
+**Tests:** `test_erc_is_clean` (whole hub and `amb`); `test_tilt_has_1M_pulldown_and_one_load` (the BNC net holds the
 1 MΩ to analog ground and the buffer's input only); `test_comparator_watches_the_tia_before_the_filter`;
 `test_every_analog_connector_is_protected`; `test_xlr_pin1_and_bnc_shells_meet_the_star_point`;
 `test_mic_gain_is_34_within_2_percent` (from the netlist's resistors and the preamp's gain equation in `parts.md`);
@@ -852,7 +852,7 @@ their source), `tests/test_spice.py`. Modify `ci.yml` (ngspice), `wl.yaml`, `doc
   every rail stays above its regulator's dropout and the MCU's brown-out level, and the same for B.
 - `test_mic_band_with_the_fir`: analog chain × Task 6's FIR at the chosen R: 20 Hz-20 kHz within ±0.5 dB; the analog
   filter ≥ 60 dB down at R × 50 kHz − 20 kHz (if not, the builder raises the order or R, or equalizes per Call 15).
-- `test_shook_dc`: buffer gain 1 within 0.05 %; an open BNC settles ≤ 5 mV (bias current × 1 MΩ plus offset).
+- `test_tilt_dc`: buffer gain 1 within 0.05 %; an open BNC settles ≤ 5 mV (bias current × 1 MΩ plus offset).
 - `test_joystick_group_delay`: ≤ 20 µs from DC to 200 Hz, for joystick X, Y and the lever's position.
 - `test_pd_comparator_one_edge_on_a_slow_ramp`: a 1 ms ramp through the threshold with the noise of the TIA: one edge.
 - `test_phantom_at_4_8_mA`: the voltage at the mic within IEC 61938's P12 limits (as read, or UNVERIFIED).
@@ -861,7 +861,7 @@ their source), `tests/test_spice.py`. Modify `ci.yml` (ngspice), `wl.yaml`, `doc
 
 ### Task 15: Layout of the three boards (§10, §11)
 
-**Files:** `hardware/{hub,amb,standin}/*.kicad_pcb`, generated placement as wl-shook's; `tests/test_layout.py`.
+**Files:** `hardware/{hub,amb,standin}/*.kicad_pcb`, generated placement as wl-xtilt's; `tests/test_layout.py`.
 Routing is the builder's way (KiCad, or a generator); `kicad-cli pcb drc` is the arbiter. If it cannot be finished
 clean, the task stops and says what is left; it never reports a partial board as routed.
 
@@ -870,7 +870,7 @@ transmitters enclosed; no LED on a face the animal or the sensors see; switching
 analog and digital ground joined only at the star point; the NP-F bays' wiring to one connector.
 
 **Tests:** `test_drc_is_clean` (0 errors, 0 unconnected, **with the board's own rules**: the report's header names the
-board's rule file); `test_board_matches_schematic` (wl-shook's `board_schematic_diff.py`, copied); 
+board's rule file); `test_board_matches_schematic` (wl-xtilt's `board_schematic_diff.py`, copied);
 `test_every_panel_connector_on_the_front_edge`; `test_ground_nets_meet_once`; `test_no_front_led`.
 
 **Commit:** `Lay out the hub, the ambient sensor's board and the stand-in adapter`
@@ -932,7 +932,7 @@ tick-to-CONVST delay by scope, written to the unit block. **Record:** `unit-1/<d
 **A2:** ×34 within ±2 %; 20 Hz-20 kHz flat within ±0.5 dB; 30-100 kHz tones ≥ 60 dB down; clean clipping at ±5 V
 (and −31129, never the sentinel). Scripts `a1_mic_noise.py`, `a2_mic_band.py`.
 
-### Task 20: HARDWARE: A3 Shook, A4 photodiodes, A6 lever and button
+### Task 20: HARDWARE: A3 Tilt, A4 photodiodes, A6 lever and button
 
 **A3:** a calibrated source at 0.000, 0.125, 0.250, 1.000, 4.000 and 5.000 V: calibrate at 0.125 and 4.000 V into the
 unit block, then error ≤ 2 mV at the link, an open BNC ≤ 5 mV, the three levels classify. **A4:** waveform scale;
@@ -941,7 +941,7 @@ per unit. **A6** (design §13): the lever's input driven by a calibrated source 
 down, at the defaults and after a LEVER_THRESH; a switch on the button, closed and opened, bounced within the lockout,
 pressed for less than it; a plug pulled; the booth supply shorted: channel 8, the frame's word and sub-slots 17 and
 24-27 as §5.6 and §8.8 say. Scripts
-`a3_shook_dc.py`, `a4_photodiodes.py`, `a6_booth_inputs.py`.
+`a3_tilt_dc.py`, `a4_photodiodes.py`, `a6_booth_inputs.py`.
 
 ### Task 21: HARDWARE: P1 and P2, power
 

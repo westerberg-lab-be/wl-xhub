@@ -1,4 +1,4 @@
-* wl-xhub: STAND-IN models for parts with no maker model ngspice can read (Task 14).
+* wl-xmultitap: STAND-IN models for parts with no maker model ngspice can read (Task 14).
 * Written for this repository (Apache-2.0), not by any maker. Each says what it models, from which
 * data-sheet rows (read 2026-12-19/20, docs/hardware/parts.md), and what it leaves out. A figure a
 * bench takes from one of these is only as good as the stand-in: hardware/spice/models.py says why

@@ -1,11 +1,11 @@
-//! The Shook channel's calibration (§5.2 [call]): the hub corrects its own offset and gain per
+//! The Tilt channel's calibration (§5.2 [call]): the hub corrects its own offset and gain per
 //! unit, from two points measured on that unit, so the sent code matches the voltage at the BNC.
 //!
 //! A calibrated source at the BNC gives a raw ADC code at 0.125 V and at 4.000 V. Those raw codes
 //! map to the codes the two voltages are sent as, round(V × 32768 / 5) = 819 and 26214, and every
 //! other raw code follows the straight line through the two points, rounded to the nearest code
 //! and held to the i16 range. The raw points are what the unit block stores (`unit`); the line is
-//! worked out from them once, so [`ShookCal::apply`], which runs every frame, is one multiply, one
+//! worked out from them once, so [`TiltCal::apply`], which runs every frame, is one multiply, one
 //! shift and two compares, with no division and no float.
 //!
 //! A raw code at either ADC rail stays at that rail: it means "at or past full scale" (Call 7
@@ -26,27 +26,27 @@ pub const POINT_TOLERANCE: i16 = 1638;
 /// Fraction bits of the fixed-point gain.
 const SHIFT: u32 = 32;
 
-/// One unit's Shook calibration: the line through (raw at 0.125 V, 819) and (raw at 4.000 V,
+/// One unit's Tilt calibration: the line through (raw at 0.125 V, 819) and (raw at 4.000 V,
 /// 26214).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ShookCal {
+pub struct TiltCal {
     raw_0v125: i16,
     raw_4v000: i16,
     /// (26214 − 819) / (raw_4v000 − raw_0v125), times 2^SHIFT.
     gain: i64,
 }
 
-impl ShookCal {
+impl TiltCal {
     /// No correction: the raw points equal the codes, so every raw code passes as it is. The
     /// calibration of a unit not yet calibrated, or of one whose unit block is absent or corrupt
     /// (Call 9).
-    pub const IDENTITY: ShookCal = ShookCal { raw_0v125: CODE_0V125, raw_4v000: CODE_4V000, gain: 1 << SHIFT };
+    pub const IDENTITY: TiltCal = TiltCal { raw_0v125: CODE_0V125, raw_4v000: CODE_4V000, gain: 1 << SHIFT };
 
     /// The calibration from the raw codes read at 0.125 V and at 4.000 V. Points that are not
     /// [`plausible`](Self::plausible) give [`IDENTITY`](Self::IDENTITY): the channel is sent
     /// uncorrected rather than scaled by a mistake. (`unit` refuses such a block outright, so a
     /// unit in the field never gets this far with them.)
-    pub const fn from_points(raw_at_0v125: i16, raw_at_4v000: i16) -> ShookCal {
+    pub const fn from_points(raw_at_0v125: i16, raw_at_4v000: i16) -> TiltCal {
         if !Self::plausible(raw_at_0v125, raw_at_4v000) {
             return Self::IDENTITY;
         }
@@ -54,7 +54,7 @@ impl ShookCal {
         let raw_span = raw_at_4v000 as i64 - raw_at_0v125 as i64; // > 0, as plausible
         // Rounded to the nearest: off by at most 2^-33 a code per raw code, 2^-17 over the range.
         let gain = ((span << SHIFT) + raw_span / 2) / raw_span;
-        ShookCal { raw_0v125: raw_at_0v125, raw_4v000: raw_at_4v000, gain }
+        TiltCal { raw_0v125: raw_at_0v125, raw_4v000: raw_at_4v000, gain }
     }
 
     /// Whether two raw points make a calibration: each within ±[`POINT_TOLERANCE`] of its code
@@ -70,7 +70,7 @@ impl ShookCal {
         (self.raw_0v125, self.raw_4v000)
     }
 
-    /// The code a raw Shook code is sent as. Hot path: fixed work, no division.
+    /// The code a raw Tilt code is sent as. Hot path: fixed work, no division.
     pub fn apply(&self, raw: i16) -> i16 {
         if raw == i16::MAX || raw == i16::MIN {
             return raw;

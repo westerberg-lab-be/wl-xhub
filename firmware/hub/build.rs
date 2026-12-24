@@ -4,14 +4,14 @@
 //! `$OUT_DIR/pins_macro.rs` (`hub_gpio!`, the HAL's typed pin for a net). A net the firmware needs
 //! that the map lacks, or a map the PIO programs cannot run on, fails the build here, naming it.
 //!
-//! `XHUB_PINMAP` names another map: `tests/test_pio.py` (`test_pins_from_the_pinmap` and the two beside it)
+//! `XMULTITAP_PINMAP` names another map: `tests/test_pio.py` (`test_pins_from_the_pinmap` and the two beside it)
 //! builds with altered copies to see the build fail. On the Pico 2's target it also puts `memory.x` on the linker's path.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::{env, fs, path::PathBuf};
 
-use xhub_pio::{ADC_BUSY_INDEX, ADC_LEVELS_COUNT};
+use xmultitap_pio::{ADC_BUSY_INDEX, ADC_LEVELS_COUNT};
 
 /// Every net the firmware drives or reads, and what for. The booth's five are the last five.
 const NETS: &[(&str, &str)] = &[
@@ -25,12 +25,12 @@ const NETS: &[(&str, &str)] = &[
     ("ADC_BUSY", "adc's WAIT pin; the start-up check"),
     ("ADC_RESET", "the ADC's reset, at start-up"),
     ("ADC_FRSTDATA", "the start-up check"),
-    ("I2C_SDA", "the threshold DAC's and the ambient sensor's bus, open drain (xhub_fw::bus)"),
+    ("I2C_SDA", "the threshold DAC's and the ambient sensor's bus, open drain (xmultitap_fw::bus)"),
     ("I2C_SCL", "the same bus's clock"),
     ("USB_PRESENT", "sub-slot 8's USB bit"),
     ("STATUS_LED", "held off"),
     ("EXP_CONVST", "the expansion header's own conversion start, held low"),
-    ("EXP_SCLK", "high while core 0 works, at J601 pin 3 (xhub_fw::busy)"),
+    ("EXP_SCLK", "high while core 0 works, at J601 pin 3 (xmultitap_fw::busy)"),
     ("AMB_FAULT_N", "the ambient cable's supply"),
     ("BAY_A_SENSE", "bay A's voltage (ADC)"),
     ("BAY_B_SENSE", "bay B's voltage (ADC)"),
@@ -52,10 +52,10 @@ fn fail(msg: String) -> ! {
 
 fn main() {
     let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
-    let map_path = env::var_os("XHUB_PINMAP")
+    let map_path = env::var_os("XMULTITAP_PINMAP")
         .map(PathBuf::from)
         .unwrap_or_else(|| manifest.join("../../hardware/hub/pinmap.toml"));
-    println!("cargo:rerun-if-env-changed=XHUB_PINMAP");
+    println!("cargo:rerun-if-env-changed=XMULTITAP_PINMAP");
     println!("cargo:rerun-if-changed={}", map_path.display());
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=memory.x");
@@ -105,7 +105,7 @@ fn main() {
     for net in ["BAY_A_SENSE", "BAY_B_SENSE", "MIC1_PH_I", "MIC2_PH_I"] {
         need((26..=29).contains(&p(net)), &format!("{net} must be one of GPIO26-29, the ADC inputs"));
     }
-    // The firmware drives the two pins itself (xhub_fw::bus); they stay a pair the I2C block could take.
+    // The firmware drives the two pins itself (xmultitap_fw::bus); they stay a pair the I2C block could take.
     // I2C0's SDA is on GPIO 4n and its SCL on 4n + 1 (RP2350 data sheet §9.4, Table 677).
     need(p("I2C_SDA") % 4 == 0 && p("I2C_SCL") % 4 == 1, "I2C_SDA, I2C_SCL must be an I2C0 pair (GPIO 4n, 4n + 1)");
 

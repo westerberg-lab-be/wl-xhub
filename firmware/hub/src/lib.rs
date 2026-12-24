@@ -1,7 +1,7 @@
-//! `xhub-fw`: the hub's firmware for its board, the parts that are not glue to the chip.
+//! `xmultitap-fw`: the hub's firmware for its board, the parts that are not glue to the chip.
 //!
 //! `src/main.rs` wires the RP2354A (design §7): core 0 takes each tick from `tick_rx`, finds its
-//! conversion among the ADC's records, builds the frame with `xhub_core::hub::Hub` and queues it
+//! conversion among the ADC's records, builds the frame with `xmultitap_core::hub::Hub` and queues it
 //! to `link_tx`; core 1 does the slow work (I²C, the chip's own ADC, the threshold DAC) and guards
 //! core 0 with `Watch`. Everything that decides a value lives here, `no_std`, and is tested on the
 //! host in `tests/hub_fw.rs` and `tests/cores.rs`:

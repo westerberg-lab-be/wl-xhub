@@ -1,4 +1,4 @@
-# Working conventions — wl-xhub
+# Working conventions — wl-xmultitap
 
 These conventions bind every session (human- or AI-driven) working in this repository. They are the
 lab's (wl-xcon's `CLAUDE.md`), as they apply to a board and its firmware.
@@ -84,10 +84,10 @@ holds the design and the reasoning.
 ## Read order before touching anything
 1. `docs/CHECKPOINT.md` — where the build is, what is next, and what to read. Believe it.
 2. `docs/backlog.md` — what is open, one line each.
-3. The design, `docs/superpowers/specs/2026-12-19-wl-xhub-design.md`, and the plan it names (the plan's
+3. The design, `docs/superpowers/specs/2026-12-19-wl-xmultitap-design.md`, and the plan it names (the plan's
    header, then your task). **§8 of the design is the one source of the link format.**
 4. `docs/decisions.md` — what the PI decided.
-5. Before any KiCad work: wl-shook's `docs/lessons-for-future-projects.md` (§0 to §2a at least). Its
+5. Before any KiCad work: wl-xtilt's `docs/lessons-for-future-projects.md` (§0 to §2a at least). Its
    checks that could not fail are the ones this board will meet too.
 
 ## The link format is shared

@@ -1,10 +1,10 @@
 //! The hub's firmware for the RP2354A on its board (design §7): the glue between the chip and the
-//! library (`xhub_fw`, `xhub_core`). Built with
-//! `cargo build --release -p xhub-fw --target thumbv8m.main-none-eabihf`; on the host this file is
+//! library (`xmultitap_fw`, `xmultitap_core`). Built with
+//! `cargo build --release -p xmultitap-fw --target thumbv8m.main-none-eabihf`; on the host this file is
 //! an empty program. It has been built, never run: no hub board exists yet.
 //!
 //! Pins are the pin map's (`hardware/hub/pinmap.toml`, through `build.rs`: `hub_gpio!` and
-//! `xhub_fw::pins`); a net missing there fails the build.
+//! `xmultitap_fw::pins`); a net missing there fails the build.
 //!
 //! **PIO0:** SM0 `tick_rx` (TICK_RX in, CONVST side-set), SM1 `sample_timer` (CONVST): R
 //! conversions a tick. **PIO1:** SM0 `adc` (ADC_DOUTA .. in, ADC_CS and ADC_SCLK side-set), SM1
@@ -17,12 +17,12 @@
 //! firmware each frame", Call 12).
 //!
 //! **Core 0** waits for the ADC's supply, resets the ADS8588S and checks it, with retries
-//! (`xhub_fw::selfcheck::start`, reason 5), reads the unit block (Call 9), sets the machines up, starts
-//! core 1, starts the tick receiver last, and then runs `xhub_fw::core0::Core0`, one pass after another.
+//! (`xmultitap_fw::selfcheck::start`, reason 5), reads the unit block (Call 9), sets the machines up, starts
+//! core 1, starts the tick receiver last, and then runs `xmultitap_fw::core0::Core0`, one pass after another.
 //! EXP_SCLK is high while it works on a tick, the wait for the ADC's records left out (`busy::Busy`: the
 //! frame budget's pin).
 //!
-//! **Core 1** runs `xhub_fw::core1::Core1`: the guard on core 0, the MCP4728 and the OPT4001 over two
+//! **Core 1** runs `xmultitap_fw::core1::Core1`: the guard on core 0, the MCP4728 and the OPT4001 over two
 //! open-drain pins (`bus`; the I²C block is not used), and the housekeeping on the chip's ADC and USB power.
 //!
 //! **What this file holds** is register writes and pin set-up: what decides anything is in the library,
@@ -53,18 +53,18 @@ mod hub {
     use hal::multicore::{Multicore, Stack};
     use hal::pio::{Buffers, PIOBuilder, PIOExt, PinDir, ShiftDirection};
 
-    use xhub_core::fir::R;
-    use xhub_core::hub::Hub;
-    use xhub_core::unit::UnitBlock;
-    use xhub_fw::bus::Lines;
-    use xhub_fw::busy::Busy;
-    use xhub_fw::core0::{self, Core0};
-    use xhub_fw::core1::{self, Core1, HouseCodes};
-    use xhub_fw::mailbox::Cross;
-    use xhub_fw::selfcheck::{self, BUSY_FALL_NS, BUSY_RISE_NS, Seen};
-    use xhub_fw::{ADC_N, FW, TICK_N, UNIT_BLOCK_ADDR, pins};
-    use xhub_link::consts::IDLE;
-    use xhub_pio::{LINK_DIVIDER, SYS_CLK_HZ};
+    use xmultitap_core::fir::R;
+    use xmultitap_core::hub::Hub;
+    use xmultitap_core::unit::UnitBlock;
+    use xmultitap_fw::bus::Lines;
+    use xmultitap_fw::busy::Busy;
+    use xmultitap_fw::core0::{self, Core0};
+    use xmultitap_fw::core1::{self, Core1, HouseCodes};
+    use xmultitap_fw::mailbox::Cross;
+    use xmultitap_fw::selfcheck::{self, BUSY_FALL_NS, BUSY_RISE_NS, Seen};
+    use xmultitap_fw::{ADC_N, FW, TICK_N, UNIT_BLOCK_ADDR, pins};
+    use xmultitap_link::consts::IDLE;
+    use xmultitap_pio::{LINK_DIVIDER, SYS_CLK_HZ};
 
     include!(concat!(env!("OUT_DIR"), "/pins_macro.rs"));
 
@@ -129,7 +129,7 @@ mod hub {
     type Timer = hal::Timer<hal::timer::CopyableTimer0>;
     type AdcIn = hal::adc::AdcPin<Pin<DynPinId, FunctionSioInput, PullNone>>;
 
-    /// pio 0.4's program (xhub-pio) as the HAL's pio 0.3 one, as the stand-in does.
+    /// pio 0.4's program (xmultitap-pio) as the HAL's pio 0.3 one, as the stand-in does.
     fn to_pio03(p: &pio04::Program<32>) -> pio03::Program<32> {
         let mut code = pio03::ArrayVec::<u16, 32>::new();
         for &w in p.code.iter() {
@@ -215,7 +215,7 @@ mod hub {
             &mut watchdog,
         )
         .unwrap();
-        // Every cycle count in the PIO programs assumes this clock (xhub_pio::SYS_CLK_HZ).
+        // Every cycle count in the PIO programs assumes this clock (xmultitap_pio::SYS_CLK_HZ).
         assert_eq!(clocks.system_clock.freq().to_Hz(), SYS_CLK_HZ);
         let timer = hal::Timer::new_timer0(pac.TIMER0, &mut pac.RESETS, &clocks);
         core.DCB.enable_trace();
@@ -227,7 +227,7 @@ mod hub {
         let _led = hub_gpio!(pins, STATUS_LED).into_push_pull_output_in_state(PinState::Low);
         // The expansion header's own conversion start: no board uses it, so it is held low.
         let _exp_convst = hub_gpio!(pins, EXP_CONVST).into_push_pull_output_in_state(PinState::Low);
-        // Core 0's busy pin (xhub_fw::busy), at the expansion header: the weakest, slowest driver, since it
+        // Core 0's busy pin (xmultitap_fw::busy), at the expansion header: the weakest, slowest driver, since it
         // switches four times a frame.
         let mut busy_pin = hub_gpio!(pins, EXP_SCLK).into_push_pull_output_in_state(PinState::Low);
         busy_pin.set_drive_strength(OutputDriveStrength::TwoMilliAmps);
@@ -314,7 +314,7 @@ mod hub {
         let (mut pio0, sm00, sm01, _, _) = pac.PIO0.split(&mut pac.RESETS);
         let (mut pio1, sm10, sm11, _, _) = pac.PIO1.split(&mut pac.RESETS);
 
-        let adc_prog = pio1.install(&to_pio03(&xhub_pio::adc())).unwrap();
+        let adc_prog = pio1.install(&to_pio03(&xmultitap_pio::adc())).unwrap();
         let (mut adc_sm, _, _) = PIOBuilder::from_installed_program(adc_prog)
             .in_pin_base(pins::ADC_DOUTA)
             .side_set_pin_base(pins::ADC_CS)
@@ -325,7 +325,7 @@ mod hub {
         adc_sm.set_pins([(pins::ADC_CS, hal::pio::PinState::High), (pins::ADC_SCLK, hal::pio::PinState::High)]);
         adc_sm.set_pindirs([(pins::ADC_CS, PinDir::Output), (pins::ADC_SCLK, PinDir::Output)]);
 
-        let link_prog = pio1.install(&to_pio03(&xhub_pio::link_tx())).unwrap();
+        let link_prog = pio1.install(&to_pio03(&xmultitap_pio::link_tx())).unwrap();
         let (mut link_sm, _, _) = PIOBuilder::from_installed_program(link_prog)
             .out_pins(pins::LINK_TX, 1)
             .side_set_pin_base(pins::LINK_TX)
@@ -336,7 +336,7 @@ mod hub {
         link_sm.set_pins([(pins::LINK_TX, hal::pio::PinState::High)]);
         link_sm.set_pindirs([(pins::LINK_TX, PinDir::Output)]);
 
-        let tick_prog = pio0.install(&to_pio03(&xhub_pio::tick_rx())).unwrap();
+        let tick_prog = pio0.install(&to_pio03(&xmultitap_pio::tick_rx())).unwrap();
         let (mut tick_sm, _, _) = PIOBuilder::from_installed_program(tick_prog)
             .in_pin_base(pins::TICK_RX)
             .jmp_pin(pins::TICK_RX)
@@ -349,12 +349,12 @@ mod hub {
         tick_sm.set_pindirs([(pins::CONVST, PinDir::Output), (pins::TICK_RX, PinDir::Input)]);
 
         // sample_timer at divider 1 (preflight F6c), its two words queued before it starts.
-        let timer_prog = pio0.install(&to_pio03(&xhub_pio::sample_timer())).unwrap();
+        let timer_prog = pio0.install(&to_pio03(&xmultitap_pio::sample_timer())).unwrap();
         let (timer_sm, _, mut timer_tx) = PIOBuilder::from_installed_program(timer_prog)
             .side_set_pin_base(pins::CONVST)
             .clock_divisor_fixed_point(1, 0)
             .build(sm01);
-        for w in xhub_pio::sample_timer_config(R as u32) {
+        for w in xmultitap_pio::sample_timer_config(R as u32) {
             timer_tx.write(w);
         }
 

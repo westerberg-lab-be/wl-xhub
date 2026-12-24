@@ -6,9 +6,9 @@
 //! the tick ring again before it can wrap, and the watchdog is fed. A bus that stays stuck costs channel 7,
 //! and a threshold not yet set stays reported as not in force; nothing else waits on it.
 
-use xhub_core::ambient::{DEFAULT_CONVERSION_FIELD, conversion_time_ns};
-use xhub_core::battery::{Battery, PROVISIONAL};
-use xhub_core::link_state::{FRAME_NS, Watch, WatchAction};
+use xmultitap_core::ambient::{DEFAULT_CONVERSION_FIELD, conversion_time_ns};
+use xmultitap_core::battery::{Battery, PROVISIONAL};
+use xmultitap_core::link_state::{FRAME_NS, Watch, WatchAction};
 
 use crate::TICK_N;
 use crate::bus::{self, Bus, Lines};

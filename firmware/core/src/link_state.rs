@@ -30,11 +30,11 @@
 //! not every frame after.
 //!
 //! **Times are the hub's own clock**, in ns from power-up. Nothing here claims a time on the
-//! RP2350; the simulated session (the `xhub-sim` crate) proves the logic, not the speed.
+//! RP2350; the simulated session (the `xmultitap-sim` crate) proves the logic, not the speed.
 //!
 //! Hot path: no allocation, no loop; each call does a fixed amount of work.
 
-use xhub_link::consts::IDLE;
+use xmultitap_link::consts::IDLE;
 
 /// One frame period at 50,000 frames/s (§8.1).
 pub const FRAME_NS: u64 = 20_000;

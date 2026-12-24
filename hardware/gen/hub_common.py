@@ -43,6 +43,10 @@ def footprint_dir() -> Path:
 
 _NAMESPACE = uuid.UUID("6f1c9a52-6d0e-4c4b-9a7e-2a0d5e0b7c11")  # this repository's, fixed once
 _counter = [0]
+# The seed keeps the project's old name on purpose (wl-xhub until 2026-12-23). It is only the text the uuids are
+# made from and is printed nowhere; a new one would change every uuid in the schematics and boards, and with
+# them the placement each committed board was routed from (route.json), for no gain. The same holds for the
+# "wl-xhub/..." seeds in gen_hub.py and gen_pcb.py.
 _prefix = ["wl-xhub"]
 
 

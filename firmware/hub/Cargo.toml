@@ -1,5 +1,5 @@
 [package]
-name = "xhub-fw"
+name = "xmultitap-fw"
 version = "0.1.0"
 description = "The hub's firmware for its board (design §6-§9): the RP2354A's two cores, the ADS8588S readout, the frames"
 edition.workspace = true
@@ -8,17 +8,17 @@ publish.workspace = true
 
 # The library (src/lib.rs) is no_std and runs on the host in tests/hub_fw.rs; the binary
 # (src/main.rs) is the RP2354A's firmware, built with
-# `cargo build --release -p xhub-fw --target thumbv8m.main-none-eabihf`, and on the host is an
+# `cargo build --release -p xmultitap-fw --target thumbv8m.main-none-eabihf`, and on the host is an
 # empty program. Its pins come from hardware/hub/pinmap.toml through build.rs.
 [dependencies]
-xhub-link = { path = "../link" }
-xhub-core = { path = "../core" }
-xhub-pio = { path = "../pio" }
+xmultitap-link = { path = "../link" }
+xmultitap-core = { path = "../core" }
+xmultitap-pio = { path = "../pio" }
 
 # build.rs reads hardware/hub/pinmap.toml (preflight F8). parse and serde are what toml's Table
 # needs; display and the rest are left out. Build time only, never in the image.
 [build-dependencies]
-xhub-pio = { path = "../pio" }
+xmultitap-pio = { path = "../pio" }
 toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
 
 # The RP2354A's crates, for the target only: the same ones, the same versions, as the stand-in's

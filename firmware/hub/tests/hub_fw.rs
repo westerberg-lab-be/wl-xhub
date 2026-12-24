@@ -3,22 +3,22 @@
 
 use std::sync::atomic::AtomicU32;
 
-use xhub_core::ambient::SensorError;
-use xhub_core::battery::BatteryReport;
-use xhub_core::fir::{Decimator, R};
-use xhub_core::link_state::FRAME_NS;
-use xhub_core::sample::{Reason, Sample};
-use xhub_fw::busy::Busy;
-use xhub_fw::front::{Assoc, Front, LIVE_GAP_NS, MICS, RECORD_WAIT_NS, Records, SPAN, Sync, records_needed};
-use xhub_fw::house::{self, mcp4728, opt4001};
-use xhub_fw::mailbox::{Mailbox, Shared};
-use xhub_fw::pins;
-use xhub_fw::record::{self, MISSING, Record};
-use xhub_fw::ring::{self, Count};
-use xhub_fw::selfcheck::{self, Fail, Seen};
-use xhub_link::digital::{BUTTON, BUTTON_NM, Debounce, LeverThresh};
-use xhub_link::slow::Threshold;
-use xhub_pio::{ADC_BUSY_INDEX, ADC_READ_CYCLES, ADC_RECORD_WORDS, SYS_CLK_HZ};
+use xmultitap_core::ambient::SensorError;
+use xmultitap_core::battery::BatteryReport;
+use xmultitap_core::fir::{Decimator, R};
+use xmultitap_core::link_state::FRAME_NS;
+use xmultitap_core::sample::{Reason, Sample};
+use xmultitap_fw::busy::Busy;
+use xmultitap_fw::front::{Assoc, Front, LIVE_GAP_NS, MICS, RECORD_WAIT_NS, Records, SPAN, Sync, records_needed};
+use xmultitap_fw::house::{self, mcp4728, opt4001};
+use xmultitap_fw::mailbox::{Mailbox, Shared};
+use xmultitap_fw::pins;
+use xmultitap_fw::record::{self, MISSING, Record};
+use xmultitap_fw::ring::{self, Count};
+use xmultitap_fw::selfcheck::{self, Fail, Seen};
+use xmultitap_link::digital::{BUTTON, BUTTON_NM, Debounce, LeverThresh};
+use xmultitap_link::slow::Threshold;
+use xmultitap_pio::{ADC_BUSY_INDEX, ADC_READ_CYCLES, ADC_RECORD_WORDS, SYS_CLK_HZ};
 
 /// A data word as `adc.pio` shifts it in: DOUTA's code on the even bits, DOUTB's on the odd, MSB
 /// first (written from adc.pio's comment, not from `adc_split`).
@@ -119,7 +119,7 @@ fn the_firmware_and_the_documents_agree_on_which_level_is_a_press() {
     // circuit and the normally closed contact to the same.
     for (name, text) in [
         ("parts.md", include_str!("../../../docs/hardware/parts.md")),
-        ("the design", include_str!("../../../docs/superpowers/specs/2026-12-19-wl-xhub-design.md")),
+        ("the design", include_str!("../../../docs/superpowers/specs/2026-12-19-wl-xmultitap-design.md")),
         ("the runbook", include_str!("../../../docs/bring-up.md")),
         ("button-contact.md", include_str!("../../../docs/asks/button-contact.md")),
         ("pinmap.toml", include_str!("../../../hardware/hub/pinmap.toml")),
@@ -578,7 +578,7 @@ fn shared() -> Shared {
 fn shared_crosses_the_mailbox_whole() {
     for s in [shared(), Shared { ambient: Err(SensorError::NoAck), usb: false, ..shared() }, Shared { ambient: Err(SensorError::Fault), ..shared() }] {
         assert_eq!(Shared::from_words(&s.to_words()), s);
-        let m: Mailbox<{ xhub_fw::mailbox::SHARED_WORDS }> = Mailbox::new();
+        let m: Mailbox<{ xmultitap_fw::mailbox::SHARED_WORDS }> = Mailbox::new();
         assert_eq!(m.read(), None);
         m.write(s.to_words());
         let (seq, w) = m.read().unwrap();
@@ -588,7 +588,7 @@ fn shared_crosses_the_mailbox_whole() {
 
 #[test]
 fn a_reader_never_takes_a_write_in_progress() {
-    let m: Mailbox<{ xhub_fw::mailbox::SHARED_WORDS }> = Mailbox::new();
+    let m: Mailbox<{ xmultitap_fw::mailbox::SHARED_WORDS }> = Mailbox::new();
     m.write(shared().to_words());
     m.begin_write_for_test();
     assert_eq!(m.read(), None);

@@ -1,8 +1,8 @@
 //! The phantom judgment (§5.1, the plan's Call 14): below 1.0 mA the mic is absent; 1.0-3.0 mA or
 //! above 7.0 mA is a phantom fault; the M23 G2 draws 4.8 mA at P12.
 
-use xhub_core::Reason;
-use xhub_core::phantom::phantom_reason;
+use xmultitap_core::Reason;
+use xmultitap_core::phantom::phantom_reason;
 
 #[test]
 fn test_phantom_reasons() {

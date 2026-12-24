@@ -5,7 +5,7 @@
 ; times everything from that edge, byte by byte: it resyncs on every start bit and never runs a
 ; free bit clock, as wl-sync's link-margin model assumes.
 ;
-; Configuration (the firmware's, xhub_pio's doc comments name each field):
+; Configuration (the firmware's, xmultitap_pio's doc comments name each field):
 ;   clock divider  pio_divider(LINK_BAUD): 6 state-machine cycles a bit at either rate;
 ;   IN base        the receiver's GPIO (wait/in use pin 0 of the IN mapping);
 ;   JMP pin        the same GPIO;

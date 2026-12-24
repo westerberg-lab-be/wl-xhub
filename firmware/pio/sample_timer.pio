@@ -8,7 +8,7 @@
 ;
 ; Configuration: clock divider 1; side-set base CONVST (optional side-set, as tick_rx); IRQ flag 0
 ; never enabled to a system interrupt. The firmware writes two words to the TX FIFO once, before
-; the first tick, from xhub_pio::sample_timer_config(R): R - 2, then the gap's loop count
+; the first tick, from xmultitap_pio::sample_timer_config(R): R - 2, then the gap's loop count
 ; 3000 / R - 6. The first is kept in the ISR (this machine never pushes), the second in the OSR
 ; (it never shifts out).
 ;

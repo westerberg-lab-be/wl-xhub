@@ -1,25 +1,25 @@
 //! The stand-in's logic on the host (sim first): everything its firmware does between the PIO
-//! FIFOs and the USB, fed the words the PIO programs give (`xhub_pio::standin`, proved on the
+//! FIFOs and the USB, fed the words the PIO programs give (`xmultitap_pio::standin`, proved on the
 //! interpreter in `tests/test_standin_pio.py`), with the records it streams read back by
-//! `xhub_link::record`. Nothing here has run on a Pico 2.
+//! `xmultitap_link::record`. Nothing here has run on a Pico 2.
 
 use std::sync::Arc;
 
-use xhub_link::command::{Command, CommandParser, Verdict, encode_command};
-use xhub_link::consts::{FRAME_MAX, NOT_MEASURED};
-use xhub_link::frame::{DataFrame, FrameError, Layout, decode_frame, encode_frame};
-use xhub_link::record::{
+use xmultitap_link::command::{Command, CommandParser, Verdict, encode_command};
+use xmultitap_link::consts::{FRAME_MAX, NOT_MEASURED};
+use xmultitap_link::frame::{DataFrame, FrameError, Layout, decode_frame, encode_frame};
+use xmultitap_link::record::{
     BadFrame, Capture, RECORD_MAX, Record, WHOLE_FRAMES, WORD_DIGITAL, WORD_SLOW, decode_record, encode_record,
     next_seq,
 };
-use xhub_pio::standin::{
+use xmultitap_pio::standin::{
     EDGE_FIRST_LOOK_A, EDGE_FIRST_LOOK_B, EDGE_LEVEL, INPUT_SYNC_CYCLES, TICK_FED, TICK_PERIOD_CYCLES,
     tick_start_cycle,
 };
-use xhub_standin::edges::{EdgeMerge, Machine, unwrap};
-use xhub_standin::ring::Ring;
-use xhub_standin::ticks::{FIRST_CHUNK, Ticks};
-use xhub_standin::{Standin, raw_frame_bytes};
+use xmultitap_standin::edges::{EdgeMerge, Machine, unwrap};
+use xmultitap_standin::ring::Ring;
+use xmultitap_standin::ticks::{FIRST_CHUNK, Ticks};
+use xmultitap_standin::{Standin, raw_frame_bytes};
 
 // --- the ring ------------------------------------------------------------------------------------
 
@@ -284,7 +284,7 @@ fn test_a_good_frame_s_bytes_come_back_exactly() {
             len = encode_frame(&clean, &mut bytes);
             let at = len - 4;
             bytes[at..at + 2].copy_from_slice(&digital.to_le_bytes());
-            let crc = xhub_link::crc::crc16(&bytes[1..len - 2]);
+            let crc = xmultitap_link::crc::crc16(&bytes[1..len - 2]);
             bytes[len - 2..len].copy_from_slice(&crc.to_le_bytes());
         }
         let decoded = decode_frame(&bytes[..len]).unwrap();

@@ -6,9 +6,9 @@
 //! empty FIFO goes out as `0x00` and comes back as 0 (no `TICK_FED`). So the pushes count the
 //! ticks exactly, and tick k's start bit begins at `tick_start_cycle(divider, k)`.
 
-use xhub_link::consts::CHUNK_FLAG;
-use xhub_link::record::{CHUNKS_MAX, Record};
-use xhub_pio::standin::{TICK_FED, tick_start_cycle, tick_word};
+use xmultitap_link::consts::CHUNK_FLAG;
+use xmultitap_link::record::{CHUNKS_MAX, Record};
+use xmultitap_pio::standin::{TICK_FED, tick_start_cycle, tick_word};
 
 /// Bit 9 of a word written to `tick_tx`: this tick carries a command's first chunk. `tick_tx`
 /// sends bits 7..0 and pushes the whole word back, so the mark returns with it.

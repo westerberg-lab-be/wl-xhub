@@ -1,4 +1,4 @@
-# What wl-xhub needs of wl-xpreproc
+# What wl-xmultitap needs of wl-xpreproc
 
 The hub's nine channels (format v1.2: the eight of v1.1 and channel 8, the lever's position,
 design §5.6) reach the recording NI as analog voltages from wl-sync's board, and the

@@ -36,17 +36,17 @@
 //! **A mic's sample** is "not measured" while its decimator's span holds conversions that are not
 //! one unbroken run at R × 50 kS/s (after a start, a tick gap or a missed record): reason 3,
 //! stale, until N conversions in a row have gone in. A phantom current outside a working mic's
-//! range is reason 1 or 6 (`xhub_core::phantom`). A failed start-up check makes every ADC channel
+//! range is reason 1 or 6 (`xmultitap_core::phantom`). A failed start-up check makes every ADC channel
 //! reason 5.
 //!
 //! Hot path: fixed work per tick, nothing allocated.
 
-use xhub_core::fir::{self, Decimator, R};
-use xhub_core::link_state::BREAK_NS;
-use xhub_core::phantom::phantom_reason;
-use xhub_core::sample::{Reason, Sample};
-use xhub_link::digital::BoothRaw;
-use xhub_pio::{ADC_READ_CYCLES, ADC_RECORD_WORDS, SYS_CLK_HZ, SYS_CYCLES_PER_FRAME};
+use xmultitap_core::fir::{self, Decimator, R};
+use xmultitap_core::link_state::BREAK_NS;
+use xmultitap_core::phantom::phantom_reason;
+use xmultitap_core::sample::{Reason, Sample};
+use xmultitap_link::digital::BoothRaw;
+use xmultitap_pio::{ADC_READ_CYCLES, ADC_RECORD_WORDS, SYS_CLK_HZ, SYS_CYCLES_PER_FRAME};
 
 use crate::pins;
 use crate::record::{self, MISSING, Record};

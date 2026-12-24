@@ -1,8 +1,8 @@
 # Decisions
 
-What the PI decided for wl-xhub, with the date and how it was asked. Quoted words are his choices in
+What the PI decided for wl-xmultitap, with the date and how it was asked. Quoted words are his choices in
 the question dialog, as the design quotes them. A later decision overrides an earlier one. The design
-(`docs/superpowers/specs/2026-12-19-wl-xhub-design.md`) holds the reasoning; its marks **[call]** are
+(`docs/superpowers/specs/2026-12-19-wl-xmultitap-design.md`) holds the reasoning; its marks **[call]** are
 engineering choices, not his, and are not listed here.
 
 | Date | Decision | Asked as |
@@ -31,6 +31,8 @@ engineering choices, not his, and are not listed here.
 | 2026-12-23 | The animal's button has a normally closed contact: a press opens it, so that water in the cable cannot look like a press. What remains: water can hide real presses, and a corroded contact reads as a steady press (§5.6, [button-contact.md](asks/button-contact.md)) | "Button that opens (Recommended)" |
 | 2026-12-23 | The lever and the button each get their own socket on the hub's front panel, so either unplugs alone and water in a plug cannot join their wires. The board does not change; the two connector pairs are the builder's call (§5.6, [parts.md](hardware/parts.md), "The booth connector") | "Two sockets (Recommended)" |
 | 2026-12-23 | The hub's boards are ordered first; the front panel is an order of its own, once its connectors and the real case have been measured ([case design §6](superpowers/specs/2026-12-20-hub-case-design.md)) | "Boards first (Recommended)" |
+| 2026-12-23 | The project is renamed from wl-xhub to wl-xmultitap everywhere its name is stored, before any board is ordered. Rows above keep the names of their day; the Shook, the chair's movement sensor (wl-shook then), is now Tilt (wl-xtilt) | "Yes, rename it (Recommended)" |
+| 2026-12-23 | `CLAUDE.md` takes the new names of this project and of wl-xtilt, with no change to any rule | "Yes, names only (Recommended)" |
 
 ## Approval
 The design was approved on 2026-12-19: "Approve, write the plan". That covers creating this public
@@ -50,3 +52,14 @@ No stock tube extrusion takes the board's 258 mm front edge (hardware review 3's
 re-lay the board for a tube, with its connectors on two panels, or to keep it: "Keep board, wider case". The board stays
 258 × 115 mm with one front panel, in a stock case of extruded side profiles and flat covers; the eye box
 uses the same kind ([case design §5](superpowers/specs/2026-12-20-hub-case-design.md)).
+
+## Names stored with the rename, 2026-12-23
+Engineering choices under the PI's yes, not his own words:
+- **The unit block's magic is `XMTP`** (it was `XHUB`): four letters of the new name, since the field is 4 bytes. No
+  unit exists, so none has the old one; the layout version stays 1 and the firmware refuses the old magic.
+- **The link format did not change.** No byte of a frame, tick or command holds the project's name, so wl-sync has
+  nothing to follow and the golden cases are the same bytes. Channel 2 is Tilt in the design's §8; its number,
+  place and scale are as before.
+- **The uuid seeds in `hardware/gen/` keep `wl-xhub`,** because a new seed would change every uuid in the board files and ask
+  for a re-route (`hub_common.py`).
+- **Backlog IDs stay `XH-NNN`,** as commits and other repositories cite them.

@@ -17,15 +17,15 @@ sys.path.insert(0, str(ROOT / "tools"))
 import unit_block  # noqa: E402
 
 
-KEYS = ("unit_id", "shook", "tick_to_sample_ns", "booth_lockout_100us", "lever_threshold", "lever_hysteresis")
+KEYS = ("unit_id", "tilt", "tick_to_sample_ns", "booth_lockout_100us", "lever_threshold", "lever_hysteresis")
 
 
 def fixture_cases():
     return json.loads(FIXTURE.read_text(encoding="utf-8"))["cases"]
 
 
-def fields(uid, shook, delay, lockout=0, threshold=0, hysteresis=0):
-    return dict(zip(KEYS, (uid, list(shook), delay, lockout, threshold, hysteresis)))
+def fields(uid, tilt, delay, lockout=0, threshold=0, hysteresis=0):
+    return dict(zip(KEYS, (uid, list(tilt), delay, lockout, threshold, hysteresis)))
 
 
 def test_tool_reproduces_the_fixture():
@@ -35,27 +35,27 @@ def test_tool_reproduces_the_fixture():
     for c in cases:
         want = {k: c[k] for k in KEYS}
         data = bytes.fromhex(c["hex"])
-        args = (c["unit_id"], tuple(c["shook"]), c["tick_to_sample_ns"])
+        args = (c["unit_id"], tuple(c["tilt"]), c["tick_to_sample_ns"])
         booth = (c["booth_lockout_100us"], c["lever_threshold"], c["lever_hysteresis"])
         assert unit_block.to_bytes(*args, *booth) == data, c["name"]
         assert unit_block.from_bytes(data) == want, c["name"]
-    # Task 5's blocks (booth fields 0, the defaults) keep their bytes; Task 8's set each field,
+    # Task 5's blocks have booth fields 0, the defaults; Task 8's set each field,
     # at both ends of its range.
     booths = {(c["booth_lockout_100us"], c["lever_threshold"], c["lever_hysteresis"]) for c in cases}
     assert (0, 0, 0) in booths and (1, 1, 1) in booths and (1000, 32767, 32767) in booths
     assert any(b[0] not in (0, 1, 1000) and b[1] not in (0, 1, 32767) for b in booths)
     # Uncalibrated, calibrated, both window edges, a negative raw code, the highest ID.
-    shooks = [tuple(c["shook"]) for c in cases]
-    assert (819, 26214) in shooks and (830, 26180) in shooks
-    assert (819 - 1638, 26214 + 1638) in shooks and (819 + 1638, 26214 - 1638) in shooks
+    tilts = [tuple(c["tilt"]) for c in cases]
+    assert (819, 26214) in tilts and (830, 26180) in tilts
+    assert (819 - 1638, 26214 + 1638) in tilts and (819 + 1638, 26214 - 1638) in tilts
     assert 0xFFFF_FFFE in {c["unit_id"] for c in cases}
 
 
 def test_the_layout_by_hand():
-    # Unit 7, Shook raw 830 at 0.125 V and 26180 at 4.000 V, delay 240 ns, from the layout in
+    # Unit 7, Tilt raw 830 at 0.125 V and 26180 at 4.000 V, delay 240 ns, from the layout in
     # Call 9's docstring, without the tool's struct format.
     body = (
-        b"XHUB"
+        b"XMTP"
         + bytes([1, 0])
         + (7).to_bytes(4, "little")
         + (830).to_bytes(2, "little", signed=True)
@@ -79,12 +79,12 @@ def test_round_trip_and_every_flipped_byte():
     rng = random.Random(0x0B10C)
     for _ in range(200):
         uid = rng.randrange(0, 0xFFFF_FFFF)
-        shook = (819 + rng.randint(-1638, 1638), 26214 + rng.randint(-1638, 1638))
+        tilt = (819 + rng.randint(-1638, 1638), 26214 + rng.randint(-1638, 1638))
         delay = rng.randrange(0, 0x10000)
         booth = (rng.randint(0, 1000), rng.randint(0, 32767), rng.randint(0, 32767))
-        data = unit_block.to_bytes(uid, shook, delay, *booth)
+        data = unit_block.to_bytes(uid, tilt, delay, *booth)
         assert len(data) == 32
-        assert unit_block.from_bytes(data) == fields(uid, shook, delay, *booth)
+        assert unit_block.from_bytes(data) == fields(uid, tilt, delay, *booth)
         i, flip = rng.randrange(32), rng.randrange(1, 256)
         bad = bytearray(data)
         bad[i] ^= flip
@@ -109,6 +109,7 @@ def test_reader_refuses_a_sealed_block_that_makes_no_sense():
     assert unit_block.from_bytes(reseal(body)) is not None
     for what, change in [
         ("magic", lambda b: b.__setitem__(0, ord("Y"))),
+        ("the old name's magic", lambda b: b.__setitem__(slice(0, 4), b"XHUB")),
         ("version", lambda b: b.__setitem__(4, 2)),
         ("byte 5", lambda b: b.__setitem__(5, 1)),
         ("reserved", lambda b: b.__setitem__(29, 0x80)),
@@ -125,7 +126,7 @@ def test_reader_refuses_a_sealed_block_that_makes_no_sense():
 
 
 @pytest.mark.parametrize(
-    "uid, shook, delay, booth",
+    "uid, tilt, delay, booth",
     [
         (0xFFFF_FFFF, (819, 26214), 0, (0, 0, 0)),  # "no valid unit block"
         (-1, (819, 26214), 0, (0, 0, 0)),
@@ -142,9 +143,9 @@ def test_reader_refuses_a_sealed_block_that_makes_no_sense():
         (1, (819, 26214), 0, (0, -1, 0)),
     ],
 )
-def test_writer_refuses_a_block_the_firmware_would_refuse(uid, shook, delay, booth):
+def test_writer_refuses_a_block_the_firmware_would_refuse(uid, tilt, delay, booth):
     with pytest.raises(ValueError):
-        unit_block.to_bytes(uid, shook, delay, *booth)
+        unit_block.to_bytes(uid, tilt, delay, *booth)
 
 
 def test_the_booth_limits_are_the_firmwares():
@@ -158,8 +159,8 @@ def test_the_command_writes_updates_and_reads(tmp_path, capsys):
     path = tmp_path / "unit-3.bin"
     assert unit_block.main(["write", "--unit-id", "3", "--out", str(path)]) == 0
     assert unit_block.from_bytes(path.read_bytes()) == fields(3, (819, 26214), 0xFFFF)
-    # Task 20 adds the Shook points, Task 22 the delay; each keeps what was there.
-    assert unit_block.main(["write", "--base", str(path), "--shook", "830", "26180", "--out", str(path)]) == 0
+    # Task 20 adds the Tilt points, Task 22 the delay; each keeps what was there.
+    assert unit_block.main(["write", "--base", str(path), "--tilt", "830", "26180", "--out", str(path)]) == 0
     assert unit_block.main(["write", "--base", str(path), "--delay-ns", "240", "--out", str(path)]) == 0
     assert unit_block.from_bytes(path.read_bytes()) == fields(3, (830, 26180), 240)
     capsys.readouterr()
@@ -184,7 +185,7 @@ def test_the_command_writes_updates_and_reads(tmp_path, capsys):
     # A mistake is refused, and nothing is written.
     bad = tmp_path / "bad.bin"
     with pytest.raises(SystemExit):
-        unit_block.main(["write", "--unit-id", "3", "--shook", "26180", "830", "--out", str(bad)])
+        unit_block.main(["write", "--unit-id", "3", "--tilt", "26180", "830", "--out", str(bad)])
     with pytest.raises(SystemExit):
         unit_block.main(["write", "--out", str(bad)])
     with pytest.raises(SystemExit):

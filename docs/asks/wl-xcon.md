@@ -1,4 +1,4 @@
-# What wl-xhub needs of wl-xcon
+# What wl-xmultitap needs of wl-xcon
 
 wl-xcon's console sets the hub's photodiode and lever thresholds, shows the hub's state, and writes the hub's
 identity into the session record. It reads the hub only through wl-sync's board and CM5; the link
@@ -27,7 +27,7 @@ at Task 5b, the same day.
    and the booth inputs' lockout (sub-slot 17, 0.1 ms).
 5. **Online, any hub channel at or below −4.90 V is "not measured".** A not-measured joystick must
    never read as full deflection, a not-measured lever position never as full deflection or rest,
-   a not-measured photodiode or Shook channel not as dark or dead, and a button at its not-measured
+   a not-measured photodiode or Tilt channel not as dark or dead, and a button at its not-measured
    level not as released.
 6. Dead photodiode edge fibers are caught by the session-start flash check (wl-xcon's XC-644).
 
@@ -63,7 +63,7 @@ wl-xcon held no text for these reasons on 2026-12-23 (searched there: none found
 ## Values with a meaning of their own
 
 - **Unit ID `0xFFFF_FFFF`** (sub-slots 2–3) is shown as **"unit not set up"**: the hub has no valid
-  unit block, so its Shook input is uncorrected and its tick-to-sample delay unknown.
+  unit block, so its Tilt input is uncorrected and its tick-to-sample delay unknown.
 - **Charge `0xFF`** (sub-slot 9, per bay) is shown as **unknown**: there is no measured discharge
   table yet (test P2), or the bay is empty.
 - **Tick-to-sample delay `0xFFFF`** (sub-slot 4) is "not yet measured" and is recorded as such, never

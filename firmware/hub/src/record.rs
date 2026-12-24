@@ -3,11 +3,11 @@
 //! Record k is pushed during conversion k: word 0 is GPIO `ADC_DOUTA` .. `ADC_DOUTA` + 14 as they
 //! stood when BUSY rose for conversion k (the booth's five pins among them, read at the sample
 //! instant), and words 1-4 are conversion **k − 1**'s results, read while conversion k runs. Data
-//! word w holds DOUTA's input w + 1 and DOUTB's input w + 5 (`xhub_pio::adc_split`).
+//! word w holds DOUTA's input w + 1 and DOUTB's input w + 5 (`xmultitap_pio::adc_split`).
 
 use crate::pins;
-use xhub_link::digital::BoothRaw;
-use xhub_pio::{ADC_BUSY_INDEX, ADC_LEVELS_COUNT, ADC_RECORD_WORDS, adc_split};
+use xmultitap_link::digital::BoothRaw;
+use xmultitap_pio::{ADC_BUSY_INDEX, ADC_LEVELS_COUNT, ADC_RECORD_WORDS, adc_split};
 
 /// One record.
 pub type Record = [u32; ADC_RECORD_WORDS];

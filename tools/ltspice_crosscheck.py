@@ -160,7 +160,7 @@ def main() -> int:
         return 2
     models.fetch_all()
     rows, versions, resp = [], set(), {}
-    with tempfile.TemporaryDirectory(prefix="xhub-ltspice-") as t:
+    with tempfile.TemporaryDirectory(prefix="xmultitap-ltspice-") as t:
         tmp = Path(t)
         for bench, (node, drive, what) in BENCHES.items():
             for sim, fn in (("ngspice", run_ngspice), ("LTspice", run_ltspice)):

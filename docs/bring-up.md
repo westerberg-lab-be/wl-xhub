@@ -1,7 +1,7 @@
 # Bring-up runbook: the hub's first unit
 
 For the person at the bench. You need not have designed the board. This page covers Tasks 18 to 23 of the
-[build plan](superpowers/plans/2026-12-19-wl-xhub.md). Work from the top. The order finds a fault before it can
+[build plan](superpowers/plans/2026-12-19-wl-xmultitap.md). Work from the top. The order finds a fault before it can
 damage anything.
 
 **Nothing here has been run.** No board exists yet, and the firmware has never run on a chip.
@@ -23,7 +23,7 @@ damage anything.
 **How each number is marked.** [sheet] a maker's data sheet, quoted in [parts.md](hardware/parts.md). [calc]
 calculated, not measured. [sim] simulated. [target] what the design asks. [measured] read on a bench or a computer.
 UNVERIFIED: nobody has checked it against a source. "§" is a section of the
-[design](superpowers/specs/2026-12-19-wl-xhub-design.md). "XH-" is a line of the [backlog](backlog.md).
+[design](superpowers/specs/2026-12-19-wl-xmultitap-design.md). "XH-" is a line of the [backlog](backlog.md).
 
 ### Battery rules
 
@@ -205,11 +205,11 @@ blank, and this stage tests the power before any chip is asked to work.**
 Still on the bench supply, 8.4 V and 0.5 A.
 
 **2.1 Build the firmware.**
-- *Do:* `cargo build --locked --release -p xhub-fw -p xhub-standin --target thumbv8m.main-none-eabihf`.
-- *Good:* two files, `xhub-fw` and `xhub-standin`, in `target/thumbv8m.main-none-eabihf/release/`.
+- *Do:* `cargo build --locked --release -p xmultitap-fw -p xmultitap-standin --target thumbv8m.main-none-eabihf`.
+- *Good:* two files, `xmultitap-fw` and `xmultitap-standin`, in `target/thumbv8m.main-none-eabihf/release/`.
 
 **2.2 Load the stand-in.**
-- *Do:* plug the Pico 2 into its adapter, hold its BOOTSEL button and connect its USB. Load `xhub-standin`, for
+- *Do:* plug the Pico 2 into its adapter, hold its BOOTSEL button and connect its USB. Load `xmultitap-standin`, for
   example `picotool load -v -x -t elf <file>` (picotool's own help, read 2026-12-23; the repository has not chosen a loading
   tool: XH-045).
 - *Good:* a serial port appears. With no hub, `python3 tools/standin.py record --test l1 <port> 2 try.rec`, then
@@ -217,7 +217,7 @@ Still on the bench supply, 8.4 V and 0.5 A.
 - *If not:* try the Pico 2 off its adapter. If it works there, the adapter is at fault.
 
 **2.3 Load the hub.**
-- *Do:* connect the debug probe to J201: pin 1 SWCLK, pin 2 GND, pin 3 SWDIO. Load `xhub-fw` with the probe's own
+- *Do:* connect the debug probe to J201: pin 1 SWCLK, pin 2 GND, pin 3 SWDIO. Load `xmultitap-fw` with the probe's own
   tool. (By USB instead: a blank chip should offer itself; else hold SW201 while you short TP202 to TP106 for a moment.
   UNVERIFIED on this chip.)
 - *Good:* the tool verifies the image.
@@ -434,11 +434,11 @@ From here the hub runs on its packs, joined to the bench by fiber only. No USB c
 
 ## Stage 5: the other inputs, and P2 (Tasks 20 and 21)
 
-**5.1 A3: the Shook input.**
+**5.1 A3: the Tilt input.**
 - *Do:* the calibrated source on J801. Record `--test a3` while you apply 0.000, 0.125, 0.250, 1.000, 4.000 and
-  5.000 V, then an open input, at least 1 s each. Write the steps file. `python3 tools/a3_shook_dc.py --steps
+  5.000 V, then an open input, at least 1 s each. Write the steps file. `python3 tools/a3_tilt_dc.py --steps
   steps.json a3.rec`. From the first run take the two readings at 0.125 and 4.000 V, in codes (volts × 32768 / 5).
-  Write them: `python3 tools/unit_block.py write --base unit-1.bin --shook <a> <b> --out unit-1.bin`, load it as in
+  Write them: `python3 tools/unit_block.py write --base unit-1.bin --tilt <a> <b> --out unit-1.bin`, load it as in
   2.13, and run A3 again.
 - *Good:* the second run PASSes: within **2 mV** at every voltage, an open input within 5 mV, the three levels told
   apart [target, §13].
@@ -635,7 +635,7 @@ crossing **as installed** (XH-006).
 
 **6.5 Three checks at the NI** (§13).
 - *Do:* repeat A1, A3 and A4's pulled fiber, read at the board's outputs by the NI.
-- *Good:* A1's figure recorded; Shook within **5 mV** at every voltage; a pulled edge fiber raises "edge line dead" [target].
+- *Good:* A1's figure recorded; Tilt within **5 mV** at every voltage; a pulled edge fiber raises "edge line dead" [target].
 - *If not:* good at the link but bad here: the board, not the hub.
 
 The second hub may be assembled after L1 to L4 pass (§3), when the PI orders it.
@@ -700,10 +700,10 @@ Every step before this has passed. **Still no animal:** the lamps, the noise and
 - *Good:* no limit is set. The two runs should agree, with no whine and no single tones from the converters.
 - *If not:* a tone at a converter's beat: the converters must be tied to the frame clock.
 
-**8.4 B2: the case strap, with Shook connected.**
-- *Do:* the neural recording system running into its test load or a probe in saline, no animal. **Shook connected and on**: the strap would end
-  Shook's floating ground too, through its plug's shell (§11). Record a quiet stretch with the strap open, then closed.
-  `python3 tools/b2_ground_strap.py open.csv closed.csv`. Look at Shook's own reading in both.
+**8.4 B2: the case strap, with Tilt connected.**
+- *Do:* the neural recording system running into its test load or a probe in saline, no animal. **Tilt connected and on**: the strap would end
+  Tilt's floating ground too, through its plug's shell (§11). Record a quiet stretch with the strap open, then closed.
+  `python3 tools/b2_ground_strap.py open.csv closed.csv`. Look at Tilt's own reading in both.
 - *Good:* the change in dB, recorded. No limit is set.
 - *Then:* **the PI decides** whether the strap is fitted. Until then it stays off.
 
