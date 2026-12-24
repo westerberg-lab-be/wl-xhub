@@ -1,9 +1,9 @@
-//! `xhub-sim`: the hub's link simulated on the host (design §7's "sim first", §13 stage 1).
+//! `xmultitap-sim`: the hub's link simulated on the host (design §7's "sim first", §13 stage 1).
 //!
 //! - [`board`]: [`SimBoard`], wl-sync's board as the design's §8 says it behaves: its ticks and
 //!   command chunks, its receiver, its per-tick bad-frame count, its DAC outputs with the
 //!   hold-one-frame and sentinel rules, the booth inputs it drives, and its threshold read-back.
-//! - [`session`]: [`Rig`], the real `xhub-core` `Hub` and `Watch` wired to a `SimBoard` through a
+//! - [`session`]: [`Rig`], the real `xmultitap-core` `Hub` and `Watch` wired to a `SimBoard` through a
 //!   simulated 25 MBd line, and [`run_session`], whole sessions with simulated sensors, faults
 //!   and commands, checked frame by frame against the true inputs.
 //!

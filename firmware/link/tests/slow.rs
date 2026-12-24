@@ -2,8 +2,8 @@
 //! `slow` cases, made by the independent Python reference, are checked in `tests/frame.rs` with
 //! every other kind.
 
-use xhub_link::command::{Command, Reject, Verdict};
-use xhub_link::slow::{Ack, LeverThreshold, SlowState, Threshold, read_slow, slow_word};
+use xmultitap_link::command::{Command, Reject, Verdict};
+use xmultitap_link::slow::{Ack, LeverThreshold, SlowState, Threshold, read_slow, slow_word};
 
 /// A small deterministic generator (SplitMix64), as in `tests/crc.rs`.
 struct SplitMix(u64);

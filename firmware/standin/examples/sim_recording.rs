@@ -1,6 +1,6 @@
 //! A stand-in recording made by the simulator, for the bench tools' tests (plan Task 11): the real
-//! `Hub` (`xhub-core`) and wl-sync's board as `xhub-sim` models it run a scripted session, and the
-//! hub's frames go through the real stand-in library (`xhub_standin::Standin`), its capture subset
+//! `Hub` (`xmultitap-core`) and wl-sync's board as `xmultitap-sim` models it run a scripted session, and the
+//! hub's frames go through the real stand-in library (`xmultitap_standin::Standin`), its capture subset
 //! included, into a ring drained as a USB port would; the bytes that come out are the recording,
 //! as `tools/standin.py record` would write them. Nothing here runs on a Pico 2.
 //!
@@ -37,19 +37,19 @@
 use std::io::Write;
 
 use serde_json::Value;
-use xhub_core::battery::BatteryReport;
-use xhub_core::phantom::phantom_reason;
-use xhub_core::sample::{Reason, Sample};
-use xhub_core::unit::UnitBlock;
-use xhub_link::command::Command;
-use xhub_link::consts::FRAME_MAX;
-use xhub_link::digital::BoothRaw;
-use xhub_link::record::{Capture, RECORD_MAX, Record, encode_record};
-use xhub_pio::standin::tick_start_cycle;
-use xhub_sim::board::Faults;
-use xhub_sim::session::{Rig, TickInput};
-use xhub_standin::ring::Ring;
-use xhub_standin::{Standin, raw_frame_bytes};
+use xmultitap_core::battery::BatteryReport;
+use xmultitap_core::phantom::phantom_reason;
+use xmultitap_core::sample::{Reason, Sample};
+use xmultitap_core::unit::UnitBlock;
+use xmultitap_link::command::Command;
+use xmultitap_link::consts::FRAME_MAX;
+use xmultitap_link::digital::BoothRaw;
+use xmultitap_link::record::{Capture, RECORD_MAX, Record, encode_record};
+use xmultitap_pio::standin::tick_start_cycle;
+use xmultitap_sim::board::Faults;
+use xmultitap_sim::session::{Rig, TickInput};
+use xmultitap_standin::ring::Ring;
+use xmultitap_standin::{Standin, raw_frame_bytes};
 
 const INPUT_BYTES: usize = 34;
 const RING: usize = 65536;
@@ -173,7 +173,7 @@ fn main() {
         for (_, c) in commands.iter().filter(|(at, _)| *at == k) {
             rig.board.send(*c);
             let mut chunks = [0u8; 8];
-            let len = xhub_link::command::encode_command(*c, &mut chunks);
+            let len = xmultitap_link::command::encode_command(*c, &mut chunks);
             let m = encode_record(&Record::send(&chunks[..len]).unwrap(), &mut msg);
             standin.on_host_bytes(&msg[..m]);
         }

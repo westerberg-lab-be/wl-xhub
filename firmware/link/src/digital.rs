@@ -117,7 +117,7 @@ impl Comparator {
 pub struct BoothRaw {
     /// Channel 8's conversion at this tick, `None` when the ADC gave none.
     pub lever_code: Option<i16>,
-    /// The button is held down. Which way its contact moves is the caller's (`xhub_fw::record::booth`).
+    /// The button is held down. Which way its contact moves is the caller's (`xmultitap_fw::record::booth`).
     pub button_pressed: bool,
     /// Each plug's presence pin reads its short (index 0 the lever, 1 the button).
     pub present: [bool; 2],

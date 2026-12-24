@@ -1,6 +1,6 @@
 //! The data frame's CRC-16 (§8.3): CRC-16/IBM-3740, as agreed with wl-sync on 2026-12-19.
 
-use xhub_link::crc::{Crc16, crc16};
+use xmultitap_link::crc::{Crc16, crc16};
 
 /// A small deterministic generator (SplitMix64), so the random cases are the same on every run
 /// and the crate needs no dependency for its tests.

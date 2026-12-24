@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import a1_mic_noise  # noqa: E402
 import a2_mic_band  # noqa: E402
-import a3_shook_dc  # noqa: E402
+import a3_tilt_dc  # noqa: E402
 import a4_photodiodes  # noqa: E402
 import a5_ambient_lamps  # noqa: E402
 import a6_booth_inputs  # noqa: E402
@@ -53,7 +53,7 @@ INPUT = np.dtype([("ch", "<i2", (8,)), ("nm", "u1"), ("why", "u1"), ("clip", "u1
 BUTTON, LEVER_IN, BUTTON_IN, LEVER_OK, BUTTON_OK = 1, 2, 4, 8, 16
 
 SCRIPTS = {
-    "a1": a1_mic_noise, "a2": a2_mic_band, "a3": a3_shook_dc, "a4": a4_photodiodes, "a5": a5_ambient_lamps,
+    "a1": a1_mic_noise, "a2": a2_mic_band, "a3": a3_tilt_dc, "a4": a4_photodiodes, "a5": a5_ambient_lamps,
     "a6": a6_booth_inputs, "l1": l1_link_margin, "l2": l2_sample_delay, "l3": l3_fiber_pull,
     "l4": l4_joystick_latency, "p1": p1_hot_swap, "p2": p2_discharge, "b1": b1_mic_in_situ,
     "b2": b2_ground_strap, "b3": b3_session_read, "frame_budget": frame_budget,
@@ -88,7 +88,7 @@ def simulate(path: Path, frames, *, test=None, inputs=None, commands=(), corrupt
     if outputs:
         sc["outputs"] = str(outputs)
     path.with_suffix(".json").write_text(json.dumps(sc))
-    proc = subprocess.run([cargo, "run", "--quiet", "--locked", "-p", "xhub-standin", "--example", "sim_recording",
+    proc = subprocess.run([cargo, "run", "--quiet", "--locked", "-p", "xmultitap-standin", "--example", "sim_recording",
                            "--", str(path.with_suffix(".json")), str(path)],
                           capture_output=True, text=True, cwd=ROOT, timeout=900)
     assert proc.returncode == 0, proc.stderr
@@ -287,7 +287,7 @@ def test_a2_band_from_tones(a2_case, tmp_path):
 def a3_recording(path, offsets):
     """Each of §13 A3's points for 0.3 s, read `offsets` (V) high, then an open BNC."""
     seg = int(0.3 * FS)
-    plan = [{"volts": v} for v in a3_shook_dc.POINTS_V] + [{"open": True}]
+    plan = [{"volts": v} for v in a3_tilt_dc.POINTS_V] + [{"open": True}]
     n = FIRST + len(plan) * seg
     a = quiet(n)
     steps = []
@@ -300,9 +300,9 @@ def a3_recording(path, offsets):
 
 
 def test_a3_levels_classify(tmp_path):
-    assert [a3_shook_dc.level(v) for v in (0.0, 0.0619, 0.062, 0.125, 0.1869, 0.187, 0.250, 5.0)] == [
+    assert [a3_tilt_dc.level(v) for v in (0.0, 0.0619, 0.062, 0.125, 0.1869, 0.187, 0.250, 5.0)] == [
         "0", "0", "0.125", "0.125", "0.125", "≥0.250", "≥0.250", "≥0.250"]
-    out = a3_shook_dc.analyze(*a3_recording(tmp_path / "a3.rec", {}))
+    out = a3_tilt_dc.analyze(*a3_recording(tmp_path / "a3.rec", {}))
     assert out.verdict == bench.PASS, out
     read = {s["volts"]: s for s in out.values["steps"] if not s.get("open")}
     for v in (0.0, 0.125, 0.25, 1.0, 4.0):
@@ -312,11 +312,11 @@ def test_a3_levels_classify(tmp_path):
     (opened,) = [s for s in out.values["steps"] if s.get("open")]
     assert opened["volts"] == pytest.approx(3 * bench.CODE_V) and opened["level"] == "0"
     # 1.000 V read 3 mV high: beyond ±2 mV.
-    out = a3_shook_dc.analyze(*a3_recording(tmp_path / "high.rec", {1.0: 0.003}))
+    out = a3_tilt_dc.analyze(*a3_recording(tmp_path / "high.rec", {1.0: 0.003}))
     assert out.verdict == bench.FAIL and len(out.reasons) == 1, out.reasons
     assert out.reasons[0].startswith("1.000 V: error +2.9") and out.reasons[0].endswith("beyond ±2 mV")
     # 0.125 V read 63 mV low lands below the 62 mV threshold: misread as 0.
-    out = a3_shook_dc.analyze(*a3_recording(tmp_path / "low.rec", {0.125: -0.063}))
+    out = a3_tilt_dc.analyze(*a3_recording(tmp_path / "low.rec", {0.125: -0.063}))
     assert out.verdict == bench.FAIL and any("classifies as 0, not 0.125" in r for r in out.reasons), out.reasons
 
 

@@ -1,8 +1,8 @@
 //! A sample's wire value (§8.3, the plan's Call 7): a real sample is clamped, never sent as the
 //! sentinel; only "not measured" is `0x8000`, and always with its reason (§11).
 
-use xhub_core::{Reason, Sample, WireValue, to_wire};
-use xhub_link::consts::{CLAMP_MIN, NOT_MEASURED};
+use xmultitap_core::{Reason, Sample, WireValue, to_wire};
+use xmultitap_link::consts::{CLAMP_MIN, NOT_MEASURED};
 
 const REASONS: [Reason; 6] =
     [Reason::Absent, Reason::Fault, Reason::Stale, Reason::AdcFault, Reason::SelfCheck, Reason::Phantom];

@@ -6,12 +6,12 @@
 //! `golden/link-v1.1/`, is frozen and held by the Python tests.
 
 use serde_json::{Value, json};
-use xhub_link::command::{Command, CommandParser, Reject, Verdict, encode_command};
-use xhub_link::consts::{FRAME_MAX, N_CH, N_CH_MAX, NOT_MEASURED, SYNC};
-use xhub_link::crc::crc16;
-use xhub_link::digital::{BoothRaw, DEFINED, Debounce, Input, LeverNm, LeverThresh, read_inputs, unknown_bits};
-use xhub_link::frame::{DataFrame, FrameError, FrameReceiver, Layout, Tick, decode_frame, encode_frame};
-use xhub_link::slow::{Ack, LeverThreshold, SlowState, Threshold, read_slow, slow_word};
+use xmultitap_link::command::{Command, CommandParser, Reject, Verdict, encode_command};
+use xmultitap_link::consts::{FRAME_MAX, N_CH, N_CH_MAX, NOT_MEASURED, SYNC};
+use xmultitap_link::crc::crc16;
+use xmultitap_link::digital::{BoothRaw, DEFINED, Debounce, Input, LeverNm, LeverThresh, read_inputs, unknown_bits};
+use xmultitap_link::frame::{DataFrame, FrameError, FrameReceiver, Layout, Tick, decode_frame, encode_frame};
+use xmultitap_link::slow::{Ack, LeverThreshold, SlowState, Threshold, read_slow, slow_word};
 
 /// A small deterministic generator (SplitMix64), as in `tests/crc.rs`.
 struct SplitMix(u64);

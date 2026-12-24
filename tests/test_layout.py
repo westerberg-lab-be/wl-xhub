@@ -296,6 +296,21 @@ def test_routed_from_the_current_placement(name):
     assert "--escalation" in stamp["router_args"] and stamp["router_args"][stamp["router_args"].index("--escalation") + 1] == "off"
 
 
+def test_retext_carries_a_text_and_nothing_else():
+    """route_pcb.py --retext changes a description in a routed board without a re-route, and refuses when
+    anything else in the placement changed, or when the text is not in both files alike."""
+    import route_pcb
+    old, new = "(old lib)", "(new lib)"
+    routed_from = '(descr "(old lib)")(at 1 2)'
+    stamp = {"placed_sha256": hashlib.sha256(routed_from.encode()).hexdigest()}
+    board = routed_from + "(segment)"
+    assert route_pcb.retext(board, '(descr "(new lib)")(at 1 2)', stamp, old, new) == '(descr "(new lib)")(at 1 2)(segment)'
+    with pytest.raises(ValueError, match="route again"):  # a part moved too
+        route_pcb.retext(board, '(descr "(new lib)")(at 1 3)', stamp, old, new)
+    with pytest.raises(ValueError, match="as often"):  # the routed board holds it twice
+        route_pcb.retext(board + old, '(descr "(new lib)")(at 1 2)', stamp, old, new)
+
+
 # --------------------------------------------------------------------------------------------------
 # The panel: every connector on the front edge, its mating face out
 # --------------------------------------------------------------------------------------------------
@@ -400,7 +415,7 @@ def test_ground_nets_meet_once():
 # The planes and fills as filled, and what may run over them (Task 15b; the PI's ruling 2026-12-19)
 # --------------------------------------------------------------------------------------------------
 
-# The analog signals, by name: the mics', photodiodes', joystick's, lever's and Shook's chains and the
+# The analog signals, by name: the mics', photodiodes', joystick's, lever's and Tilt's chains and the
 # ADC's inputs and reference pins (the spec of board_rules.py's ANALOG class, written out again here so
 # the class cannot drift from it unseen).
 ANALOG_SIGNAL = re.compile(
@@ -439,7 +454,7 @@ def filled(name: str) -> list[dict]:
     """The committed board's zones as KiCad fills them now (a copy, refilled, with its own rules)."""
     import shutil
     import tempfile
-    tmp = Path(tempfile.mkdtemp(prefix=f"xhub-fill-{name}-"))
+    tmp = Path(tempfile.mkdtemp(prefix=f"xmultitap-fill-{name}-"))
     for ext in ("kicad_pcb", "kicad_pro", "kicad_dru"):
         shutil.copy(HARDWARE / name / f"{name}.{ext}", tmp / f"{name}.{ext}")
     subprocess.run(["kicad-cli", "pcb", "drc", "--refill-zones", "--save-board", "-o", str(tmp / "drc.rpt"),

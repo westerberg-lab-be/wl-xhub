@@ -1,5 +1,5 @@
 [package]
-name = "xhub-link"
+name = "xmultitap-link"
 version = "0.1.0"
 description = "The hub link's format, design section 8: constants, CRC-16, the tick byte, the data frame, the command chunks and the slow word"
 edition.workspace = true

@@ -1,4 +1,4 @@
-//! Reads each line of hex on stdin as one record (`xhub_link::record`) and prints one line of JSON
+//! Reads each line of hex on stdin as one record (`xmultitap_link::record`) and prints one line of JSON
 //! for it: the record's fields as `tools/standin.py` writes them, with the bytes the Rust encodes
 //! for it, or the reason it was refused. For `tests/test_record.py`, which checks random records
 //! the Python wrote against what the Rust reads and writes.
@@ -6,8 +6,8 @@
 use std::io::{BufRead, Write};
 
 use serde_json::{Value, json};
-use xhub_link::frame::FrameError;
-use xhub_link::record::{BadFrame, RECORD_MAX, Record, RecordError, decode_record, encode_record};
+use xmultitap_link::frame::FrameError;
+use xmultitap_link::record::{BadFrame, RECORD_MAX, Record, RecordError, decode_record, encode_record};
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()

@@ -82,7 +82,7 @@ def run(bench: str, timeout: float = 900) -> Run:
         raise BenchError(f"no bench {deck}")
     models.fetch_all()
     text = deck.read_text()
-    with tempfile.TemporaryDirectory(prefix=f"xhub-spice-{bench}-") as tmp:
+    with tempfile.TemporaryDirectory(prefix=f"xmultitap-spice-{bench}-") as tmp:
         proc = subprocess.run([ngspice(), *NGSPICE_ARGS, str(deck)], cwd=tmp, capture_output=True,
                               text=True, timeout=timeout)
         log = proc.stdout + proc.stderr

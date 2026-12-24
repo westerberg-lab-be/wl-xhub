@@ -5,7 +5,7 @@
 ; Why two: a machine that both counts and looks at the pin needs two instructions a loop, so it
 ; looks every second cycle. B starts one cycle after A, so A looks in the odd cycles and B in the
 ; even ones, and between them every cycle is looked at. The firmware keeps the earlier of their
-; two stamps of each transition (xhub_standin::EdgeMerge).
+; two stamps of each transition (xmultitap_standin::EdgeMerge).
 ;
 ; Configuration:
 ;   clock divider  1;

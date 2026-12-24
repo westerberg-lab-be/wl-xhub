@@ -12,7 +12,7 @@
 //!
 //! Hot path: `to_wire` is a compare or two per channel per frame; nothing allocates.
 
-use xhub_link::consts::{CLAMP_MIN, NOT_MEASURED};
+use xmultitap_link::consts::{CLAMP_MIN, NOT_MEASURED};
 
 /// Why a channel is not measured, §11's codes; sent 4 bits each in the slow word's sub-slots 20
 /// and 21, where 0 means no reason. 7-15 are reserved.

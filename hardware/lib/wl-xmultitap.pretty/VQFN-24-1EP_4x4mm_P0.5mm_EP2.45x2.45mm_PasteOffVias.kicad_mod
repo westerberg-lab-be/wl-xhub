@@ -2,7 +2,7 @@
 	(version 20260206)
 	(generator "kicad-footprint-generator")
 	(layer "F.Cu")
-	(descr "VQFN, 24 Pin (http://www.ti.com/lit/ds/symlink/msp430f1101a.pdf); vias in the exposed pad (wl-xhub hub_lib.EP_VIAS)")
+	(descr "VQFN, 24 Pin (http://www.ti.com/lit/ds/symlink/msp430f1101a.pdf); vias in the exposed pad (wl-xmultitap hub_lib.EP_VIAS)")
 	(tags "VQFN NoLead")
 	(property "Reference" "REF**"
 		(at 0 -3.33 0)

@@ -2,9 +2,9 @@
 # installed as a package, and nothing Python runs on the hub. Dependencies are declared under the
 # dependency rule (CLAUDE.md): a reason here, `third_party` in wl.yaml, a line in docs/dependencies.md.
 [project]
-name = "wl-xhub"
+name = "wl-xmultitap"
 version = "0.0.0"
-requires-python = ">=3.11"  # the floor the lab's sibling packages share (wl-sync, wl-shook)
+requires-python = ">=3.11"  # the siblings' floor of 2026-12-19; wl-sync and wl-xtilt are at 3.13 since
 dependencies = []
 
 [project.optional-dependencies]

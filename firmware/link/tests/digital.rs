@@ -2,7 +2,7 @@
 //! inputs (§8.8). The golden `debounce` cases, made by the independent Python reference, are
 //! checked in `tests/frame.rs` with every other kind.
 
-use xhub_link::digital::{
+use xmultitap_link::digital::{
     BUTTON, BUTTON_NM, BoothRaw, Comparator, DEFINED, Debounce, Input, LEVER, LEVER_NM, LeverNm, LeverThresh,
     read_inputs, unknown_bits,
 };

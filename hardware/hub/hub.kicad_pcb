@@ -3781,7 +3781,7 @@
 		(layer "F.Cu")
 		(uuid "0b42d41b-af3d-5b6d-80c1-2a9ff7738af1")
 		(at 123.15 76)
-		(descr "HVSSOP, 8 Pin (https://www.ti.com/lit/ds/symlink/tpa6110a2.pdf); vias in the exposed pad (wl-xhub hub_lib.EP_VIAS)")
+		(descr "HVSSOP, 8 Pin (https://www.ti.com/lit/ds/symlink/tpa6110a2.pdf); vias in the exposed pad (wl-xmultitap hub_lib.EP_VIAS)")
 		(tags "HVSSOP SO")
 		(property "Reference" "U107"
 			(at 0 -2.55 0)
@@ -5416,7 +5416,7 @@
 		(layer "F.Cu")
 		(uuid "0c824f1a-b4af-545c-9c07-c4a975e50e76")
 		(at 238 98.5)
-		(descr "VQFN, 24 Pin (http://www.ti.com/lit/ds/symlink/msp430f1101a.pdf); vias in the exposed pad (wl-xhub hub_lib.EP_VIAS)")
+		(descr "VQFN, 24 Pin (http://www.ti.com/lit/ds/symlink/msp430f1101a.pdf); vias in the exposed pad (wl-xmultitap hub_lib.EP_VIAS)")
 		(tags "VQFN NoLead")
 		(property "Reference" "U104"
 			(at 0 -3.43 0)
@@ -23754,7 +23754,7 @@
 		(layer "F.Cu")
 		(uuid "3ac13082-b171-5f91-9117-ec101c67fb62")
 		(at 123.15 100)
-		(descr "HVSSOP, 8 Pin (https://www.ti.com/lit/ds/symlink/tpa6110a2.pdf); vias in the exposed pad (wl-xhub hub_lib.EP_VIAS)")
+		(descr "HVSSOP, 8 Pin (https://www.ti.com/lit/ds/symlink/tpa6110a2.pdf); vias in the exposed pad (wl-xmultitap hub_lib.EP_VIAS)")
 		(tags "HVSSOP SO")
 		(property "Reference" "U106"
 			(at 0 -2.55 0)
@@ -27748,7 +27748,7 @@
 		(layer "F.Cu")
 		(uuid "4479763c-36ed-5cce-8658-573db829d421")
 		(at 190 70 -90)
-		(descr "QFN, 60 Pin (https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf); vias in the exposed pad (wl-xhub hub_lib.EP_VIAS)")
+		(descr "QFN, 60 Pin (https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf); vias in the exposed pad (wl-xmultitap hub_lib.EP_VIAS)")
 		(tags "QFN NoLead")
 		(property "Reference" "U201"
 			(at -4.9 0 270)
@@ -35854,7 +35854,7 @@
 		(layer "F.Cu")
 		(uuid "54466b7f-936a-5881-b660-809e0c5d4ccd")
 		(at 123.15 84)
-		(descr "HVSSOP, 8 Pin (https://www.ti.com/lit/ds/symlink/tpa6110a2.pdf); vias in the exposed pad (wl-xhub hub_lib.EP_VIAS)")
+		(descr "HVSSOP, 8 Pin (https://www.ti.com/lit/ds/symlink/tpa6110a2.pdf); vias in the exposed pad (wl-xmultitap hub_lib.EP_VIAS)")
 		(tags "HVSSOP SO")
 		(property "Reference" "U105"
 			(at 0 -2.55 0)
@@ -80095,7 +80095,7 @@
 		(layer "F.Cu")
 		(uuid "dc775972-51f5-5304-9c02-139e386f378d")
 		(at 123.15 92)
-		(descr "HVSSOP, 8 Pin (https://www.ti.com/lit/ds/symlink/tpa6110a2.pdf); vias in the exposed pad (wl-xhub hub_lib.EP_VIAS)")
+		(descr "HVSSOP, 8 Pin (https://www.ti.com/lit/ds/symlink/tpa6110a2.pdf); vias in the exposed pad (wl-xmultitap hub_lib.EP_VIAS)")
 		(tags "HVSSOP SO")
 		(property "Reference" "U108"
 			(at 0 -2.55 0)
@@ -89825,7 +89825,7 @@
 		(layer "F.Cu")
 		(uuid "f23a87d0-308c-561b-8ac7-1620a41c310b")
 		(at 142.35 33)
-		(descr "HVSSOP, 8 Pin (https://www.ti.com/lit/ds/symlink/tpa6110a2.pdf); vias in the exposed pad (wl-xhub hub_lib.EP_VIAS)")
+		(descr "HVSSOP, 8 Pin (https://www.ti.com/lit/ds/symlink/tpa6110a2.pdf); vias in the exposed pad (wl-xmultitap hub_lib.EP_VIAS)")
 		(tags "HVSSOP SO")
 		(property "Reference" "U902"
 			(at 0 -2.55 0)

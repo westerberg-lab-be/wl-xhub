@@ -35,9 +35,9 @@ COPIED = {
     "export_fab.py": "b1bc061fc759eceae9b2991671ae32d9c3c289570add648fe978294f8d3d4d7a",
     "silk_art.py": "56ae0607a33cc5067ce4d9434097b31f0f9027e681a80b906be8cc12f66cd33d",
 }
-# sha256 of wl-shook's at 649a59d1e23b1509ffcd0c3348b021036482e815 (wl.yaml, forked_from), read the
+# sha256 of wl-xtilt's at 649a59d1e23b1509ffcd0c3348b021036482e815 (wl.yaml, forked_from), read the
 # same way on 2026-12-19 (Task 15).
-COPIED_FROM_SHOOK = {
+COPIED_FROM_TILT = {
     "board_schematic_diff.py": "3a3aaf0d250abea73fb034ed8b467d249b6513aaa5a4699d0ebaa26191a347cd",
 }
 
@@ -59,7 +59,7 @@ def test_parts_md_quotes_the_budget_as_computed():
 
 
 def test_copied_generators_are_wl_syncs():
-    for origin, copied in ((b"wl-sync", COPIED), (b"wl-shook", COPIED_FROM_SHOOK)):
+    for origin, copied in ((b"wl-sync", COPIED), (b"wl-xtilt", COPIED_FROM_TILT)):
         for name, digest in copied.items():
             lines = (ROOT / "hardware" / "gen" / name).read_bytes().splitlines(keepends=True)
             assert lines[0].startswith(b"# Copied from " + origin + b" "), name
@@ -80,8 +80,8 @@ def test_the_front_ends_meet_the_design():
     assert abs(fe.mic_gain() / 34 - 1) <= 0.02
     # Joystick and lever: one frame of group delay at most, from the ADC's filter alone (design 5.3).
     assert fe.group_delay(fe.joystick_path, 10.0) <= fe.GROUP_DELAY_BOUND_S
-    # Shook: first order near 1 kHz (design 5.2).
-    assert 800 <= 1 / (2 * np.pi * fe.value(fe.sheet_analog.SHOOK_R) * fe.value(fe.sheet_analog.SHOOK_C)) <= 1300
+    # Tilt: first order near 1 kHz (design 5.2).
+    assert 800 <= 1 / (2 * np.pi * fe.value(fe.sheet_analog.TILT_R) * fe.value(fe.sheet_analog.TILT_C)) <= 1300
     # Photodiodes: hub and board within 1 dB at 10 kHz at the worst corner (Task 13's ruling), and the
     # hub no higher than +0.5 dB there at any corner.
     lo, hi = fe.pd_corners(10_000.0)
@@ -160,7 +160,7 @@ def test_what_the_normally_closed_button_still_gets_wrong():
     assert lever[10] == lever[32] == {"released"} and lever[59] == lever[80] == {"not measured"}
     fives = {ohm: _button_reads(to=(4.97, ohm)) for ohm in (500, 560, 1000, 2190, 2230)}
     assert [ohm for ohm, r in fives.items() if r == {"pressed"}] == [560, 1000, 2190], fives
-    for name in ("docs/hardware/parts.md", "docs/bring-up.md", "docs/superpowers/specs/2026-12-19-wl-xhub-design.md",
+    for name in ("docs/hardware/parts.md", "docs/bring-up.md", "docs/superpowers/specs/2026-12-19-wl-xmultitap-design.md",
                  "docs/asks/button-contact.md"):
         text = " ".join((ROOT / name).read_text(encoding="utf-8").replace("Ω", "ohm").replace("kOhm", "kohm").split())
         for figure in ("330 ohm", "3.3 kohm", "33 to 58 %", "2 kohm", "steady press"):

@@ -192,17 +192,17 @@ wrdata plug_pull.data v(N_MIC1_PRE) v(N_MIC1_HOT) v(N_MIC1_COLD)
 
 
 # ------------------------------------------------------------------------------------------------
-# Shook (design §5.2)
+# Tilt (design §5.2)
 # ------------------------------------------------------------------------------------------------
 
-def test_shook_dc():
+def test_tilt_dc():
     """The buffer's DC gain is 1 within 0.05 % over 0.25-5 V; an open BNC settles to within 5 mV
     of 0 V (the buffer's bias current through the 1 MOhm, plus its offset) (simulation)."""
-    run_ = bench("shook")
-    dc = run_.table("shook_dc")
+    run_ = bench("tilt")
+    dc = run_.table("tilt_dc")
     slope, _ = np.polyfit(dc["v(N_TILT_IN)"], dc["v(N_TILT_BUF)"], 1)
     assert abs(slope - 1) <= 5e-4, f"gain {slope:.6f}"
-    tr = run_.table("shook_open")
+    tr = run_.table("tilt_open")
     t, buf = tr["time"], tr["v(N_TILT_BUF)"]
     assert buf[t < 1e-3].max() > 4.9, "the bench must start from 5 V"
     settled = buf[t >= t[-1] - 10e-3]

@@ -1,11 +1,11 @@
-# The wl-xhub firmware workspace (the plan's Call 1).
+# The wl-xmultitap firmware workspace (the plan's Call 1).
 #
 # Crates join `members` in the task that creates them: Cargo refuses a workspace that names a
-# member which does not exist. The host crates (xhub-link, xhub-core, xhub-sim and xhub-pio) also
+# member which does not exist. The host crates (xmultitap-link, xmultitap-core, xmultitap-sim and xmultitap-pio) also
 # join `default-members`, so a plain `cargo test` never builds a target crate. The stand-in
-# (xhub-standin) joins both: its library is tested on the host, and its binary is the Pico 2's
+# (xmultitap-standin) joins both: its library is tested on the host, and its binary is the Pico 2's
 # firmware only with `--target thumbv8m.main-none-eabihf` (on the host it is an empty program and
-# its target crates are not built). The hub's firmware (xhub-fw, Task 16) joins both as the stand-in
+# its target crates are not built). The hub's firmware (xmultitap-fw, Task 16) joins both as the stand-in
 # does, though the plan said `members` only: so a plain `cargo test` runs its host tests, and its
 # binary is the RP2354A's firmware only with `--target thumbv8m.main-none-eabihf`.
 [workspace]

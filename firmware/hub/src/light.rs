@@ -11,7 +11,7 @@
 
 use crate::bus::{Bus, BusError, Lines};
 use crate::house::opt4001;
-use xhub_core::ambient::{DEFAULT_CONVERSION_FIELD, SensorError};
+use xmultitap_core::ambient::{DEFAULT_CONVERSION_FIELD, SensorError};
 
 /// Turns with no new conversion before the sensor is configured again [call].
 pub const QUIET_TURNS: u8 = 4;
@@ -59,7 +59,7 @@ impl Light {
         match opt4001::decode(u16::from_be_bytes([b[0], b[1]]), u16::from_be_bytes([b[2], b[3]])) {
             Err(e) => Some(Err(e)),
             // All zeros, or the counter where it was: no new conversion. A sensor stuck so goes stale
-            // on its own (`xhub_core::ambient`).
+            // on its own (`xmultitap_core::ambient`).
             Ok((_, _, c)) if b == [0; 4] || self.counter == Some(c) => {
                 self.quiet += 1;
                 self.configured = self.quiet < QUIET_TURNS;

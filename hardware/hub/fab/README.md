@@ -1,4 +1,4 @@
-# wl-xhub main board: the files for PCBWay
+# wl-xmultitap main board: the files for PCBWay
 
 Written by `python3 hardware/gen/gen_fab.py hub` from the committed board and schematic (`--check` says whether
 they are current; `tests/test_fab.py` holds them). **Nothing here has been uploaded, quoted or ordered:

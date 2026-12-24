@@ -1,4 +1,4 @@
-"""Sheet "analog": Tilt (the Shook), joystick X and Y, the lever's position and the two photodiodes, each from its
+"""Sheet "analog": Tilt (the chair-motion sensor, wl-xtilt), joystick X and Y, the lever's position and the two photodiodes, each from its
 connector to its ADC input (design sections 5.2-5.4 and 5.6).
 
     Tilt     BNC -> 1 MOhm to AGND, ESD -> 10 kOhm -> OPA2197 follower -> 1 kOhm / 150 nF (1.06 kHz) -> ADC_TILT
@@ -36,9 +36,9 @@ C0G = {"Dielectric": "C0G", "Tolerance": "5%"}
 BNC = "Connector_Coaxial:BNC_Amphenol_B6252HB-NPP3G-50_Horizontal"
 
 # The values tools/frontend_response.py computes from (tests/test_schematic.py finds them again).
-PULLDOWN = "1M"  # Shook's pull-down (wl-shook), and the joystick's input resistance
+PULLDOWN = "1M"  # Tilt's pull-down (wl-xtilt), and the joystick's input resistance
 SERIES = "10k"  # into each follower: the +-15 V current limit
-SHOOK_R, SHOOK_C = "1k", "150n"  # first order, 1.06 kHz
+TILT_R, TILT_C = "1k", "150n"  # first order, 1.06 kHz
 TIA_RS = "2.2k"  # into each TIA
 TIA_RF, TIA_CF = "180k", "10p"  # wl-sync's 180 kOhm; 10 pF, not 22 (parts.md, "Front ends")
 PD_SK_R, PD_SK_C1, PD_SK_C2 = "3.83k", "3.3n", "1n"  # 22.9 kHz, Q 0.91: lifts 10 kHz +0.24 dB against the board's droop
@@ -88,11 +88,11 @@ def _pins(a: dict[str, str], b: dict[str, str]) -> dict[str, str | None]:
 
 
 def build(s: Sheet) -> None:
-    # Shook and joystick X share one OPA2197; joystick Y and the lever the next.
+    # Tilt and joystick X share one OPA2197; joystick Y and the lever the next.
     _bnc(s, "TILT_IN", "Tilt")
     follower_input(s, "TILT_IN", "TILT_BUF_IN")
-    s.r(SHOOK_R, "TILT_BUF", "ADC_TILT", props={"Tolerance": "1%"})
-    s.c(SHOOK_C, "ADC_TILT", "AGND", C1206, C0G)
+    s.r(TILT_R, "TILT_BUF", "ADC_TILT", props={"Tolerance": "1%"})
+    s.c(TILT_C, "ADC_TILT", "AGND", C1206, C0G)
     _bnc(s, "JOYX_IN", "joystick X")
     follower_input(s, "JOYX_IN", "JOYX_BUF_IN")
     _opamp(s, _pins({"+": "TILT_BUF_IN", "-": "TILT_BUF", "o": "TILT_BUF"},

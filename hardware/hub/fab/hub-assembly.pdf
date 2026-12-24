@@ -15,10 +15,10 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 1190.55 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
 endobj
 6 0 obj
-<< /Length 81850 >>
+<< /Length 81855 >>
 stream
 1 J 1 j
-BT 0.086 0.125 0.180 rg /F2 17.000 Tf 1 0 0 1 51.024 790.866 Tm (wl-xhub main board: assembly drawing) Tj ET
+BT 0.086 0.125 0.180 rg /F2 17.000 Tf 1 0 0 1 51.024 790.866 Tm (wl-xmultitap main board: assembly drawing) Tj ET
 BT 0.333 0.376 0.435 rg /F1 9.000 Tf 1 0 0 1 51.024 771.024 Tm (Drawn from hardware/hub/hub.kicad_pcb by hardware/gen/assembly_drawing.py. Board 258 x 115 mm. Every designator is on sheets 2 to 7, divided at the ticks.) Tj ET
 0.333 0.376 0.435 RG 0.709 w 418.535 258.661 m 418.535 247.323 l S
 0.333 0.376 0.435 RG 0.709 w 772.016 258.661 m 772.016 247.323 l S
@@ -840,10 +840,10 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 1190.55 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
 endobj
 8 0 obj
-<< /Length 22557 >>
+<< /Length 22562 >>
 stream
 1 J 1 j
-BT 0.086 0.125 0.180 rg /F2 12.000 Tf 1 0 0 1 51.024 793.701 Tm (wl-xhub main board, sheet 2 of 7: top left) Tj ET
+BT 0.086 0.125 0.180 rg /F2 12.000 Tf 1 0 0 1 51.024 793.701 Tm (wl-xmultitap main board, sheet 2 of 7: top left) Tj ET
 BT 0.333 0.376 0.435 rg /F1 9.000 Tf 1 0 0 1 595.276 793.701 Tm (Filled pad: cathode, + or pin 1.  BP: bipolar.  Gray: lettered on a neighboring sheet.  Crossed: not fitted.) Tj ET
 q 89.291 36.142 1011.969 729.213 re W n
 0.086 0.125 0.180 RG 0.992 w 168.661 685.984 m 2728.346 685.984 l 2728.346 -454.961 l 168.661 -454.961 l 168.661 685.984 l S
@@ -1072,10 +1072,10 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 1190.55 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 10 0 R >>
 endobj
 10 0 obj
-<< /Length 40150 >>
+<< /Length 40155 >>
 stream
 1 J 1 j
-BT 0.086 0.125 0.180 rg /F2 12.000 Tf 1 0 0 1 51.024 793.701 Tm (wl-xhub main board, sheet 3 of 7: top middle) Tj ET
+BT 0.086 0.125 0.180 rg /F2 12.000 Tf 1 0 0 1 51.024 793.701 Tm (wl-xmultitap main board, sheet 3 of 7: top middle) Tj ET
 BT 0.333 0.376 0.435 rg /F1 9.000 Tf 1 0 0 1 595.276 793.701 Tm (Filled pad: cathode, + or pin 1.  BP: bipolar.  Gray: lettered on a neighboring sheet.  Crossed: not fitted.) Tj ET
 q 89.291 36.142 1011.969 729.213 re W n
 0.086 0.125 0.180 RG 0.992 w -684.567 685.984 m 1875.118 685.984 l 1875.118 -454.961 l -684.567 -454.961 l -684.567 685.984 l S
@@ -1542,10 +1542,10 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 1190.55 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 12 0 R >>
 endobj
 12 0 obj
-<< /Length 26944 >>
+<< /Length 26949 >>
 stream
 1 J 1 j
-BT 0.086 0.125 0.180 rg /F2 12.000 Tf 1 0 0 1 51.024 793.701 Tm (wl-xhub main board, sheet 4 of 7: top right) Tj ET
+BT 0.086 0.125 0.180 rg /F2 12.000 Tf 1 0 0 1 51.024 793.701 Tm (wl-xmultitap main board, sheet 4 of 7: top right) Tj ET
 BT 0.333 0.376 0.435 rg /F1 9.000 Tf 1 0 0 1 595.276 793.701 Tm (Filled pad: cathode, + or pin 1.  BP: bipolar.  Gray: lettered on a neighboring sheet.  Crossed: not fitted.) Tj ET
 q 89.291 36.142 1011.969 729.213 re W n
 0.086 0.125 0.180 RG 0.992 w -1537.795 685.984 m 1021.890 685.984 l 1021.890 -454.961 l -1537.795 -454.961 l -1537.795 685.984 l S
@@ -1830,10 +1830,10 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 1190.55 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 14 0 R >>
 endobj
 14 0 obj
-<< /Length 18388 >>
+<< /Length 18393 >>
 stream
 1 J 1 j
-BT 0.086 0.125 0.180 rg /F2 12.000 Tf 1 0 0 1 51.024 793.701 Tm (wl-xhub main board, sheet 5 of 7: bottom left) Tj ET
+BT 0.086 0.125 0.180 rg /F2 12.000 Tf 1 0 0 1 51.024 793.701 Tm (wl-xmultitap main board, sheet 5 of 7: bottom left) Tj ET
 BT 0.333 0.376 0.435 rg /F1 9.000 Tf 1 0 0 1 595.276 793.701 Tm (Filled pad: cathode, + or pin 1.  BP: bipolar.  Gray: lettered on a neighboring sheet.  Crossed: not fitted.) Tj ET
 q 89.291 36.142 1011.969 729.213 re W n
 0.086 0.125 0.180 RG 0.992 w 168.661 1256.457 m 2728.346 1256.457 l 2728.346 115.512 l 168.661 115.512 l 168.661 1256.457 l S
@@ -2002,10 +2002,10 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 1190.55 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 16 0 R >>
 endobj
 16 0 obj
-<< /Length 18651 >>
+<< /Length 18656 >>
 stream
 1 J 1 j
-BT 0.086 0.125 0.180 rg /F2 12.000 Tf 1 0 0 1 51.024 793.701 Tm (wl-xhub main board, sheet 6 of 7: bottom middle) Tj ET
+BT 0.086 0.125 0.180 rg /F2 12.000 Tf 1 0 0 1 51.024 793.701 Tm (wl-xmultitap main board, sheet 6 of 7: bottom middle) Tj ET
 BT 0.333 0.376 0.435 rg /F1 9.000 Tf 1 0 0 1 595.276 793.701 Tm (Filled pad: cathode, + or pin 1.  BP: bipolar.  Gray: lettered on a neighboring sheet.  Crossed: not fitted.) Tj ET
 q 89.291 36.142 1011.969 729.213 re W n
 0.086 0.125 0.180 RG 0.992 w -684.567 1256.457 m 1875.118 1256.457 l 1875.118 115.512 l -684.567 115.512 l -684.567 1256.457 l S
@@ -2185,10 +2185,10 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 1190.55 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 18 0 R >>
 endobj
 18 0 obj
-<< /Length 34076 >>
+<< /Length 34081 >>
 stream
 1 J 1 j
-BT 0.086 0.125 0.180 rg /F2 12.000 Tf 1 0 0 1 51.024 793.701 Tm (wl-xhub main board, sheet 7 of 7: bottom right) Tj ET
+BT 0.086 0.125 0.180 rg /F2 12.000 Tf 1 0 0 1 51.024 793.701 Tm (wl-xmultitap main board, sheet 7 of 7: bottom right) Tj ET
 BT 0.333 0.376 0.435 rg /F1 9.000 Tf 1 0 0 1 595.276 793.701 Tm (Filled pad: cathode, + or pin 1.  BP: bipolar.  Gray: lettered on a neighboring sheet.  Crossed: not fitted.) Tj ET
 q 89.291 36.142 1011.969 729.213 re W n
 0.086 0.125 0.180 RG 0.992 w -1537.795 1256.457 m 1021.890 1256.457 l 1021.890 115.512 l -1537.795 115.512 l -1537.795 1256.457 l S
@@ -2564,20 +2564,20 @@ xref
 0000000252 00000 n 
 0000000354 00000 n 
 0000000497 00000 n 
-0000082400 00000 n 
-0000082543 00000 n 
-0000105153 00000 n 
-0000105297 00000 n 
-0000145501 00000 n 
-0000145646 00000 n 
-0000172644 00000 n 
-0000172789 00000 n 
-0000191231 00000 n 
-0000191376 00000 n 
-0000210081 00000 n 
-0000210226 00000 n 
+0000082405 00000 n 
+0000082548 00000 n 
+0000105163 00000 n 
+0000105307 00000 n 
+0000145516 00000 n 
+0000145661 00000 n 
+0000172664 00000 n 
+0000172809 00000 n 
+0000191256 00000 n 
+0000191401 00000 n 
+0000210111 00000 n 
+0000210256 00000 n 
 trailer
 << /Size 19 /Root 1 0 R >>
 startxref
-244356
+244391
 %%EOF

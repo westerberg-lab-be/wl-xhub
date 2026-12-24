@@ -31,7 +31,7 @@ HERE = Path(__file__).resolve().parent
 FETCHED = HERE / "models" / "fetched"
 STANDINS = HERE / "standins.lib"
 # A generic client name: no person, no address (the repository's public rule).
-USER_AGENT = "wl-xhub-model-fetch"
+USER_AGENT = "wl-xmultitap-model-fetch"
 
 
 @dataclass(frozen=True)

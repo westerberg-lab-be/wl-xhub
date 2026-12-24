@@ -1,4 +1,4 @@
-//! `xhub-pio`: the hub's PIO programs (design §6, §7, §8.1).
+//! `xmultitap-pio`: the hub's PIO programs (design §6, §7, §8.1).
 //!
 //! Four programs, each in a `.pio` file beside this crate's manifest and assembled at compile
 //! time by `pio`'s `pio_file!`, so the firmware loads exactly the words the host tests run:
@@ -21,7 +21,7 @@
 
 pub mod standin;
 
-use xhub_link::consts::{FRAME_RATE_HZ, LINK_BAUD};
+use xmultitap_link::consts::{FRAME_RATE_HZ, LINK_BAUD};
 
 /// The hub's system clock, 150 MHz (design §6: the instant is quantized to 6.7 ns), from the
 /// RP2350's crystal (design §7). Every PIO cycle count here assumes it.

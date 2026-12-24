@@ -34,10 +34,10 @@
 
 use std::collections::VecDeque;
 
-use xhub_link::command::{Command, encode_command};
-use xhub_link::consts::{CHUNK_FLAG, N_CH, NOT_MEASURED};
-use xhub_link::digital::{Input, read_inputs, unknown_bits};
-use xhub_link::frame::{DataFrame, FrameError, FrameReceiver};
+use xmultitap_link::command::{Command, encode_command};
+use xmultitap_link::consts::{CHUNK_FLAG, N_CH, NOT_MEASURED};
+use xmultitap_link::digital::{Input, read_inputs, unknown_bits};
+use xmultitap_link::frame::{DataFrame, FrameError, FrameReceiver};
 
 use crate::SplitMix;
 

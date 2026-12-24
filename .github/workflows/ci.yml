@@ -2,7 +2,7 @@ name: CI
 
 # The repository's suites, on every push and pull request. The manifest has its own workflow
 # (manifest.yml). Later tasks add to this job: the hub's firmware to the target build (Task 16).
-# KiCad 10.0.5 (Task 12) and ngspice (Task 14) are installed below. XHUB_REQUIRE_TOOLS=1 is set from
+# KiCad 10.0.5 (Task 12) and ngspice (Task 14) are installed below. XMULTITAP_REQUIRE_TOOLS=1 is set from
 # the start, so a marked test that lands before its tool's install fails here rather than skipping.
 
 on:
@@ -28,7 +28,7 @@ jobs:
       # The stand-in's firmware for the Pico 2 (Task 10) and the hub's for its board (Task 16):
       # built, never flashed here. Their target crates are built only for this target.
       - name: Target build
-        run: cargo build --locked --release -p xhub-standin -p xhub-fw --target thumbv8m.main-none-eabihf
+        run: cargo build --locked --release -p xmultitap-standin -p xmultitap-fw --target thumbv8m.main-none-eabihf
 
       - uses: actions/setup-python@v5
         with:
@@ -99,7 +99,7 @@ jobs:
 
       - name: pytest
         env:
-          XHUB_REQUIRE_TOOLS: "1"
+          XMULTITAP_REQUIRE_TOOLS: "1"
           KICAD10_SYMBOL_DIR: /usr/share/kicad/symbols
           KICAD10_FOOTPRINT_DIR: /usr/share/kicad/footprints
         run: pytest -q

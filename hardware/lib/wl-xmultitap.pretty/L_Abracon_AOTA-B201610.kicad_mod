@@ -1,6 +1,6 @@
 (footprint "L_Abracon_AOTA-B201610"
 	(version 20241229)
-	(generator "wl-xhub-gen")
+	(generator "wl-xmultitap-gen")
 	(layer "F.Cu")
 	(descr "Abracon AOTA-B201610S3R3-101-T, 2.0 x 1.6 mm, polarity dot at pad 1; land of Raspberry Pi's RP2350A minimal design R4")
 	(tags "inductor Abracon AOTA RP2350")

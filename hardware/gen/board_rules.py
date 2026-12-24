@@ -71,7 +71,7 @@ CLASSES = {
         # rule (below) can let them in and keep every digital rail out.
         "ASUPPLY": (0.25, 0.15, ["+12V_A", "-12V_A", "+5V_A", "+12V_PH", "MIC1_PH", "MIC2_PH",
                                 "BOOTH_VIN", "BOOTH_5V"]),
-        # The analog signals: the mics', the photodiodes', the joystick's, the lever's and the Shook's
+        # The analog signals: the mics', the photodiodes', the joystick's, the lever's and Tilt's
         # chains from their connectors to the ADC's inputs, and the ADC's own reference and
         # regulator pins. At the Default width; tests/test_layout.py holds this list to the board's
         # nets of those names (ANALOG_SIGNAL_PATTERN there).

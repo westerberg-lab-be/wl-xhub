@@ -1,6 +1,6 @@
 (footprint "HFBR_ST"
 	(version 20241229)
-	(generator "wl-xhub-gen")
+	(generator "wl-xmultitap-gen")
 	(layer "F.Cu")
 	(descr "Broadcom HFBR-x41xTZ threaded ST port, 8 pins 2.54 mm, AV02-0176EN p.10")
 	(tags "fiber optic ST HFBR Broadcom")

@@ -1,7 +1,7 @@
 # Golden files: the hub link, format v1.1
 
-`cases.json` holds byte-exact cases of the fiber link between wl-xhub and wl-sync's board, format
-v1.1, as the design's §8 defines it (`docs/superpowers/specs/2026-12-19-wl-xhub-design.md`, with
+`cases.json` holds byte-exact cases of the fiber link between wl-xmultitap and wl-sync's board, format
+v1.1, as the design's §8 defines it (`docs/superpowers/specs/2026-12-19-wl-xmultitap-design.md`, with
 §8.7, the details agreed with wl-sync on 2026-12-19). Both firmwares must reproduce every case:
 the hub's (`firmware/link/tests/frame.rs` here) and wl-sync's board's, which copies this folder
 at a named commit of this repository.

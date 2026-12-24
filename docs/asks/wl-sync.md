@@ -1,4 +1,4 @@
-# What wl-xhub needs of wl-sync
+# What wl-xmultitap needs of wl-sync
 
 wl-sync's breakout rev B board decodes the hub's link and relays its commands. The link format is the
 design's §8 (format v1.2; v1.1 is frozen as its golden set), its one source; this file lists work and
@@ -6,7 +6,7 @@ agreements, not format. Nothing
 here changes wl-sync: it records what we need, for wl-sync's own planning. Each item is marked
 **Agreed** (with its date), **Asked** (for wl-sync's answer) or **For information**.
 
-Written 2026-12-19, at the build plan's Task 1 (`docs/superpowers/plans/2026-12-19-wl-xhub.md`; its
+Written 2026-12-19, at the build plan's Task 1 (`docs/superpowers/plans/2026-12-19-wl-xmultitap.md`; its
 Calls are numbered there); format v1.2 added at Task 5b, the same day.
 
 ## The work (design §14)
@@ -72,7 +72,7 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
 ## Asked
 
 1. **Unit ID `0xFFFF_FFFF`** (Call 9): sub-slots 2–3 read `0xFFFF_FFFF` when the hub has no valid unit
-   block in flash (absent or failing its CRC); its Shook input is then uncorrected and sub-slot 4
+   block in flash (absent or failing its CRC); its Tilt input is then uncorrected and sub-slot 4
    reads `0xFFFF`. Please pass these through to the CM5 unchanged; wl-xcon shows "unit not set up".
 2. **Charge `0xFF`** (Call 10): sub-slot 9 reads `0xFF` per bay (unknown) until the hub has a measured
    discharge table (test P2); low and critical come from a provisional voltage pair until then.

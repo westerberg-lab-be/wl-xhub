@@ -2,7 +2,7 @@
 	(version 20260206)
 	(generator "kicad-footprint-generator")
 	(layer "F.Cu")
-	(descr "HVSSOP, 8 Pin (https://www.ti.com/lit/ds/symlink/tpa6110a2.pdf); vias in the exposed pad (wl-xhub hub_lib.EP_VIAS)")
+	(descr "HVSSOP, 8 Pin (https://www.ti.com/lit/ds/symlink/tpa6110a2.pdf); vias in the exposed pad (wl-xmultitap hub_lib.EP_VIAS)")
 	(tags "HVSSOP SO")
 	(property "Reference" "REF**"
 		(at 0 -2.45 0)

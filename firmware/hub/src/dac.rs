@@ -14,8 +14,8 @@
 
 use crate::bus::{Bus, Lines};
 use crate::house::mcp4728;
-use xhub_core::hub::PD_NOT_IN_FORCE;
-use xhub_link::slow::Threshold;
+use xmultitap_core::hub::PD_NOT_IN_FORCE;
+use xmultitap_link::slow::Threshold;
 
 /// Between a failed try and the next [call]: at most 100 tries a second, for as long as it fails.
 pub const RETRY_NS: u64 = 10_000_000;

@@ -1,7 +1,7 @@
-# wl-xhub: the booth sensor hub — design
+# wl-xmultitap: the booth sensor hub — design
 
 **Status:** APPROVED by the PI, 2026-12-19 ("Approve, write the plan"). Moved into this repository,
-wl-xhub, the same day; the build plan is `docs/superpowers/plans/2026-12-19-wl-xhub.md`.
+then named wl-xhub, the same day; the build plan is `docs/superpowers/plans/2026-12-19-wl-xmultitap.md`.
 **Amended 2026-12-19:** two monkey inputs, a lever and a button (the PI's decision, relayed by
 wl-sync), and with them link format v1.2 (§5.6, §8.8), agreed with wl-sync the same day.
 **Amended again 2026-12-19, before v1.2 was built:** the lever is a position sensor with a pressed
@@ -57,7 +57,7 @@ out, clock from outside (Brain Products BrainAmp MR with its SyncBox; TDT PZ5. M
 
 **Goals**
 - Eight channels, all at the full frame rate (50,000 frames/s), all sampled at one instant per frame:
-  mic 1, mic 2, Shook, joystick X, joystick Y, photodiode 1 waveform, photodiode 2 waveform, ambient
+  mic 1, mic 2, Tilt, joystick X, joystick Y, photodiode 1 waveform, photodiode 2 waveform, ambient
   light (PI, 2026-12-19).
 - Two monkey inputs in the booth, a **lever** and a **button**, on a booth connector each, each sent as
   one bit per frame with its own "not measured" bit (PI, 2026-12-19, via wl-sync; §5.6, §8.8). The
@@ -86,21 +86,21 @@ out, clock from outside (Brain Products BrainAmp MR with its SyncBox; TDT PZ5. M
 
 - **Inside the shielded booth, on battery.** Sony NP-F-type packs, port-less, or with nothing ever
   plugged into a seated pack's port: a USB cable bonds the pack's negative to the cable's ground
-  (wl-xshook's grounding note).
+  (wl-xtilt's grounding note).
 - **The sync box's side is settled** (wl-sync amendment 2 and its rev B checks, 2026-12-19): eight
   TI DAC81404 channels at ±5 V; on link loss every channel is driven to the **−5.0 V sentinel**
   within 5 ms by hardware; real samples are clamped to ≥ −4.75 V; any reading ≤ −4.90 V means **not
   measured**. The board's firmware runs on an RP2354A and decodes the link in PIO.
 - **Reconstruction on the board** (Sync, 2026-12-19, rev B netlist; the link format is unchanged by
   it): firmware 2× interpolation, so the DACs update at 100 kS/s and images sit at 100 kHz ± f; a
-  2-pole reconstruction filter added on each channel that has none today (Shook, joystick and
+  2-pole reconstruction filter added on each channel that has none today (Tilt, joystick and
   ambient pass through an INA105 with no filter); PD1 and PD2 keep their 14.6 kHz pole, with a check
   on whether they need a second; the mics keep their 20 kHz filters. The NI scans each channel at
   60,000 S/s (the PI's choice; 16 × 60 k = 0.96 MS/s). Bandwidths given to Sync:
 
   | Channel | Bandwidth |
   |---|---|
-  | Shook | ~10 Hz (DC levels matter) |
+  | Tilt | ~10 Hz (DC levels matter) |
   | Joystick | 100 Hz (200 Hz edge) |
   | Ambient | ≤ 50 Hz |
   | PD waveforms | ~10 kHz |
@@ -116,7 +116,7 @@ out, clock from outside (Brain Products BrainAmp MR with its SyncBox; TDT PZ5. M
 - **Output polarity on three channels** (wl-sync): PD1, PD2 and ambient are unipolar positive
   (0 V and up), so −5.0 V is never a real reading on them. The joystick and the lever's position
   also stay above −4.75 V.
-- **Shook's contract** (wl-xshook interface note at 649a59d): 0 V dead, 0.125 V swap marker,
+- **Tilt's contract** (wl-xtilt interface note at 649a59d): 0 V dead, 0.125 V swap marker,
   ≥ 0.250 V live, thresholds near 62 and 187 mV; a pulled cable must read dead.
 - **Licenses** (PI: "wl-xhub, public"): code Apache-2.0, board CERN-OHL-P.
 - **Units:** boards from PCBWay, 5 made with 1 assembled (lab standard). The first assembled hub is
@@ -178,18 +178,18 @@ phantom feed and its sense").
   - **phantom current sense per mic [call]:** a mic drawing far below 4.8 mA (absent or open) makes
     that channel "not measured" (§11), and the current is reported in the slow word.
 
-### 5.2 Shook (BNC)
-- **Required (wl-xshook):** range 0.250 V rest to 5.000 V full scale; three levels survive end to
-  end; Shook's output clamps to +5.5 V; only a ~1 MΩ receiver has been checked in its simulations.
+### 5.2 Tilt (BNC)
+- **Required (wl-xtilt):** range 0.250 V rest to 5.000 V full scale; three levels survive end to
+  end; Tilt's output clamps to +5.5 V; only a ~1 MΩ receiver has been checked in its simulations.
 - **[call] A unity-gain precision buffer** behind the BNC, so the 1 MΩ pull-down below is the only
-  load the Shook sees, as in its checked case. (The ADC's own 1 MΩ input in parallel would halve it.)
+  load Tilt sees, as in its checked case. (The ADC's own 1 MΩ input in parallel would halve it.)
 - **Must:** a 1 MΩ pull-down from the input to hub analog ground, so an unplugged or broken cable
-  reads 0 V, dead, never live (wl-xshook).
+  reads 0 V, dead, never live (wl-xtilt).
 - **DC accuracy:** the swap-marker window is ±25 mV and the booth-fiber survey set ≤ ~5 mV end to
   end. **[call]** The hub calibrates its own offset and gain per unit (constants in flash, two points,
   0.125 V and 4.000 V) so the sent code matches the voltage at the BNC to ≤ 2 mV; the board calibrates
-  its DAC. Anti-alias: a first-order low-pass near 1 kHz **[call]** (Shook's content is ~10 Hz).
-- A Shook pack swap and a hub pack swap are independent; the hub's packs obey Shook's port rule.
+  its DAC. Anti-alias: a first-order low-pass near 1 kHz **[call]** (Tilt's content is ~10 Hz).
+- A Tilt pack swap and a hub pack swap are independent; the hub's packs obey Tilt's port rule.
 
 ### 5.3 Joystick X and Y (BNC)
 - **[call] BNC analog inputs only.** The joystick brings its own battery, as wl-sync's breakout
@@ -289,7 +289,7 @@ phantom feed and its sense").
   position as **channel 8** and derives the pressed bit (digital word bit 0) from it. **The button**
   is a plain switch (bits 1 and 9).
 - **The ADC input is free.** The ADS8588S has eight inputs (§6). Seven carry analog channels: mic 1,
-  mic 2, Shook, joystick X and Y, and the two photodiode waveforms. Channel 7, ambient light, comes
+  mic 2, Tilt, joystick X and Y, and the two photodiode waveforms. Channel 7, ambient light, comes
   from the OPT4001 over I²C (§5.5), not from the ADC. So the eighth input is free, and the lever's
   position takes it. With it, every ADC input is used, and later channels come through the expansion
   header (§10).
@@ -394,7 +394,7 @@ phantom feed and its sense").
   test A1. *Read since (Task 12, SBAS642A):* the on-chip filter is third-order Butterworth, 16 kHz
   typical on ±5 V with no limits given, −6.8 dB at 20 kHz (ARITH); the A1 budget is in
   `docs/hardware/parts.md`. Alternative: the Analog Devices AD7606 family (UNVERIFIED; its page did not answer
-  2026-12-19). All channels use the ±5 V range. Its eight inputs: mic 1, mic 2, Shook, joystick X and
+  2026-12-19). All channels use the ±5 V range. Its eight inputs: mic 1, mic 2, Tilt, joystick X and
   Y, the PD1 and PD2 waveforms, and the lever's position (§5.6); ambient light is digital (§5.5), so
   no input is spare.
 - **Decided (PI, 2026-12-19, XH-020): the mics stay on the ADS8588S's ±5 V range, and the mic FIR
@@ -499,7 +499,7 @@ after L1, XH-008). Every time below is a TARGET.
 | 0 | `0xA5` sync |
 | 1 | `seq`: bits 7..2 = hub's 6-bit frame counter (selects the slow-word sub-slot); bits 1..0 = `frame_lo` of the tick answered |
 | 2 | **`n_ch`** in bits 4..0: number of 16-bit channel words that follow. **8 in v1.1, 9 in v1.2;** the board accepts 8 ≤ n_ch ≤ 16. **v1.2:** bits 7..6 the layout flag (below), bit 5 zero |
-| 3 … 2+2·n_ch | channels, 16-bit two's complement, little-endian, fixed order: 0 mic 1, 1 mic 2, 2 Shook, 3 joystick X, 4 joystick Y, 5 PD1 waveform, 6 PD2 waveform, 7 ambient, **8 lever position (v1.2, §5.6)** |
+| 3 … 2+2·n_ch | channels, 16-bit two's complement, little-endian, fixed order: 0 mic 1, 1 mic 2, 2 Tilt, 3 joystick X, 4 joystick Y, 5 PD1 waveform, 6 PD2 waveform, 7 ambient, **8 lever position (v1.2, §5.6)** |
 | next 2 | the slow word (§8.4), little-endian |
 | next 2 | **v1.2:** the digital word (§8.8), little-endian |
 | last 2 | **CRC-16/IBM-3740** (also called CRC-16/CCITT-FALSE: polynomial 0x1021, init 0xFFFF; §8.7), little-endian, over every byte from 1 to the one before it |
@@ -773,7 +773,7 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
   The two inputs debounce independently.
 - **The lockout** is a unit-block constant **[call]** in units of 0.1 ms: 0 in the block means the
   default, **5.0 ms** (N = 250 frames, ARITH: 5.0 ms / 20 µs); the hub accepts 1 to 1000 (0.1 ms to
-  100 ms), and a block holding another value is not valid, as with implausible Shook points (plan
+  100 ms), and a block holding another value is not valid, as with implausible Tilt points (plan
   Task 8). The lockout in force goes out in **slow-word sub-slot 17** (§8.4, §8.7), the first free
   sub-slot, in the same units, never 0. In the 12.5 MBd fallback the lockout is the same time, and
   ends at the first frame carrying the digital word at or after its end (§8.3).
@@ -859,7 +859,7 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
   screen.**
 - **[call] The wall crossing** is chosen at the first install: either continuous fiber through a
   waveguide tube (no break in the run) or a bulkhead coupler at the wall (adds a coupler's loss).
-  Either way test L1 checks the link as installed. Connectors on one face: 2 × XLR female (mics), 5 × BNC (Shook, joystick X,
+  Either way test L1 checks the link as installed. Connectors on one face: 2 × XLR female (mics), 5 × BNC (Tilt, joystick X,
   joystick Y, PD1, PD2), one locking connector for the ambient sensor cable, two locking booth
   sockets, one for the lever and one for the button (§5.6), 2 Versatile Link ports,
   2 ST ports; the two NP-F bays reachable without moving the box.
@@ -876,10 +876,10 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
 
 **Grounding.** The hub floats: batteries and fiber only. **[call]** One star point at the ADC's
 ground; every input's return (XLR pin 1, BNC shells, the ambient sensor's ground) and the case meet
-there. The Shook's analog ground becomes the hub's through its BNC shell, as wl-xshook (formerly
+there. Tilt's analog ground becomes the hub's through its BNC shell, as wl-xtilt (formerly
 wl-shook) expects. A stud on the case allows one strap to the booth's grounding scheme; it is left open
-by default. **Fitting the strap would also end Shook's floating ground,** through that BNC shell, so
-test B2 (neural recording noise with and without it) is judged with Shook connected, and whether to
+by default. **Fitting the strap would also end Tilt's floating ground,** through that BNC shell, so
+test B2 (neural recording noise with and without it) is judged with Tilt connected, and whether to
 fit the strap is a decision for the PI.
 
 **The board's planes** (the PI's ruling of 2026-12-19, "Go straight to 6 layers"; Task 15c). The hub is
@@ -904,7 +904,7 @@ the power being the fills (Task 15d).
 | I²C line held low, or a part on it stuck | `0x8000` on ch 7, reason 2; the bus is freed when the line lets go. Thresholds already set stay; from power-up they are never set, and read `0x8000` in sub-slots 11–12 | AMB ≤ −4.90 V; no restart |
 | Threshold DAC silent or holding another value | nothing on the channels; `0x8000` in sub-slot 11 or 12 (§8.5); retried | the PD edges are not to be trusted; the waveforms are |
 | Bad ticks from the clock fiber | no frame for each tick refused; thresholds kept (§7) | lost ticks counted |
-| Shook unplugged | pull-down: 0 V | Shook 0 V = dead (its own contract, not "not measured") |
+| Tilt unplugged | pull-down: 0 V | Tilt 0 V = dead (its own contract, not "not measured") |
 | PD edge fiber dead or pulled | nothing (the waveform is still sent) | no onset (missing, never wrong); "edge line dead" from the board's cross-check (§5.4) |
 | One pack low or removed | continues on the other; warns | slow word; console warning |
 | Both packs critical | continues to lockout, then dies | as "hub dead", after the console's warnings |
@@ -917,10 +917,10 @@ the power being the fills (Task 15d).
 | The button's contact closing badly, or its wire on the lever's position wire or 5 V, by damage to both cables or liquid inside the case; or its open socket wet (§5.6, "Not covered") | bit 1 set, bit 9 clear | pressed: **a press that nobody made**, not flagged; steady, from a bad contact |
 
 **With the hub or a fiber down, the chair reads still.** wl-sync's board drives its motion comparator
-from the Shook's channel, and the −5.0 V sentinel is below any stillness threshold, so the comparator
+from Tilt's channel, and the −5.0 V sentinel is below any stillness threshold, so the comparator
 reports a still chair and does not gate the task. The record shows the level; during the session the
 only live sign is the console's "not measured" warning (§12; wl-xcon tracks its side as XC-893;
-wl-xshook's interface note at `431b0ed`).
+wl-xtilt's interface note at `431b0ed`).
 
 Reason codes **[call]**: 1 sensor absent, 2 sensor fault, 3 stale reading, 4 ADC fault, 5 self-check,
 6 phantom fault; others reserved.
@@ -950,7 +950,7 @@ Results go under the repository's `docs/measurements/`, each from a script in `t
      against the ×34 gain he chose).
    - **A2 Mic gain and band:** ×34 within ±2 %; 20 Hz–20 kHz flat within ±0.5 dB; tones 30–100 kHz
      ≥ 60 dB down **[call]**; clean clipping at ±5 V.
-   - **A3 Shook DC accuracy.** A calibrated source at the BNC at 0.000, 0.125, 0.250, 1.000, 4.000 and
+   - **A3 Tilt DC accuracy.** A calibrated source at the BNC at 0.000, 0.125, 0.250, 1.000, 4.000 and
      5.000 V: error ≤ 2 mV at the link, ≤ 5 mV at the NI; an open BNC reads ≤ 5 mV; the 0 / 0.125 /
      ≥ 0.250 V levels classify correctly through the comparator thresholds.
    - **A4 Photodiodes:** waveform scale; edge delay from an LED step to the board's receiver over
@@ -990,7 +990,7 @@ Results go under the repository's `docs/measurements/`, each from a script in `t
 4. **Power:** **P1** 100 hot swaps under load, no reset, no lost frame; **P2** a full discharge per
    pack type: runtime and the voltage-to-charge table.
 5. **In the booth:** **B1** mic noise in situ, hub audible or not; **B2** grounding strap open versus
-   closed against the neural recording's noise, with Shook connected (§11; fitting it is the PI's
+   closed against the neural recording's noise, with Tilt connected (§11; fitting it is the PI's
    decision); **B3** a full session's record read by wl-xpreproc.
 
 ## 14. What other repositories must do
@@ -1012,10 +1012,10 @@ Results go under the repository's `docs/measurements/`, each from a script in `t
   console items of §12; the hub's unit ID, firmware, delays and thresholds in force written into the
   session record; and online, **any hub channel ≤ −4.90 V is "not measured"**: a not-measured
   joystick or lever position must never read as full deflection or rest, and a not-measured
-  photodiode or Shook channel must not read as dark or dead; a button at its not-measured level must
+  photodiode or Tilt channel must not read as dark or dead; a button at its not-measured level must
   not read as released. The session-start flash check (XC-644)
   covers dead edge fibers.
-- **wl-xshook** (done 2026-12-23 at `431b0ed`)**:** its owner rewrites the interface note for the hub (input load, pull-down, the −5.0 V
+- **wl-xtilt** (done 2026-12-23 at `431b0ed`)**:** its owner rewrites the interface note for the hub (input load, pull-down, the −5.0 V
   "not measured" case, distinct from 0 V dead).
 - **wl-xpreproc:** read ≤ −4.90 V as not measured per channel, the lever's position included;
   apply the ambient log scale (§5.5);

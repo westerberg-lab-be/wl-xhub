@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 RUNBOOK = (ROOT / "docs/bring-up.md").read_text(encoding="utf-8")
 BACKLOG = (ROOT / "docs/backlog.md").read_text(encoding="utf-8")
-DESIGN = (ROOT / "docs/superpowers/specs/2026-12-19-wl-xhub-design.md").read_text(encoding="utf-8")
+DESIGN = (ROOT / "docs/superpowers/specs/2026-12-19-wl-xmultitap-design.md").read_text(encoding="utf-8")
 CASE = (ROOT / "docs/superpowers/specs/2026-12-20-hub-case-design.md").read_text(encoding="utf-8")
 PARTS = (ROOT / "docs/hardware/parts.md").read_text(encoding="utf-8")
 

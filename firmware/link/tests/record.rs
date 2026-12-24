@@ -1,11 +1,11 @@
-//! The stand-in's record format (`xhub_link::record`), against the golden cases the Python tool
+//! The stand-in's record format (`xmultitap_link::record`), against the golden cases the Python tool
 //! writes (`tests/fixtures/standin-records.json`, by `tools/standin.py fixture`): Rust and Python
 //! must agree on every byte, both ways, and refuse the same bad records.
 
 use serde_json::Value;
-use xhub_link::consts::FRAME_MAX;
-use xhub_link::frame::FrameError;
-use xhub_link::record::{
+use xmultitap_link::consts::FRAME_MAX;
+use xmultitap_link::frame::FrameError;
+use xmultitap_link::record::{
     BadFrame, CHUNKS_MAX, Capture, PAYLOAD_MAX, RECORD_MAX, RECORD_SYNC, Record, RecordError, RecordReceiver,
     SAMPLES_DATA_MAX, SAMPLES_FRAMES_MAX, SAMPLES_HEADER, WHOLE_FRAMES, WORD_DIGITAL, WORD_SLOW, decode_record,
     encode_record,

@@ -1,17 +1,17 @@
 //! The bench stand-in (design §13 stage 2; plan Task 10): a Pico 2 that plays wl-sync's board on
 //! the bench. It sends the hub ticks at 50 kHz from its own crystal, with commands the PC queues;
 //! receives the hub's frames at 25 MBd; stamps the photodiode edge lines; and streams a record of
-//! each over USB (`xhub_link::record`; `tools/standin.py` reads them).
+//! each over USB (`xmultitap_link::record`; `tools/standin.py` reads them).
 //!
 //! This library is everything between the PIO FIFOs and the USB, and runs on the host in
 //! `tests/standin.rs`; `src/main.rs` is the Pico 2's glue around it. The PIO programs are in
-//! `xhub_pio::standin`, proved on the interpreter (`tests/test_standin_pio.py`). Nothing here has
+//! `xmultitap_pio::standin`, proved on the interpreter (`tests/test_standin_pio.py`). Nothing here has
 //! run on a Pico 2.
 //!
 //! What the stand-in can send: a FRAME record of a 27-byte frame is 40 bytes, so a record for
 //! every frame at 50,000 a second is 2.0 MB/s, more than the Pico 2's Full Speed USB carries
 //! (12 Mb/s, RP2350 data sheet §12.7.1) (ARITH). So a bench test names the part of each frame it
-//! reads with a CAPTURE record (`xhub_link::record::Capture`; `tools/standin.py`'s `SUBSETS`), and
+//! reads with a CAPTURE record (`xmultitap_link::record::Capture`; `tools/standin.py`'s `SUBSETS`), and
 //! the stand-in sends SAMPLES records of consecutive frames with only that part: the two mics'
 //! samples and the slow word take 323 kB/s (ARITH, `tools/standin.py`'s `subset_rate`). Records that still do not
 //! fit the ring are not sent, and a LOST record counts them before the next record that is.
@@ -22,14 +22,14 @@ pub mod edges;
 pub mod ring;
 pub mod ticks;
 
-use xhub_link::consts::{FRAME_MAX, N_CH_MAX, SYNC};
-use xhub_link::crc::crc16;
-use xhub_link::frame::{DataFrame, FrameReceiver};
-use xhub_link::record::{
+use xmultitap_link::consts::{FRAME_MAX, N_CH_MAX, SYNC};
+use xmultitap_link::crc::crc16;
+use xmultitap_link::frame::{DataFrame, FrameReceiver};
+use xmultitap_link::record::{
     BadFrame, Capture, EDGE_LINES, RECORD_MAX, Record, RecordReceiver, SAMPLES_DATA_MAX, WORD_DIGITAL, WORD_SLOW,
     encode_record, next_seq,
 };
-use xhub_pio::standin::TICK_PERIOD_CYCLES;
+use xmultitap_pio::standin::TICK_PERIOD_CYCLES;
 
 use edges::{EdgeMerge, Machine};
 use ring::Ring;

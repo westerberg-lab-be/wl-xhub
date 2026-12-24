@@ -1,14 +1,14 @@
 [package]
-name = "xhub-core"
+name = "xmultitap-core"
 version = "0.1.0"
-description = "The hub's channel values (design sections 5, 6, 8.3, 9 and 11): the wire value of each sample with its clamp, clip flag and not-measured reason, the ambient scale, the Shook calibration, the phantom judgment, the unit block, the mic decimator, the battery bays' charge and warnings, the link's states and the hub's frame builder (design section 8)"
+description = "The hub's channel values (design sections 5, 6, 8.3, 9 and 11): the wire value of each sample with its clamp, clip flag and not-measured reason, the ambient scale, the Tilt calibration, the phantom judgment, the unit block, the mic decimator, the battery bays' charge and warnings, the link's states and the hub's frame builder (design section 8)"
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
 # The link's constants (the sentinel, the clamp) and its CRC-16, which also guards the unit block.
-xhub-link = { path = "../link" }
+xmultitap-link = { path = "../link" }
 # log10 and round for the ambient scale (design §5.5): this crate is no_std, so f32's own
 # methods are not there. Pure Rust, no dependencies of its own; MIT (docs/dependencies.md).
 libm = "0.2"

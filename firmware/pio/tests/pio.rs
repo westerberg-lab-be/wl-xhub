@@ -1,8 +1,8 @@
 //! The PIO crate's constants and programs, on the host. What the programs do, cycle by cycle, is
 //! `tests/test_pio.py`'s, on the interpreter.
 
-use xhub_link::consts::LINK_BAUD;
-use xhub_pio::{
+use xmultitap_link::consts::LINK_BAUD;
+use xmultitap_pio::{
     ADC_BUSY_INDEX, ADC_LEVELS_COUNT, CONVST_DELAY_CYCLES, CYCLES_PER_BIT, LINK_DIVIDER,
     SYS_CYCLES_PER_FRAME, adc, adc_split, link_tx, pio_divider, programs, sample_timer,
     sample_timer_config, tick_rx,

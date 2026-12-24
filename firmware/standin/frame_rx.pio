@@ -1,7 +1,7 @@
 ; The stand-in's frame receiver (design §8.3, §13 stage 2): the bytes of the hub's data frames,
 ; 8N1, LSB first, light = 1, at LINK_BAUD. One state machine. It is the hub's tick_rx without
 ; CONVST: the same timing from each start edge, so it resyncs on every start bit and runs no free
-; bit clock. The firmware joins the bytes into frames with xhub_link's FrameReceiver.
+; bit clock. The firmware joins the bytes into frames with xmultitap_link's FrameReceiver.
 ;
 ; Configuration:
 ;   clock divider  pio_divider(LINK_BAUD): 6 state-machine cycles a bit;

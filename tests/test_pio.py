@@ -39,7 +39,7 @@ def _pio_words(*args):
     cargo = shutil.which("cargo")
     assert cargo, "cargo is not on PATH: these tests run the words firmware/pio assembles"
     proc = subprocess.run(
-        [cargo, "run", "--quiet", "--locked", "-p", "xhub-pio", "--bin", "pio_words", "--", *args],
+        [cargo, "run", "--quiet", "--locked", "-p", "xmultitap-pio", "--bin", "pio_words", "--", *args],
         capture_output=True, text=True, cwd=ROOT, timeout=900,
     )
     assert proc.returncode == 0, proc.stderr
@@ -482,7 +482,7 @@ def records(sm, config):
 
 def split(word):
     """A data word as (DOUTA's result, DOUTB's result), each a signed 16-bit code; the Rust's
-    xhub_pio::adc_split, written again from adc.pio's comment."""
+    xmultitap_pio::adc_split, written again from adc.pio's comment."""
     a = b = 0
     for i in range(16):
         a |= ((word >> (2 * i)) & 1) << (15 - i)
@@ -623,13 +623,13 @@ def test_booth_pins_read_at_the_sample_instant(programs, config, corner):
 # --- The hub firmware's pins (Task 16) ------------------------------------------------------------
 
 def _check_hub_fw(pinmap, tmp_path):
-    """`cargo check -p xhub-fw` with `pinmap` (text) as the pin map; its result."""
+    """`cargo check -p xmultitap-fw` with `pinmap` (text) as the pin map; its result."""
     cargo = shutil.which("cargo")
     assert cargo, "cargo is not on PATH: this test builds the hub firmware against altered pin maps"
     path = tmp_path / "pinmap.toml"
     path.write_text(pinmap)
-    env = dict(os.environ, XHUB_PINMAP=str(path))
-    return subprocess.run([cargo, "check", "--quiet", "--locked", "-p", "xhub-fw"],
+    env = dict(os.environ, XMULTITAP_PINMAP=str(path))
+    return subprocess.run([cargo, "check", "--quiet", "--locked", "-p", "xmultitap-fw"],
                           capture_output=True, text=True, cwd=ROOT, env=env, timeout=900)
 
 

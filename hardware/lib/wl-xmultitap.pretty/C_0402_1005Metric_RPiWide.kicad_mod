@@ -1,6 +1,6 @@
 (footprint "C_0402_1005Metric_RPiWide"
 	(version 20241229)
-	(generator "wl-xhub-gen")
+	(generator "wl-xmultitap-gen")
 	(layer "F.Cu")
 	(descr "0402 capacitor, the wide-gap land of Raspberry Pi's RP2350A minimal design R4 (generic_capc1005x50_wide)")
 	(tags "capacitor 0402 RP2350")

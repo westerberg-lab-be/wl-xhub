@@ -284,7 +284,7 @@ def pages(items, outline, holes) -> tuple[list[Page], list[dict[str, tuple]]]:
     tw, th = (x1 - x0) / TILES[0], (y1 - y0) / TILES[1]
     out, lettered = [], []
     first = Page()
-    first.text(18, 18, "wl-xhub main board: assembly drawing", 17, bold=True)
+    first.text(18, 18, "wl-xmultitap main board: assembly drawing", 17, bold=True)
     first.text(18, 25, "Drawn from hardware/hub/hub.kicad_pcb by hardware/gen/assembly_drawing.py. "
                f"Board {x1 - x0:g} x {y1 - y0:g} mm. Every designator is on sheets 2 to {1 + TILES[0] * TILES[1]}, divided at the ticks.", 9, GRAY)
     at = ((PAGE[0] - (x1 - x0) * OVERVIEW) / 2, 38.0)
@@ -324,7 +324,7 @@ def pages(items, outline, holes) -> tuple[list[Page], list[dict[str, tuple]]]:
             page = Page()
             at = ((PAGE[0] - (tw + 2 * SPILL) * SCALE) / 2, 27.0)
             n = 2 + row * TILES[0] + col
-            page.text(18, 17, f"wl-xhub main board, sheet {n} of {1 + TILES[0] * TILES[1]}: "
+            page.text(18, 17, f"wl-xmultitap main board, sheet {n} of {1 + TILES[0] * TILES[1]}: "
                       f"{('top', 'bottom')[row]} {('left', 'middle', 'right')[col]}", 12, bold=True)
             page.text(210, 17, "Filled pad: cathode, + or pin 1.  BP: bipolar.  Gray: lettered on a neighboring sheet.  Crossed: not fitted.", 9, GRAY)
             draw(page, items, outline, holes, clip[:2], at, SCALE, {p.ref for p in mine}, clip)

@@ -1,9 +1,9 @@
-"""A3, Shook DC accuracy (design §13 stage 2): a calibrated source at the Shook BNC at 0.000,
+"""A3, Tilt DC accuracy (design §13 stage 2): a calibrated source at the Tilt BNC at 0.000,
 0.125, 0.250, 1.000, 4.000 and 5.000 V reads within 2 mV at the link; an open BNC reads within
 5 mV; and the 0 / 0.125 / ≥ 0.250 V levels classify correctly through the comparator thresholds,
 62 and 187 mV (plan Task 11).
 
-The stand-in records with `tools/standin.py record --test a3` (the Shook channel only). A steps
+The stand-in records with `tools/standin.py record --test a3` (the Tilt channel only). A steps
 file (JSON) says what was applied when, in seconds from the run's first frame:
 
     {"steps": [{"from_s": 0.5, "to_s": 1.5, "volts": 0.125}, ..., {"from_s": 9, "to_s": 10, "open": true}]}
@@ -31,7 +31,7 @@ LINK_ERR_V = 0.002  # §13 A3 (and §5.2), at the link
 OPEN_V = 0.005  # §13 A3, an open BNC
 THRESHOLDS_V = (0.062, 0.187)  # plan Task 11's test_a3_levels_classify
 MIN_STEP_S = 0.1  # UNVERIFIED: the builder's call
-SHOOK = 2
+TILT = 2
 
 
 def level(volts: float) -> str:
@@ -42,7 +42,7 @@ def level(volts: float) -> str:
 
 
 def analyze(path, steps_path) -> bench.Outcome:
-    run = bench.load_unbroken(path, MIN_STEP_S, "one step", channels=(SHOOK,))
+    run = bench.load_unbroken(path, MIN_STEP_S, "one step", channels=(TILT,))
     try:
         steps = json.loads(Path(steps_path).read_text(encoding="utf-8"))["steps"]
     except (OSError, ValueError, KeyError) as e:
@@ -53,11 +53,11 @@ def analyze(path, steps_path) -> bench.Outcome:
         raise bench.Refused("the steps lack " + ", ".join(absent + ([] if any(s.get("open") for s in steps)
                                                                      else ["an open BNC"])) + " (§13 A3)")
     lines, failures, values = [f"{run.frames} frames, {run.seconds:.3f} s, unbroken"], [], {"steps": []}
-    x = run.channels[SHOOK].astype(np.int32)
+    x = run.channels[TILT].astype(np.int32)
     for s in steps:
         rows = bench.segment(run, s["from_s"], s["to_s"], MIN_STEP_S, f"step {s}")
         if np.any(x[rows] == bench.NOT_MEASURED):
-            raise bench.Refused(f"the Shook channel is not measured during step {s}")
+            raise bench.Refused(f"the Tilt channel is not measured during step {s}")
         v = float(np.mean(x[rows])) * bench.CODE_V
         if s.get("open"):
             ok = abs(v) <= OPEN_V
@@ -88,7 +88,7 @@ def main(argv=None) -> int:
     ap = bench.parser(__doc__)
     ap.add_argument("--steps", required=True, help="the steps file (JSON, see the description)")
     a = ap.parse_args(argv)
-    return bench.finish(Path(__file__).name, "a3", "Shook DC accuracy", "§13 A3", a, [a.recording, a.steps],
+    return bench.finish(Path(__file__).name, "a3", "Tilt DC accuracy", "§13 A3", a, [a.recording, a.steps],
                         lambda: analyze(a.recording, a.steps))
 
 

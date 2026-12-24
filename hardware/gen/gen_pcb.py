@@ -4,7 +4,7 @@ on the net the schematic gives it, so the board cannot disagree with the schemat
 
     python3 hardware/gen/gen_pcb.py hub --out PLACED.kicad_pcb     # one board, placed (route_pcb.py routes it)
 
-The placement is code, as wl-shook's and wl-sync's are: the panel parts and the ICs at the places
+The placement is code, as wl-xtilt's and wl-sync's are: the panel parts and the ICs at the places
 written here (the floor plan, below), and every other part put by `Placer`, which takes the parts one
 at a time, most-connected first, and puts each at the free spot of its block nearest the pads it
 joins. Two runs give the same board byte for byte. route_pcb.py routes what this places and writes
@@ -341,7 +341,7 @@ NAME_LINE = {
 
 def write_board(name: str, comps: dict[str, Comp], at: dict, width: float, height: float, layers: int,
                 stackup: str, zones: list[tuple[str, str, list, str]], copper=None) -> str:
-    kp.seed_uuids(f"wl-xhub/{name}")
+    kp.seed_uuids(f"wl-xhub/{name}")  # the old name stays in the uuid seeds: hub_common._prefix
     # kicad_pcb.py (wl-sync's, copied unchanged) writes two- and four-layer boards; a six-layer one is
     # its four-layer file with In3.Cu and In4.Cu declared (six_layers()).
     b = kp.Board(project=name, width=width, height=height, sch_filename=f"{name}.kicad_sch",

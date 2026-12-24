@@ -1,6 +1,6 @@
 (footprint "C_Wurth_WCAP-ASNP_6.3x5.5"
 	(version 20241229)
-	(generator "wl-xhub-gen")
+	(generator "wl-xmultitap-gen")
 	(layer "F.Cu")
 	(descr "Wurth WCAP-ASNP bipolar aluminum electrolytic, 6.3 x 5.5 mm, the land of 865250543005's data sheet (rev 002.000, 2022-06-03) p.1")
 	(tags "capacitor electrolytic bipolar")

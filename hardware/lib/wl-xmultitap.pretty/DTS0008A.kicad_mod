@@ -1,6 +1,6 @@
 (footprint "DTS0008A"
 	(version 20241229)
-	(generator "wl-xhub-gen")
+	(generator "wl-xmultitap-gen")
 	(layer "F.Cu")
 	(descr "TI DTS0008A (SOT-5X3, 8 pins, 0.5 mm), the land pattern example of SBOS993A p.49")
 	(tags "SOT-5X3 DTS OPT4001")

@@ -46,7 +46,7 @@
 //! why, with a and b (0 where unused): 1 no sync, 2 short, 3 bad layout (a = byte 2), 4 bad n_ch
 //! (a = n_ch), 5 bad CRC (a = got, b = want), each as `FrameError`; 6 a byte whose stop bit was dark
 //! (a = the byte), which the receiver drops. An EDGE's cycle is the cycle the transition arrived at
-//! the pin (`xhub_pio::standin`). A SAMPLES record's frame `i` (from 0) is the `i`-th after its
+//! the pin (`xmultitap_pio::standin`). A SAMPLES record's frame `i` (from 0) is the `i`-th after its
 //! first: byte 1 stepped `i` times by [`next_seq`] (the counter and `frame_lo` each one on, §8.3),
 //! its tick `i` periods after the record's. A chunk in COMMAND or SEND has its command flag (bit 5) set and
 //! bits 7..6 clear (§8.2, §8.5). LOST counts since the last LOST record; the stand-in sends one

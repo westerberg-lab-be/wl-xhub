@@ -13,10 +13,10 @@
 
 use core::sync::atomic::{AtomicU32, Ordering, fence};
 
-use xhub_core::ambient::SensorError;
-use xhub_core::battery::BatteryReport;
-use xhub_core::hub::{PD_NOT_IN_FORCE, PD_THRESH_DEFAULT};
-use xhub_link::slow::Threshold;
+use xmultitap_core::ambient::SensorError;
+use xmultitap_core::battery::BatteryReport;
+use xmultitap_core::hub::{PD_NOT_IN_FORCE, PD_THRESH_DEFAULT};
+use xmultitap_link::slow::Threshold;
 
 /// `W` words, one writer, any readers.
 pub struct Mailbox<const W: usize> {

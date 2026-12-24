@@ -1,6 +1,6 @@
 (footprint "L_TDK_B82462G4"
 	(version 20241229)
-	(generator "wl-xhub-gen")
+	(generator "wl-xmultitap-gen")
 	(layer "F.Cu")
 	(descr "TDK B82462G4 SMT power inductor, 6.3 x 6.3 x 3.0 mm, layout recommendation of the B82462G4 data sheet (June 2026) p.3")
 	(tags "inductor TDK EPCOS B82462G4")

@@ -3,7 +3,7 @@
 //! cleared only 2 points (50 mV on the provisional table) past where they set, and absent below
 //! 2.0 V. The report fills slow-word sub-slots 6-9.
 
-use xhub_core::battery::{
+use xmultitap_core::battery::{
     Battery, BatteryReport, ChargeTable, CRITICAL, LOW, PRESENT, PROVISIONAL, SUPPLYING, UNKNOWN,
     USB, bay_bit,
 };

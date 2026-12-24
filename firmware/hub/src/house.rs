@@ -5,8 +5,8 @@
 //! conversions below take that rail as exactly 3.300 V (ARITH: its regulator's tolerance is not
 //! corrected for; bench stage L1 measures the readings, design §13).
 
-use xhub_core::ambient::SensorError;
-use xhub_core::battery::ABSENT_BELOW_MV;
+use xmultitap_core::ambient::SensorError;
+use xmultitap_core::battery::ABSENT_BELOW_MV;
 
 /// ADC_AVDD, mV, taken as the chip ADC's full scale.
 pub const AVDD_MV: u32 = 3_300;
