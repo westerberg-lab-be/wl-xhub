@@ -51,6 +51,9 @@ VN_P3V3 N_P3V3 0 3.3
 * ngspice's rshunt: 1 TOhm from every node to ground, so a node joined only through capacitors (the
 * mic's RF network's middle node) has a DC solution. It is below every leakage a part here has.
 .options rshunt=1e12
+* Gear's integration, not the trapezoidal default, which on Linux (amd64) finds no time step at a
+* comparator's edge.
+.options method=gear
 
 * --- the bench ---
 * The photodiode, stood in for: its current (cathode on the BNC's centre, so light draws current

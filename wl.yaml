@@ -146,14 +146,15 @@ third_party:
       pin: another version may read, number or check them differently.
       Regenerate and review, then move it. CI installs it (ci.yml).
   - name: ngspice
-    constraint: ">=42"
+    constraint: "==47"
     why: >-
       Simulates the hub's analog chains and its pack swap (the plan's Task 14):
       tests/test_spice.py runs the benches hardware/spice/gen_benches.py writes
       from KiCad's netlist, on the makers' SPICE models (fetched at test time,
       never committed) and labeled stand-ins. A separate program the tests
       call; nothing of it is linked, copied or shipped. Developed on
-      ngspice-47; CI installs Ubuntu's package (ci.yml, XH-033).
+      ngspice-47, which CI builds from source (ci.yml): Ubuntu 24.04's
+      ngspice-42 gives another noise for the photodiode's amplifier.
   - name: kicadroutingtools
     constraint: "==3235ba66e5a87117a2ccc71f77dc459be3fe98ff"
     why: >-

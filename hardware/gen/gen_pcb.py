@@ -39,6 +39,7 @@ The floor plan of the hub (design sections 10 and 11; the plan's Task 15):
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import math
 import re
@@ -56,7 +57,13 @@ sys.path.insert(0, str(HERE))
 
 import board_rules  # noqa: E402
 import fanout  # noqa: E402
+import hub_common  # noqa: E402
 import kicad_pcb as kp  # noqa: E402
+
+# The copied kicad_pcb.py knows only the macOS install (its header: changed from outside only). Without KiCad this
+# module still imports, for the scripts that read no footprint; one that does then fails naming the place it looked.
+with contextlib.suppress(FileNotFoundError):
+    kp.FPROOT = hub_common.footprint_dir()
 
 HARDWARE = HERE.parent
 # Where the parts the placer chose stood on Task 15j's routed board (with five moved by up to 0.5 mm, 2026-12-23),

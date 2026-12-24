@@ -890,7 +890,9 @@ least the next two records (6.67 us apart) see it.
 SIMULATION (`booth.cir`, with TI's TPS7A4901 model, and stand-ins for the comparators at 200 ns, the cable at 1 ohm and 500 pF
 a wire, and the sensor). "Uses" is the firmware's rule: a record counts only if the fault line reads high in the record before it, in it and in
 the one after it, all already in hand when the frame is built. `tests/test_spice.py` holds every row. A press changes BUTTON_N in 0.7 to 1.1 us and
-moves no fault line.
+moves no fault line. The times were read with ngspice's trapezoidal integration; since 2026-12-23 the bench uses Gear's, which
+also runs on Linux and moves no crossing of 0.8 or 2.0 V by more than 0.2 us, but one: the lever's code sagging through 2.0 V
+with the supply dead, at 11.6 ms, 1.8 us earlier.
 
 **What the hub asks of the lever's sensor and the harness** (the booth's owner builds both):
 - a ratiometric output, 10 to 90 % of its supply, that drives 6.8 kOhm, and leaves that range if its ground breaks;

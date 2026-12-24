@@ -265,6 +265,17 @@ def test_parts_stand_where_the_generator_put_them(name):
     assert not moved, "re-route after a placement change (route_pcb.py):\n" + "\n".join(moved)
 
 
+def test_the_footprint_library_is_found_where_ci_puts_it(tmp_path, monkeypatch):
+    """KICAD10_FOOTPRINT_DIR wins over the install places, and the generators read footprints from what is found
+    (CI's stands at /usr/share/kicad; until 2026-12-23 only the macOS app's was looked for)."""
+    import gen_pcb
+    import hub_common
+    assert gen_pcb.kp.FPROOT == hub_common.footprint_dir()
+    (tmp_path / "Resistor_SMD.pretty").mkdir()
+    monkeypatch.setenv("KICAD10_FOOTPRINT_DIR", str(tmp_path))
+    assert hub_common.footprint_dir() == tmp_path
+
+
 @lru_cache(maxsize=None)
 def placed_text(name: str) -> str:
     """The board as gen_pcb.py writes it, before the router: its parts and its generated copper."""
@@ -439,14 +450,21 @@ def filled(name: str) -> list[dict]:
     return zones
 
 
+INSIDE_CELLS = 2_000_000  # points x edges held at once: some 16 MB an array
+
+
 def inside(poly: np.ndarray, pts: np.ndarray) -> np.ndarray:
     """Which of `pts` lie inside `poly` (even-odd, so a fill's cut-in holes read as holes)."""
-    x, y = pts[:, :1], pts[:, 1:2]
     x1, y1 = poly[None, :, 0], poly[None, :, 1]
     x2, y2 = np.roll(poly[:, 0], -1)[None, :], np.roll(poly[:, 1], -1)[None, :]
-    crosses = (y1 > y) != (y2 > y)
     dy = np.where(y2 == y1, 1.0, y2 - y1)
-    return (crosses & (x < x1 + (y - y1) * (x2 - x1) / dy)).sum(1) % 2 == 1
+    out = np.zeros(len(pts), dtype=bool)
+    step = max(1, INSIDE_CELLS // len(poly))  # points at a time: all at once took 33 GB on the hub's fills
+    for i in range(0, len(pts), step):
+        x, y = pts[i:i + step, :1], pts[i:i + step, 1:2]
+        crosses = (y1 > y) != (y2 > y)
+        out[i:i + step] = (crosses & (x < x1 + (y - y1) * (x2 - x1) / dy)).sum(1) % 2 == 1
+    return out
 
 
 def samples(a, b_, step=0.1) -> np.ndarray:

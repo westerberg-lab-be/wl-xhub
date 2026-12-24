@@ -1,4 +1,4 @@
-"""What every sheet generator here shares: a deterministic `uid()`, the KiCad symbol directory, and
+"""What every sheet generator here shares: a deterministic `uid()`, KiCad's symbol and footprint directories, and
 `Sheet`, which places a part and names the net on each of its pins.
 
 Connectivity is by global label, the copied kicad_sch.py's convention: every pin gets a label with
@@ -29,6 +29,16 @@ def symbol_dir() -> Path:
         if d and (Path(d) / "Device.kicad_sym").exists():
             return Path(d)
     raise FileNotFoundError("KiCad's symbol library not found; set KICAD10_SYMBOL_DIR")
+
+
+def footprint_dir() -> Path:
+    """KiCad's footprint library: KICAD10_FOOTPRINT_DIR if set, else the same install places as the symbols'."""
+    for d in (os.environ.get("KICAD10_FOOTPRINT_DIR", ""), os.environ.get("KICAD_FOOTPRINT_DIR", ""),
+              "/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints",
+              "/usr/share/kicad/footprints", "/usr/local/share/kicad/footprints"):
+        if d and (Path(d) / "Resistor_SMD.pretty").is_dir():
+            return Path(d)
+    raise FileNotFoundError("KiCad's footprint library not found; set KICAD10_FOOTPRINT_DIR")
 
 
 _NAMESPACE = uuid.UUID("6f1c9a52-6d0e-4c4b-9a7e-2a0d5e0b7c11")  # this repository's, fixed once

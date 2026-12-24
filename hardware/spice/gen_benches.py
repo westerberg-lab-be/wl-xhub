@@ -391,6 +391,11 @@ def deck(title: str, net: nl.Netlist, r: Region, about: list[str], stimulus: lis
 # The benches
 # ------------------------------------------------------------------------------------------------
 
+# For the two benches with comparators: ngspice-47's trapezoidal default ran them on macOS (arm64), but on Linux
+# (amd64) it found no time step at a comparator's edge (2026-12-23). Gear's gives the same results on both.
+GEAR = ["* Gear's integration, not the trapezoidal default, which on Linux (amd64) finds no time step at a",
+        "* comparator's edge.", ".options method=gear"]
+
 ANALOG_RAILS = {"+12V_A", "-12V_A", "+12V_PH", "+5V_A", "+5V0", "+3V3", "+14V", "-14V", "VBUS"}
 
 # The mic, stood in for (Earthworks M23 G2: 4.8 mA at P12 per its data sheet, read 2026-12-19,
@@ -589,7 +594,7 @@ def bench_pd(net, rails):
         "at the TIA's output (the op amps' and resistors' noise, TI's model and the resistors), then a `.tran`",
         "of a slow ramp through the threshold with that noise, for the comparator's edges.",
     ]
-    return deck("wl-xhub bench: photodiode 1", net, r, about, stim, ctl, rails)
+    return deck("wl-xhub bench: photodiode 1", net, r, about, stim, ctl, rails, options=GEAR)
 
 
 FAULT_AT = 100e-6
@@ -740,7 +745,7 @@ def bench_booth(net, rails):
              "connector to the MCU's pins and the lever's code. The cable, the sensor and the button's resistors are stood",
              "in for at the limits design section 5.6 sets (BOOTH_WIRE_R and on in gen_benches.py). Each case is one `.tran`."]
     return deck("wl-xhub bench: the booth's lever and button, and their cable's faults", net, r, about, stim, ctl,
-                {k: v for k, v in rails.items() if k != "BOOTH_5V"})  # the lever's own regulator is in the bench
+                {k: v for k, v in rails.items() if k != "BOOTH_5V"}, options=GEAR)  # the lever's own regulator is in the bench
 
 
 def _tia_rf(net) -> str:

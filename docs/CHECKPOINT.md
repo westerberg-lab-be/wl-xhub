@@ -49,7 +49,7 @@ After any change of a board or a part, run `gen_fab.py` and `assembly_drawing.py
 1. The merge ask to the PI, with the fab package.
 2. Before the order: stock (XH-100), and the battery cable's joints (XH-117). The front panel comes later, in its own order
    (XH-118), after its connectors (XH-104) and the case (XH-084) are in hand.
-3. At the first push: CI's ngspice version and TI's model downloads (XH-033, XH-034).
+3. Read CI's next run: the whole Python suite passed on Linux here on 2026-12-23, but TI's model downloads on CI's runner are unseen (XH-034).
 4. Register the package once the GitHub repository exists (XH-001).
 5. Tasks 18 to 23 wait for the boards the PI orders. Task 22 also waits for wl-sync's rev B board.
 

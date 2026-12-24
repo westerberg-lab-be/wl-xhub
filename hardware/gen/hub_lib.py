@@ -30,6 +30,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from hub_common import footprint_dir
+
 LIB = "wl-xmultitap"
 LIBDIR = Path(__file__).resolve().parent.parent / "lib"
 GRID = 2.54
@@ -572,12 +574,11 @@ EP_VIAS = {
     "VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm_PasteOffVias": ("Package_DFN_QFN", "VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm",
                                                             "25", RGE_VIAS, RGE_VIA, RGE_PASTE, None),
 }
-STOCK_FP = Path("/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints")
 
 
 def ep_vias_footprint_text(name: str) -> str:
     lib, stock, ep, vias, (vd, vdrill), paste, copper = EP_VIAS[name]
-    text = (STOCK_FP / f"{lib}.pretty" / f"{stock}.kicad_mod").read_text()
+    text = (footprint_dir() / f"{lib}.pretty" / f"{stock}.kicad_mod").read_text()
     head, n = re.subn(r'^\(footprint "[^"]*"', f'(footprint "{name}"', text, count=1)
     assert n == 1, stock
     # the stock exposed pad's paste windows (unnumbered paste-only pads) go; the windows here replace them
