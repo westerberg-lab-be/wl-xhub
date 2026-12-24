@@ -1,0 +1,334 @@
+(kicad_sch
+	(version 20231120)
+	(generator "wl-sync-gen")
+	(generator_version "8.0")
+	(uuid "464ff346-7c81-5d5a-a79b-837d2370e7be")
+	(paper "A3")
+	(lib_symbols
+
+	)
+	(sheet
+		(at 25.4 50.8)
+		(size 76.2 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "adef9221-c71a-555a-baa7-1dba7df1943b")
+		(property "Sheetname" "power"
+			(at 25.4 49.529999999999994 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property "Sheetfile" "power.kicad_sch"
+			(at 25.4 90.17 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be"
+					(page "2")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 114.30000000000001 50.8)
+		(size 76.2 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "c7c2bb0b-d945-5f05-8ff8-098dbbc55434")
+		(property "Sheetname" "mcu"
+			(at 114.30000000000001 49.529999999999994 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property "Sheetfile" "mcu.kicad_sch"
+			(at 114.30000000000001 90.17 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be"
+					(page "3")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 203.20000000000002 50.8)
+		(size 76.2 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "34cafa88-0ac4-5612-aa5d-100f04c51b65")
+		(property "Sheetname" "adc"
+			(at 203.20000000000002 49.529999999999994 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property "Sheetfile" "adc.kicad_sch"
+			(at 203.20000000000002 90.17 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be"
+					(page "4")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 25.4 114.3)
+		(size 76.2 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "d2511262-f848-5cbb-93f0-5db22d5d0f59")
+		(property "Sheetname" "link"
+			(at 25.4 113.03 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property "Sheetfile" "link.kicad_sch"
+			(at 25.4 153.67000000000002 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be"
+					(page "5")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 114.30000000000001 114.3)
+		(size 76.2 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "8ea7bb52-7448-5ee2-8a0b-4d5d594f1322")
+		(property "Sheetname" "edges"
+			(at 114.30000000000001 113.03 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property "Sheetfile" "edges.kicad_sch"
+			(at 114.30000000000001 153.67000000000002 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be"
+					(page "6")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 203.20000000000002 114.3)
+		(size 76.2 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "3e617c52-6d64-58d3-8e75-8f69d3572a3e")
+		(property "Sheetname" "panel"
+			(at 203.20000000000002 113.03 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property "Sheetfile" "panel.kicad_sch"
+			(at 203.20000000000002 153.67000000000002 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be"
+					(page "7")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 25.4 177.8)
+		(size 76.2 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "351f6512-9899-5528-bc61-aa9dc19c9162")
+		(property "Sheetname" "mics"
+			(at 25.4 176.53 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property "Sheetfile" "mics.kicad_sch"
+			(at 25.4 217.17000000000002 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be"
+					(page "8")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 114.30000000000001 177.8)
+		(size 76.2 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "f010f5b2-8194-5b31-85b4-ab23c5671fd6")
+		(property "Sheetname" "analog"
+			(at 114.30000000000001 176.53 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property "Sheetfile" "analog.kicad_sch"
+			(at 114.30000000000001 217.17000000000002 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be"
+					(page "9")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 203.20000000000002 177.8)
+		(size 76.2 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "e935db78-7f6a-5bf4-ba6e-687100c4b7a4")
+		(property "Sheetname" "booth"
+			(at 203.20000000000002 176.53 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property "Sheetfile" "booth.kicad_sch"
+			(at 203.20000000000002 217.17000000000002 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be"
+					(page "10")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 25.4 241.3)
+		(size 76.2 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "3178fec3-6faf-5116-acb0-0259ed964267")
+		(property "Sheetname" "ambient"
+			(at 25.4 240.03 0)
+			(effects (font (size 1.27 1.27)) (justify left bottom))
+		)
+		(property "Sheetfile" "ambient.kicad_sch"
+			(at 25.4 280.67 0)
+			(effects (font (size 1.27 1.27)) (justify left top))
+		)
+		(instances
+			(project "hub"
+				(path "/464ff346-7c81-5d5a-a79b-837d2370e7be"
+					(page "11")
+				)
+			)
+		)
+	)
+	(text "wl-xhub: the booth sensor hub (design sections 5-7, 9-11). Generated by hardware/gen/gen_hub.py."
+		(at 25.4 25.4 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "fbbc3fd9-7d7d-58bd-923f-d0595d9e5c1b")
+	)
+	(text "Pin map: hardware/hub/pinmap.toml. Parts, data sheets and arithmetic: docs/hardware/parts.md."
+		(at 25.4 30.48 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "e5c49d50-d0b5-5694-9e4e-5d1ddb6547f3")
+	)
+	(sheet_instances
+		(path "/" (page "1"))
+	)
+	(embedded_fonts no)
+)

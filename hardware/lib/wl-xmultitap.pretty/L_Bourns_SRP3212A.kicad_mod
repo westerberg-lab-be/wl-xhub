@@ -1,0 +1,59 @@
+(footprint "L_Bourns_SRP3212A"
+	(version 20241229)
+	(generator "wl-xhub-gen")
+	(layer "F.Cu")
+	(descr "Bourns SRP3212A shielded power inductor, 3.2 x 2.5 mm, the Recommended Layout of the SRP3212A data sheet (REV. 10/26) p.2")
+	(tags "inductor Bourns SRP3212A")
+	(property "Reference" "REF**"
+		(at 0 -2.65 0)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "L_Bourns_SRP3212A"
+		(at 0 2.65 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(attr smd)
+	(fp_rect
+		(start -1.6 -1.25)
+		(end 1.6 1.25)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+	)
+	(fp_rect
+		(start -2.1 -1.65)
+		(end 2.1 1.65)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+	)
+	(pad "1" smd rect
+		(at -1.225 0)
+		(size 1.25 2.8)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+	)
+	(pad "2" smd rect
+		(at 1.225 0)
+		(size 1.25 2.8)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+	)
+	(embedded_fonts no)
+)

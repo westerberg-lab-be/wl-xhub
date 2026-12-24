@@ -1,0 +1,704 @@
+{
+  "board": {
+    "design_settings": {
+      "defaults": {
+        "copper_line_width": 0.2,
+        "silk_line_width": 0.15,
+        "silk_text_size_h": 1.0,
+        "silk_text_size_v": 1.0,
+        "silk_text_thickness": 0.15
+      },
+      "rules": {
+        "min_clearance": 0.15,
+        "min_copper_edge_clearance": 0.5,
+        "min_hole_clearance": 0.25,
+        "min_hole_to_hole": 0.3,
+        "min_silk_clearance": 0.0,
+        "min_text_height": 0.8,
+        "min_text_thickness": 0.08,
+        "min_through_hole_diameter": 0.2,
+        "min_track_width": 0.15,
+        "min_via_annular_width": 0.15,
+        "min_via_diameter": 0.45
+      },
+      "track_widths": [
+        0.0,
+        0.15,
+        0.2,
+        0.3,
+        0.4,
+        0.5
+      ],
+      "via_dimensions": [
+        {
+          "diameter": 0.0,
+          "drill": 0.0
+        },
+        {
+          "diameter": 0.6,
+          "drill": 0.3
+        }
+      ]
+    }
+  },
+  "meta": {
+    "filename": "hub.kicad_pro",
+    "version": 3
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "bus_width": 12,
+        "clearance": 0.15,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.15,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Default",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 2147483647,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.15,
+        "via_diameter": 0.5,
+        "via_drill": 0.2,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.15,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.15,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "ADCDIG",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 0,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.15,
+        "via_diameter": 0.5,
+        "via_drill": 0.2,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.15,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.15,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "ANALOG",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 1,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.15,
+        "via_diameter": 0.5,
+        "via_drill": 0.2,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.15,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.15,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "ASUPPLY",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 2,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.25,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.15,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.15,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "GROUND",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 3,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.4,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.15,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.15,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "POWER",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 4,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.5,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.15,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.15,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "RAIL",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 5,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.25,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.15,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.15,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "SENSE",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 6,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.15,
+        "via_diameter": 0.5,
+        "via_drill": 0.2,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.15,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.15,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "USB",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 7,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.18,
+        "via_diameter": 0.5,
+        "via_drill": 0.2,
+        "wire_width": 6
+      }
+    ],
+    "meta": {
+      "version": 4
+    },
+    "netclass_patterns": [
+      {
+        "netclass": "ADCDIG",
+        "pattern": "CONVST"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_CONVST"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_RESET"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_CS"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_SCLK"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_SCLK_A"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_BUSY"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_FRSTDATA"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_DOUTA"
+      },
+      {
+        "netclass": "ADCDIG",
+        "pattern": "ADC_DOUTB"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_JOYX"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_JOYY"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_LEVER"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_MIC1"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_MIC2"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_PD1"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_PD2"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_REFCAP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_REFIO"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_REGCAP1"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_REGCAP2"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "ADC_TILT"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "JOYX_BUF_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "JOYX_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "JOYY_BUF_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "JOYY_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "LEVER_BUF_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "LEVER_POS"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "BOOTH_5V_SENSE"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "BOOTH_FB"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "BOOTH_NR"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "BOOTH_VIN_LOW"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "LEVER_LEVEL"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "LEVER_V93"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "LEVER_V50"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "LEVER_V07"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "SUPPLY_VMAX"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "SUPPLY_VMIN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_CG"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_COLD"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_COLD_C"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_COLD_FEED"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_HOT"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_HOT_C"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_HOT_FEED"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_INM"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_INP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_PRE"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_RF"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_RG1"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_RG2"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_SKN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_SKP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC1_TB"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_CG"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_COLD"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_COLD_C"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_COLD_FEED"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_HOT"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_HOT_C"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_HOT_FEED"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_INM"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_INP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_PRE"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_RF"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_RG1"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_RG2"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_SKN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_SKP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "MIC2_TB"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD1_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD1_SJ"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD1_SKN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD1_SKP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD1_TIA"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD2_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD2_SJ"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD2_SKN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD2_SKP"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "PD2_TIA"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "TILT_BUF"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "TILT_BUF_IN"
+      },
+      {
+        "netclass": "ANALOG",
+        "pattern": "TILT_IN"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "+12V_A"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "-12V_A"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "+5V_A"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "+12V_PH"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "MIC1_PH"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "MIC2_PH"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "BOOTH_VIN"
+      },
+      {
+        "netclass": "ASUPPLY",
+        "pattern": "BOOTH_5V"
+      },
+      {
+        "netclass": "GROUND",
+        "pattern": "GND"
+      },
+      {
+        "netclass": "GROUND",
+        "pattern": "AGND"
+      },
+      {
+        "netclass": "GROUND",
+        "pattern": "CASE"
+      },
+      {
+        "netclass": "POWER",
+        "pattern": "VBUS"
+      },
+      {
+        "netclass": "POWER",
+        "pattern": "BAY_A"
+      },
+      {
+        "netclass": "POWER",
+        "pattern": "BAY_B"
+      },
+      {
+        "netclass": "POWER",
+        "pattern": "+5V0"
+      },
+      {
+        "netclass": "POWER",
+        "pattern": "+14V"
+      },
+      {
+        "netclass": "POWER",
+        "pattern": "-14V"
+      },
+      {
+        "netclass": "POWER",
+        "pattern": "P5V0_SW"
+      },
+      {
+        "netclass": "POWER",
+        "pattern": "P14_LP"
+      },
+      {
+        "netclass": "POWER",
+        "pattern": "P14_LN"
+      },
+      {
+        "netclass": "RAIL",
+        "pattern": "+3V3"
+      },
+      {
+        "netclass": "RAIL",
+        "pattern": "+1V1"
+      },
+      {
+        "netclass": "RAIL",
+        "pattern": "MCU_VREG_LX"
+      },
+      {
+        "netclass": "RAIL",
+        "pattern": "EDGE1_A"
+      },
+      {
+        "netclass": "RAIL",
+        "pattern": "EDGE1_K"
+      },
+      {
+        "netclass": "RAIL",
+        "pattern": "EDGE2_A"
+      },
+      {
+        "netclass": "RAIL",
+        "pattern": "EDGE2_K"
+      },
+      {
+        "netclass": "RAIL",
+        "pattern": "AMB_5V"
+      },
+      {
+        "netclass": "RAIL",
+        "pattern": "LINK_VCCR"
+      },
+      {
+        "netclass": "RAIL",
+        "pattern": "LINK_VCCT"
+      },
+      {
+        "netclass": "RAIL",
+        "pattern": "P14_VIN"
+      },
+      {
+        "netclass": "SENSE",
+        "pattern": "MIC1_PHI_OUT"
+      },
+      {
+        "netclass": "SENSE",
+        "pattern": "MIC2_PHI_OUT"
+      },
+      {
+        "netclass": "SENSE",
+        "pattern": "BOOTH_FAULT_N"
+      },
+      {
+        "netclass": "USB",
+        "pattern": "MCU_USB_DP"
+      },
+      {
+        "netclass": "USB",
+        "pattern": "MCU_USB_DM"
+      },
+      {
+        "netclass": "USB",
+        "pattern": "USB_DP"
+      },
+      {
+        "netclass": "USB",
+        "pattern": "USB_DM"
+      }
+    ]
+  },
+  "schematic": {}
+}

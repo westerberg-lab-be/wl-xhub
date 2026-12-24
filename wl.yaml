@@ -10,15 +10,17 @@ remote: https://github.com/westerberg-lab-be/wl-xhub.git
 
 summary: >-
   The booth sensor hub: a battery box inside the shielded booth that samples
-  eight sensor signals (two microphones, Shook, joystick X and Y, two
-  photodiode waveforms, ambient light) at one instant per tick from the sync
-  box and sends them out over plastic fiber, each photodiode's light-on edge
+  nine sensor signals (two microphones, Shook, joystick X and Y, two
+  photodiode waveforms, ambient light, the monkey's lever position) and the
+  monkey's button at one instant per tick from the sync box and sends them
+  out over plastic fiber, each photodiode's light-on edge
   on a glass fiber of its own. A board (KiCad), its RP2354A firmware (Rust),
   and the link format wl-sync's board decodes.
 
 status:
   phase: >-
-    Design approved 2026-12-19; nothing is built and nothing is ordered.
+    Design and build plan approved 2026-12-19; the build is under way on
+    branch build-1, the firmware on the host first; nothing is ordered.
     Where the build is lives in docs/CHECKPOINT.md.
   next: >-
     See docs/CHECKPOINT.md and docs/backlog.md; this file does not track them.
@@ -29,7 +31,165 @@ status:
 runs_on: []
 builds_on: [dws]
 
-third_party: []
+third_party:
+  - name: rust
+    constraint: "==1.100.0"
+    why: >-
+      The firmware is Rust (the lab's rule for real-time code), and its
+      link and core crates are tested on the host. One compiler for CI, every
+      builder and the firmware image, so a frame's bytes and a test's verdict
+      never depend on whose machine built them. Pinned in rust-toolchain.toml
+      with the RP2350's target, thumbv8m.main-none-eabihf: the stable release
+      the build began on (2026-12-19). Moving it is a commit that runs every
+      suite.
+  - name: python
+    constraint: ">=3.11"
+    why: >-
+      Tools, the link format's independent reference and the tests; nothing
+      Python runs on the hub. The floor wl-sync and wl-shook declare, so one
+      developer machine serves all three.
+  - name: serde_json
+    constraint: "1"
+    why: >-
+      Tests only (a dev-dependency of firmware/link, firmware/core and
+      firmware/standin, never in a firmware image): the Rust tests read
+      golden/link-v1.2/cases.json to hold the link's codec to the Python
+      reference's cases, and tests/fixtures/unit-block.json to hold the unit
+      block to the writer tools/unit_block.py; the stand-in's example
+      sim_recording reads the scenario the bench tools' tests write. With it come itoa, memchr, serde_core and zmij
+      (docs/dependencies.md).
+  - name: libm
+    constraint: "0.2"
+    why: >-
+      log10 and round for the ambient light's scale on the link (design
+      §5.5) in firmware/core, which is no_std and so has no f32 log10 of its
+      own. Compiled into the firmware: pure Rust, no dependencies of its
+      own, MIT (docs/dependencies.md).
+  - name: pio
+    constraint: "0.4"
+    why: >-
+      firmware/pio (xhub-pio) assembles the hub's PIO programs, the tick
+      receiver, the sample timer and the link transmitter (design §6, §7,
+      §8), from their .pio files at compile time (the plan's Call 2), so
+      the firmware loads exactly the words the host interpreter's tests
+      run. Its pio-core part (with arrayvec and num_enum) is compiled into
+      the firmware: MIT (docs/dependencies.md).
+  - name: pio-proc
+    constraint: "0.4"
+    why: >-
+      pio's proc-macro (pio_file!), pulled in by pio at the same version:
+      it runs only in the compiler, with pio-parser and lalrpop, and
+      nothing of it reaches the firmware. MIT (docs/dependencies.md).
+  - name: rp235x-hal
+    constraint: "0.4"
+    why: >-
+      The bench stand-in's firmware (firmware/standin, Task 10; the plan's
+      Call 2): the RP2350's clocks, GPIO, PIO blocks, second core, USB device
+      and boot image definition, blocking and close to the registers. Built
+      for the Pico 2 only, never on the host. It takes PIO programs as pio
+      0.3's type, so pio 0.3 comes with it and src/main.rs copies
+      xhub-pio's 0.4 programs into that type. Its tree (rp235x-pac,
+      BSD-3-Clause; the rest MIT or MIT OR Apache-2.0) is in the image (docs/dependencies.md).
+      The hub's firmware (firmware/hub, Task 16) uses it too, for the same
+      chip: I2C, the chip's ADC and the watchdog besides, with embedded-hal
+      (1.0, already in its tree) named to call the pin and I2C traits.
+  - name: cortex-m-rt
+    constraint: "0.7"
+    why: >-
+      The stand-in's and the hub's Cortex-M33 start-up (reset handler,
+      vector table, link.x), with cortex-m (0.7) for the core's intrinsics;
+      the HAL builds on both. MIT OR Apache-2.0 (docs/dependencies.md).
+  - name: usbd-serial
+    constraint: "0.2"
+    why: >-
+      The stand-in's USB serial port (CDC-ACM), over usb-device (0.3), the
+      stack the HAL implements: its records to the PC and the PC's commands
+      back (tools/standin.py). MIT (docs/dependencies.md).
+  - name: toml
+    constraint: "1"
+    why: >-
+      Build time only (a build-dependency of firmware/hub, never in the
+      image): build.rs reads hardware/hub/pinmap.toml, so the firmware's
+      pins come from the one map the schematic is held to and a net missing
+      there fails the build (preflight F8). Features std, parse and serde
+      only. MIT OR Apache-2.0; its tree (toml_parser, toml_datetime,
+      serde_spanned, serde_core, winnow) is MIT or MIT OR Apache-2.0
+      (docs/dependencies.md).
+  - name: numpy
+    constraint: "==2.3.5"
+    why: >-
+      Tools and tests only, never on the hub: tools/design_fir.py designs
+      the mic decimation FIR (design §6) with it, and
+      tests/test_fir_design.py recomputes the committed taps' response by
+      FFT. The bench tools (tools/bench.py and the scripts of design §13)
+      do their arithmetic with it on the bench PC. Pinned to the version
+      that wrote fir_coeffs.rs (2026-12-19), so
+      a newer release cannot move a tap across a rounding boundary and fail
+      the byte check on its own. BSD-3-Clause (docs/dependencies.md).
+  - name: scipy
+    constraint: "==1.16.3"
+    why: >-
+      Never on the hub: scipy.signal.firls in tools/design_fir.py designs
+      the mic decimation FIR (design §6) whose quantized taps are committed
+      as firmware/core/src/fir_coeffs.rs, and tests/test_bench_tools.py
+      integrates the A-weighting with scipy.integrate.quad. Pinned to the version that wrote
+      them (2026-12-19), for the same reason as numpy. BSD-3-Clause
+      (docs/dependencies.md).
+  - name: kicad
+    constraint: "==10.0.5"
+    why: >-
+      The hub's schematic and the stand-in's adapter are generated from Python
+      into KiCad sources (hardware/gen/gen_hub.py, the plan's Task 12), and
+      tests/test_schematic.py runs kicad-cli's ERC and netlist export on them
+      and reads KiCad's own symbol and footprint libraries. Pinned to the
+      release the files were written and checked with (2026-12-19), wl-shook's
+      pin: another version may read, number or check them differently.
+      Regenerate and review, then move it. CI installs it (ci.yml).
+  - name: ngspice
+    constraint: "==47"
+    why: >-
+      Simulates the hub's analog chains and its pack swap (the plan's Task 14):
+      tests/test_spice.py runs the benches hardware/spice/gen_benches.py writes
+      from KiCad's netlist, on the makers' SPICE models (fetched at test time,
+      never committed) and labeled stand-ins. A separate program the tests
+      call; nothing of it is linked, copied or shipped. Developed on
+      ngspice-47, which CI builds from source (ci.yml): Ubuntu 24.04's
+      ngspice-42 gives another noise for the photodiode's amplifier.
+  - name: kicadroutingtools
+    constraint: "==3235ba66e5a87117a2ccc71f77dc459be3fe98ff"
+    why: >-
+      Routes the three boards (the plan's Task 15): hardware/gen/route_pcb.py
+      runs its py_router/route.py (v0.24.5, its Rust router built from source)
+      on the placement gen_pcb.py writes, with the boards' own rules and none
+      relaxed, and writes the committed boards (the ambient sensor's and the
+      stand-in's; the hub's signals, its power on fills). Pinned to the commit that
+      routed them, which hardware/<board>/route.json records: another commit
+      routes differently, so a re-route is a new review, not a refresh. Only
+      route_pcb.py needs it, with numpy, scipy and shapely in its Python; the
+      tests, DRC and the fab outputs read the committed boards. MIT.
+  - name: freerouting
+    constraint: "==2.6.0"
+    why: >-
+      The second router the PI's ruling of 2026-12-19 asked to be tried on
+      the hub beside KiCadRoutingTools (Task 15b): route_pcb.py --freerouting
+      runs its release jar (held to its SHA-256) headless on KiCad's Specctra
+      DSN of the placed hub, under a Java runtime, and reads its session back
+      through KiCad, into a trial file only. A separate program; nothing of it
+      is linked, copied or shipped. GPL-3.0: copyleft, so it waits on the
+      PI's yes before it routes a committed board (docs/dependencies.md).
+  - name: ltspice
+    why: >-
+      An independent cross-check of the mic chain's and the photodiode path's
+      benches against ngspice (the PI's direction, 2026-12-19):
+      tools/ltspice_crosscheck.py runs both simulators on the committed
+      benches and docs/hardware/parts.md records the comparison. Run by hand,
+      never in CI; ngspice stays the tests' simulator. Analog Devices'
+      freeware, closed source, used at the PI's direction.
+  - name: pytest
+    why: >-
+      Runs the Python tests (pyproject.toml's dev extra), among them the check
+      of the Rust CRC-16 against Python's binascii and the scan that keeps this
+      public repository free of home paths and e-mail addresses.
 
 requires: []
 
@@ -41,10 +201,153 @@ publishes:
     at: docs/superpowers/specs/2026-12-19-wl-xhub-design.md
     stability: provisional
     what: >-
-      The fiber link between the hub and wl-sync's board, format v1.1, in the
+      The fiber link between the hub and wl-sync's board, format v1.2, in the
       design's §8 and nowhere else: the board's tick byte (frame_lo and one
-      command chunk), the hub's data frame (sync byte, seq, n_ch, 16-bit
-      channels where 0x8000 means not measured, the slow word, CRC-16/CCITT),
-      the 64 slow-word sub-slots, the flagged command chunks (PD_THRESH, PING)
-      and the hub's link states. Accepted by wl-sync on 2026-12-19; nothing
-      implements it yet.
+      command chunk), the hub's data frame (sync byte, seq, n_ch with the
+      fallback's layout flag, 16-bit channels where 0x8000 means not
+      measured, the slow word, the digital word of the lever and button,
+      CRC-16/IBM-3740), the 64 slow-word sub-slots, the flagged command
+      chunks (PD_THRESH, PING, LEVER_THRESH) and the hub's link states. v1.1
+      was accepted by wl-sync on 2026-12-19; v1.2, which adds the digital
+      word (§8.8), the lever's position as channel 8 and LEVER_THRESH, was
+      agreed with wl-sync the same day.
+      The hub's side is in firmware/link, at v1.2 since the plan's Task 5b,
+      which speaks v1.2 only; wl-sync's board has none yet.
+  - name: hub-link-golden
+    kind: test-fixture
+    at: golden/link-v1.1/
+    stability: stable
+    what: >-
+      Byte-exact cases of the link, format v1.1, for both firmwares to
+      reproduce, complete for that version: the CRC-16, all 256 tick bytes,
+      good and bad data frames
+      (n_ch 16, n_ch 0, 7, 17 and 255, a flipped CRC bit, a payload holding
+      0xA5) and byte streams through the receiver (idle bytes, frames back
+      to back, a frame cut short, false syncs), the command chunks with the
+      hub's verdict on each (the pinned encodings, every rejection, and
+      §8.7's two-bit error that passes the check), chunk sequences from
+      power-up, and the slow word's 64 sub-slots for six states (the
+      hub's default thresholds against 819 set by command among them).
+      Written by
+      tools/make_golden.py from tools/linkref.py, a Python reading of the
+      design's §8 made without the Rust, never by hand; README.md there
+      gives the format and the receiver's resync rule, agreed with wl-sync
+      on 2026-12-19. wl-sync's board copies the folder at a named commit.
+      Final and frozen: the hub now speaks v1.2 (hub-link-golden-v1.2).
+  - name: hub-link-golden-v1.2
+    kind: test-fixture
+    at: golden/link-v1.2/
+    stability: stable
+    what: >-
+      Byte-exact cases of the link, format v1.2, for both firmwares to
+      reproduce: everything v1.1's set holds, in v1.2 frames of 9 channels
+      (channel 8 the lever's position), with byte 2's layout flag (all three
+      layouts and the bad 01 and bit-5 values), the digital word of the
+      lever and button (each state, not measured, and every reserved bit,
+      which is ignored and counted in the receiver's unknown_inputs, never a
+      bad frame), LEVER_THRESH (opcode 3: the pinned encodings, its
+      rejections and a two-bit error that passes the check), the slow
+      word's new sub-slots 17 and 24-28, and the hub's debounce of the two
+      inputs frame by frame (lockout, not-measured hold, the lever's
+      comparator and a LEVER_THRESH mid-stream). Written by
+      tools/make_golden.py from tools/linkref.py, never by hand; README.md
+      there gives the format and every rule the cases pin. wl-sync
+      confirmed the format against the cases on 2026-12-23 at ebb8856 (its
+      own decoder, 394 of 394; no board firmware yet; docs/asks/wl-sync.md).
+
+tools:
+  - name: piosim
+    at: tests/piosim.py
+    topics: [pio, testing]
+    what: >-
+      wl-sync's cycle-accurate interpreter of PIO instruction words, copied
+      unchanged below a header that names its origin (preflight F6a). The
+      hub's extensions, several state machines in one block with their IRQ
+      flags, delays, optional side-set, WAIT, PULL, SET, OUT, clock dividers
+      and the input synchronizers, live in tests/pio_block.py, which imports
+      it; tests/test_pio.py runs firmware/pio's assembled words on them.
+    forked_from:
+      package: wl-sync
+      at: tests/piosim.py
+      commit: 74fe837b48c7a4b7d8275c12f0ea6a79eea1f907
+  - name: standin-memory-x
+    at: firmware/standin/memory.x
+    topics: [firmware, rp2350]
+    what: >-
+      rp-hal's linker memory map for the RP2350 (flash, RAM, and the boot
+      block the boot ROM looks for in the first 4 KiB), copied for the bench
+      stand-in's firmware below a header naming its origin, with one line
+      changed: .text aligned to 8, which the linker otherwise warns of
+      (docs/dependencies.md, Copied files).
+    forked_from:
+      package: rp-hal
+      at: rp235x-hal-examples/memory.x
+      commit: 95ac6b7d593bddb0f0b3ac33b912b7bf672798ec
+  - name: hub-memory-x
+    at: firmware/hub/memory.x
+    topics: [firmware, rp2350]
+    what: >-
+      The stand-in's copy of rp-hal's memory map (standin-memory-x), copied
+      again for the hub's firmware with one line more changed: FLASH ends
+      4 KiB short of 2 MiB, so the last sector, the unit block's, is never
+      part of an image (docs/dependencies.md, Copied files).
+    forked_from:
+      package: rp-hal
+      at: rp235x-hal-examples/memory.x
+      commit: 95ac6b7d593bddb0f0b3ac33b912b7bf672798ec
+  - name: kicad-sch
+    at: hardware/gen/kicad_sch.py
+    topics: [kicad, pcb]
+    what: >-
+      wl-sync's helpers that write KiCad 10 .kicad_sch files from Python
+      (symbols on a grid, connectivity by global label), copied unchanged
+      below a header naming its origin (the plan's Call 17).
+      hardware/gen/hub_common.py and gen_hub.py build the hub's sheets on it.
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/kicad_sch.py
+      commit: a49ee29aa32b450192996dac60505ea4941e5253
+  - name: kicad-pcb
+    at: hardware/gen/kicad_pcb.py
+    topics: [kicad, pcb]
+    what: >-
+      wl-sync's helpers that write .kicad_pcb files from Python, copied
+      unchanged below a header naming its origin (Call 17);
+      hardware/gen/gen_pcb.py places the three boards on it (Task 15).
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/kicad_pcb.py
+      commit: a49ee29aa32b450192996dac60505ea4941e5253
+  - name: export-fab
+    at: hardware/gen/export_fab.py
+    topics: [kicad, pcb, fab]
+    what: >-
+      wl-sync's fabrication and assembly outputs through kicad-cli, copied
+      unchanged below a header naming its origin (Call 17), for the hub's
+      board (Task 15); nothing uses it yet.
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/export_fab.py
+      commit: a49ee29aa32b450192996dac60505ea4941e5253
+  - name: silk-art
+    at: hardware/gen/silk_art.py
+    topics: [kicad, pcb, brand]
+    what: >-
+      wl-sync's reader for wl-style's outlined lockups as KiCad silkscreen,
+      copied unchanged below a header naming its origin (Call 17), for the
+      hub.s board (Task 15); nothing uses it yet.
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/silk_art.py
+      commit: a49ee29aa32b450192996dac60505ea4941e5253
+  - name: board-schematic-diff
+    at: hardware/gen/board_schematic_diff.py
+    topics: [kicad, pcb, testing]
+    what: >-
+      wl-shook's comparison of a board's designators (value, footprint) with
+      the schematic's, copied unchanged below a header naming its origin, for
+      tests/test_layout.py's test_board_matches_schematic (the plan's Task 15).
+    forked_from:
+      package: wl-shook
+      at: hardware/gen/board_schematic_diff.py
+      commit: 649a59d1e23b1509ffcd0c3348b021036482e815

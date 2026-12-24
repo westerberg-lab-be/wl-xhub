@@ -1,0 +1,17 @@
+[package]
+name = "xhub-pio"
+version = "0.1.0"
+description = "The hub's PIO programs (design sections 6, 7 and 8.1): the tick receiver, the sample timer and the link transmitter, assembled from .pio files and run on the host by tests/pio_block.py"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The library is no_std, so the target crates load these words. pio assembles the .pio files at
+# compile time (through its proc-macro, pio-proc), so the firmware and the interpreter's tests run
+# the same words.
+[dependencies]
+pio = "0.4"
+xhub-link = { path = "../link" }
+# For the hub's R only (`xhub_core::fir::R`, the one place it is set), which `pio_words --config`
+# prints for tests/test_pio.py's ADC readout; no_std, already in the workspace.
+xhub-core = { path = "../core" }

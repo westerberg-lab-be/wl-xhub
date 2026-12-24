@@ -1,0 +1,10 @@
+Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
+1,2,"C101,C103",GRM21BZ71C106KE15L,Murata Electronics,"10 uF +-10 % 16V X7R 0805 (X7R required, not X5R)",C_0805_2012Metric,SMD,Yes
+2,4,"C102,C104,C105,C106",GCM188R71H104KA57D,Murata Electronics,"0.1 uF +-10 % 50V X7R 0603 (X7R required, not X5R)",C_0603_1608Metric,SMD,Yes
+3,2,"L101,L102",LQM21PN1R0MC0D,Murata Electronics,1 uH Shielded Multilayer Inductor 800 mA 238mOhm Max 0805,L_0805_2012Metric,SMD,No
+4,1,R101,RC0603FR-074K7L,YAGEO,"4.7 kohm +-1 % 0.1 W 0603, thick film",R_0603_1608Metric,SMD,Yes
+5,2,"R102,R103",RC0603FR-07470RL,YAGEO,"470 ohm +-1 % 0.1 W 0603, thick film",R_0603_1608Metric,SMD,Yes
+6,2,U101,PPTC201LFBN-RC,Sullins Connector Solutions,"Socket strip, 1 x 20, 2.54 mm, straight, through-hole, 8.5 mm high",RaspberryPi_Pico_Common_THT,THT,Yes
+7,1,U102,AFBR-1624Z,Broadcom,"Fiber Optic Transmitter with Driver 650nm 50MBd 3.135V ~ 3.465V, 4.75V ~ 5.25V 21 mA",Broadcom_AFBR-16xxZ_Horizontal,THT,No
+8,1,U103,AFBR-2624Z,Broadcom,"Fiber Optic Receiver General Purpose 50MBd 3.3V, 5V 20 mA",Broadcom_AFBR-16xxZ_Horizontal,THT,No
+9,2,"U104,U105",HFBR-2412TZ,Broadcom,Fiber Optic Receiver 5MBd -25.4dBm 4.75V ~ 5.25V 10 mA,HFBR_ST,THT,No

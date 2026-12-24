@@ -1,0 +1,7 @@
+# The one Rust compiler for this repository: CI, every builder and the firmware image use it.
+# 1.100.0 is the stable release the build began on (2026-12-19). Moving it is a commit that runs every suite.
+# thumbv8m.main-none-eabihf is the RP2350's Arm Cortex-M33 with its FPU; the host target is implicit.
+[toolchain]
+channel = "1.100.0"
+targets = ["thumbv8m.main-none-eabihf"]
+profile = "minimal"

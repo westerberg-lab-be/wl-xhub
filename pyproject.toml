@@ -1,0 +1,25 @@
+# Python in this repository is tools, the link's independent reference and tests; nothing here is
+# installed as a package, and nothing Python runs on the hub. Dependencies are declared under the
+# dependency rule (CLAUDE.md): a reason here, `third_party` in wl.yaml, a line in docs/dependencies.md.
+[project]
+name = "wl-xhub"
+version = "0.0.0"
+requires-python = ">=3.11"  # the floor the lab's sibling packages share (wl-sync, wl-shook)
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest",  # runs the Python tests, and through tests/test_crc.py the Rust CRC against Python's
+    # numpy and scipy are pinned to the versions that wrote firmware/core/src/fir_coeffs.rs: another
+    # version could move a tap across a rounding boundary, and tests/test_fir_design.py would then
+    # fail on bytes, not on the filter. Moving either is a commit that regenerates the taps.
+    # numpy: tools/design_fir.py designs the mic FIR, tests/test_fir_design.py checks its taps, and
+    # the bench tools (tools/bench.py and the scripts of design §13) do their arithmetic with it.
+    "numpy==2.3.5",
+    # scipy: tools/design_fir.py's scipy.signal.firls; tests/test_bench_tools.py's scipy.integrate.quad.
+    "scipy==1.16.3",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"

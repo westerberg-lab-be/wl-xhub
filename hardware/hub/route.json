@@ -1,0 +1,63 @@
+{
+  "router": "KiCadRoutingTools py_router/route.py",
+  "router_commit": "3235ba66e5a87117a2ccc71f77dc459be3fe98ff",
+  "router_args": [
+    "--nets",
+    "*",
+    "--escalation",
+    "off",
+    "--no-fix-drc-settings",
+    "--same-net-pad-clearance",
+    "0.1",
+    "--layers",
+    "F.Cu",
+    "In2.Cu",
+    "B.Cu",
+    "--no-power-tap-neckdown"
+  ],
+  "routed_first": [
+    [
+      "+14V",
+      "-14V",
+      "+5V_A",
+      "+12V_A",
+      "-12V_A"
+    ],
+    [
+      "ADC_BUSY",
+      "ADC_CS",
+      "ADC_DOUTA",
+      "ADC_DOUTB",
+      "ADC_FRSTDATA",
+      "ADC_RESET",
+      "ADC_SCLK",
+      "ADC_SCLK_A",
+      "CONVST",
+      "ADC_CONVST",
+      "BOOTH_FAULT_N",
+      "CASE",
+      "MIC1_PHI_OUT",
+      "MIC2_PHI_OUT"
+    ],
+    [
+      "BUTTON_LEVEL",
+      "BUTTON_V78",
+      "BUTTON_V12",
+      "BUTTON_V18",
+      "BUTTON_N",
+      "BUTTON_FAULT_N",
+      "LEVER_PRESENT_N",
+      "BUTTON_PRESENT_N",
+      "LEVER_LEVEL",
+      "LEVER_V93",
+      "LEVER_V50",
+      "LEVER_V07",
+      "SUPPLY_VMAX",
+      "SUPPLY_VMIN",
+      "BOOTH_VIN_LOW",
+      "MIC1_SKP"
+    ]
+  ],
+  "placed_sha256": "f2305a7a9869f83f730316cd9b3f5313b63720322a55aae0782d87e54c990868",
+  "zones_filled_by": "kicad-cli pcb drc --refill-zones --save-board"
+}

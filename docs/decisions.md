@@ -21,7 +21,16 @@ engineering choices, not his, and are not listed here.
 | 2026-12-19 | The ambient sensor is TI's OPT4001, with no separate infrared channel, provided its data sheet shows negligible response at 850 nm and 940 nm (§5.5) | "OPT4001 if IR-blind" |
 | 2026-12-19 | The OPT4001 data sheet's infrared figure suffices; no figure is asked of TI. Test A5 still checks the first unit with the lamps on (§5.5) | "is good enough" |
 | 2026-12-19 | Ambient steps of 0.056 lux at 100 readings/s are acceptable (§5.5) | "Fine" |
+| 2026-12-19 | Two monkey inputs, a lever and a button, as time-stamped digital inputs; they enter at the hub and travel in its frame, with a distinct not-measured state (§5.6, §8.8). The link format that carries them, v1.2, is the hub owner's ruling agreed with wl-sync, not the PI's. (This row first also named the NIs' A_MISC2 and A_MISC3 lines as their route, from a message of wl-sync's that was wrong: those are sound line-out taps. The route is wl-sync's, recorded in §8.8.) | "Yes, lever and button" (the lever line of wl-xcon's S6 §9) |
+| 2026-12-19 | The lever is a position sensor with a pressed bit: the hub samples its position as a ninth channel, channel 8, and derives the pressed bit from it with a threshold and a hysteresis set from wl-xcon's console; the button stays a plain switch (§5.6, §8.5, §8.8). The sensor (potentiometer or Hall) is not chosen | "Position + pressed bit", relayed by wl-sync |
 | 2026-12-19 | This repository is public: code and firmware Apache-2.0, board CERN-OHL-P (§3) | "wl-xhub, public" |
+| 2026-12-19 | The mics stay on the ADS8588S's ±5 V range; the mic FIR equalizes the ADC's own low-pass per hub, from that hub's bench measurement (test A2), keeping 0–20 kHz flat. A separate audio ADC and the ±10 V range were declined (§6, XH-020) | In the question dialog, relayed with Task 13's brief |
+| 2026-12-19 | ngspice may be a test-time dependency, though its binary carries LGPL parts and one GPLv2+ file: a tool the tests run, never linked or shipped (`docs/dependencies.md`) | "Approve", relayed with Task 15's brief |
+| 2026-12-19 | The hub's power is routed as copper fills, the analog supply its own island and In1.Cu solid ground; a router routes the signals only, Freerouting tried alongside KiCadRoutingTools, one run at a time. No trained person checks it: scripted layout checks as tests, the kicad-happy EMC check, an independent hardware review and the bench noise tests do. LTspice, where installed, cross-checks the key analog simulations; ngspice stays the tests' simulator. Supersedes a "by hand" answer the same day, a wrong click (XH-037) | A ruling, relayed by the build's controller |
+| 2026-12-19 | The hub is a six-layer board, PCBWay's standard 1.6 mm build, every signal layer beside a ground plane (F.Cu / In1.Cu ground / In2.Cu / In3.Cu supply fills / In4.Cu ground / B.Cu); six layers cost more than four, by how much UNVERIFIED (design §11, Task 15c) | "Go straight to 6 layers", relayed with Task 15c's brief |
+| 2026-12-23 | The animal's button has a normally closed contact: a press opens it, so that water in the cable cannot look like a press. What remains: water can hide real presses, and a corroded contact reads as a steady press (§5.6, [button-contact.md](asks/button-contact.md)) | "Button that opens (Recommended)" |
+| 2026-12-23 | The lever and the button each get their own socket on the hub's front panel, so either unplugs alone and water in a plug cannot join their wires. The board does not change; the two connector pairs are the builder's call (§5.6, [parts.md](hardware/parts.md), "The booth connector") | "Two sockets (Recommended)" |
+| 2026-12-23 | The hub's boards are ordered first; the front panel is an order of its own, once its connectors and the real case have been measured ([case design §6](superpowers/specs/2026-12-20-hub-case-design.md)) | "Boards first (Recommended)" |
 
 ## Approval
 The design was approved on 2026-12-19: "Approve, write the plan". That covers creating this public
@@ -35,3 +44,9 @@ Raspberry Pi Pico 2 on an adapter board of ours, so the hub talks over fiber on 
 
 ## Copyright, 2026-12-19
 The copyright line names the PI, like the sibling repositories: "My name, like siblings".
+
+## The hub's case, 2026-12-21
+No stock tube extrusion takes the board's 258 mm front edge (hardware review 3's IM-1). Asked whether to
+re-lay the board for a tube, with its connectors on two panels, or to keep it: "Keep board, wider case". The board stays
+258 × 115 mm with one front panel, in a stock case of extruded side profiles and flat covers; the eye box
+uses the same kind ([case design §5](superpowers/specs/2026-12-20-hub-case-design.md)).

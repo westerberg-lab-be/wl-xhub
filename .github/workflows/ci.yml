@@ -1,0 +1,105 @@
+name: CI
+
+# The repository's suites, on every push and pull request. The manifest has its own workflow
+# (manifest.yml). Later tasks add to this job: the hub's firmware to the target build (Task 16).
+# KiCad 10.0.5 (Task 12) and ngspice (Task 14) are installed below. XHUB_REQUIRE_TOOLS=1 is set from
+# the start, so a marked test that lands before its tool's install fails here rather than skipping.
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # rust-toolchain.toml names the compiler and the RP2350's target; this installs both.
+      # `rustup install` with no toolchain installs the file's (seen with rustup 1.29.3,
+      # 2026-12-19); an older rustup may want a name there, and its `rustup show` installs the
+      # file's toolchain instead. Which rustup the runner image carries is UNVERIFIED.
+      - name: Rust toolchain
+        run: rustup install || rustup show
+
+      - name: cargo test
+        run: cargo test --locked
+
+      # The stand-in's firmware for the Pico 2 (Task 10) and the hub's for its board (Task 16):
+      # built, never flashed here. Their target crates are built only for this target.
+      - name: Target build
+        run: cargo build --locked --release -p xhub-standin -p xhub-fw --target thumbv8m.main-none-eabihf
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # pyproject.toml's dev extra, by name: the repository is not an installable package. numpy
+      # and scipy at the versions pinned there (the ones that wrote fir_coeffs.rs).
+      - name: Python test dependencies
+        run: pip install pytest numpy==2.3.5 scipy==1.16.3
+
+      # KiCad 10.0.5 (wl.yaml): kicad-cli and KiCad's own symbol and footprint libraries, which the
+      # tests read from /usr/share/kicad. Exactly that version, since the fabrication files are held
+      # byte for byte and name it. KiCad's PPA serves only its newest (10.0.9 on 2026-12-23), so it
+      # comes from KiCad's own container image, pinned by digest (tag 10.0.5, read 2026-12-23). The
+      # tests only ever call `kicad-cli`: a command of that name passes each call to the container,
+      # which sees the checkout and /tmp at the same paths, as the same user.
+      - name: KiCad 10.0.5
+        env:
+          IMAGE: kicad/kicad@sha256:182c8005cb775a2c448a4c18681d489f1ff472a761885eba3e08b07e3c0564de
+        run: |
+          mkdir -p /tmp/kicad-home
+          docker run --detach --name kicad --user "$(id -u):$(id -g)" --env HOME=/tmp/kicad-home \
+            --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" --volume /tmp:/tmp "$IMAGE" sleep infinity
+          sudo docker cp kicad:/usr/share/kicad /usr/share/kicad
+          printf '#!/bin/sh\nexec docker exec --workdir "$PWD" kicad kicad-cli "$@"\n' | sudo tee /usr/local/bin/kicad-cli
+          sudo chmod 755 /usr/local/bin/kicad-cli
+          kicad-cli version
+          test "$(kicad-cli version)" = "10.0.5"
+
+      # ngspice-47 (wl.yaml), for tests/test_spice.py's benches: the release they were developed on,
+      # built from the project's own source, pinned by hash and kept in the cache. Ubuntu 24.04's
+      # ngspice-42 gives the photodiode amplifier's noise as 15.9 mV rms where 47 gives 0.143 mV, so
+      # its comparator chatters with some noise seeds (2026-12-23).
+      - name: ngspice cache
+        id: ngspice
+        uses: actions/cache@v4
+        with:
+          path: /opt/ngspice-47
+          key: ngspice-47-ubuntu-24.04-894e6496-1
+      - name: Build ngspice-47
+        if: steps.ngspice.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends bison flex g++ make
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 --output ngspice.tar.gz \
+            https://downloads.sourceforge.net/project/ngspice/ng-spice-rework/47/ngspice-47.tar.gz
+          echo "894e649651f1838a14095e5a5439e7d3aa63e87ede14d283173fda4fcdef675f  ngspice.tar.gz" | sha256sum --check
+          tar xzf ngspice.tar.gz
+          cd ngspice-47
+          ./configure --prefix=/opt/ngspice-47 --enable-xspice --enable-cider --enable-pss --disable-openmp \
+            --disable-debug --without-x --with-readline=no
+          make -j"$(nproc)"
+          sudo make install
+      - name: ngspice on PATH
+        run: |
+          echo /opt/ngspice-47/bin >> "$GITHUB_PATH"
+          /opt/ngspice-47/bin/ngspice -v | grep "ngspice-47"
+
+      # The makers' SPICE models, fetched from TI and THAT at test time (hardware/spice/models.py:
+      # they may not be redistributed), cached by the file that pins their hashes, so a run does
+      # not ask the makers' sites again until a pin moves (XH-034).
+      - name: SPICE model cache
+        uses: actions/cache@v4
+        with:
+          path: hardware/spice/models/fetched
+          key: spice-models-${{ hashFiles('hardware/spice/models.py') }}
+
+      - name: pytest
+        env:
+          XHUB_REQUIRE_TOOLS: "1"
+          KICAD10_SYMBOL_DIR: /usr/share/kicad/symbols
+          KICAD10_FOOTPRINT_DIR: /usr/share/kicad/footprints
+        run: pytest -q

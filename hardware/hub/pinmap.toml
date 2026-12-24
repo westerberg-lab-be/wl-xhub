@@ -1,0 +1,82 @@
+# The hub's MCU pin map: which net each RP2354A pin carries. Firmware takes its pin numbers from
+# here; tests/test_schematic.py holds this file and the schematic (hardware/gen/sheet_mcu.py, as
+# KiCad's netlist reads it) to each other, both ways.
+#
+# [gpio]  net = GPIO number. The pin must be that GPIO and the only MCU pin on the net.
+# [fixed] net = the RP2354A's pin numbers on it (RP2350 datasheet, QFN-60 pinout, printed p.15).
+# GPIO16 is spare: no net.
+
+[mcu]
+ref = "U201"
+part = "RP2354A"
+
+[gpio]
+I2C_SDA = 0         # I2C0: the PD threshold DAC (MCP4728) and the ambient sensor, through its PCA9615
+I2C_SCL = 1
+TICK_RX = 2         # the board's ticks, from the AFBR-2624Z; tick_rx's input
+CONVST = 3          # the ADC's CONVSTA and CONVSTB, through 33 ohm: tick_rx's and sample_timer's side-set pin
+LINK_TX = 4         # frames out to the AFBR-1624Z; link_tx's output
+ADC_CS = 5          # the ADC's serial read (parts.md, "Readout")
+ADC_SCLK = 6
+ADC_DOUTA = 7       # DOUTA and DOUTB on consecutive pins, so one PIO IN reads both
+ADC_DOUTB = 8
+ADC_BUSY = 9
+ADC_RESET = 10
+ADC_FRSTDATA = 11
+EXP_MISO = 12       # SPI1 on the expansion header (design section 10)
+EXP_CS = 13
+EXP_SCLK = 14
+EXP_MOSI = 15
+# GPIO17-21, the booth (sheet "booth", design section 5.6): all inside the word sampled at each conversion.
+BUTTON_FAULT_N = 17 # low = the button's wire is open or shorted: not measured
+BUTTON_N = 18       # the button, a normally closed contact: BUTTON_N high = pressed (a comparator's output, 10k to +3V3)
+LEVER_PRESENT_N = 19    # the lever plug's presence pin: low = plugged in; high = not measured
+BUTTON_PRESENT_N = 20   # the button plug's presence pin: the same
+BOOTH_FAULT_N = 21  # low = any fault of the lever's cable (its supply, ground or position wire): the lever not measured
+AMB_FAULT_N = 22    # the ambient cable's switch FAULT: low = limiting (sheet "ambient")
+USB_PRESENT = 23    # USB VBUS through 22k/33k: 3.0 V when a cable is in (sub-slot 8)
+STATUS_LED = 24     # the rear status LED, behind its own switch
+EXP_CONVST = 25     # the expansion header's own conversion start; held low until a board needs it (XH-061)
+BAY_A_SENSE = 26    # ADC0: bay A's voltage through 1M/390k (x 0.2806)
+BAY_B_SENSE = 27    # ADC1: bay B's
+MIC1_PH_I = 28      # ADC2: mic 1's phantom current, INA181A1 across 10 ohm, then 10k/10k: 0.1 V/mA (sheet "mics")
+MIC2_PH_I = 29      # ADC3: mic 2's
+
+[fixed]
+"+3V3" = [1, 11, 20, 30, 38, 45, 44, 49, 53, 54]   # IOVDD x6, ADC_AVDD, VREG_VIN, USB_OTP_VDD, QSPI_IOVDD
+"+1V1" = [6, 23, 39, 50]                           # DVDD x3, VREG_FB: the core regulator's output
+GND = [47, 61]                                      # VREG_PGND, the exposed pad
+MCU_XIN = [21]
+MCU_XOUT = [22]
+SWCLK = [24]
+SWDIO = [25]
+MCU_RUN = [26]
+MCU_VREG_AVDD = [46]
+MCU_VREG_LX = [48]
+MCU_USB_DM = [51]
+MCU_USB_DP = [52]
+MCU_QSPI_SS = [60]                                  # BOOTSEL through 1 kOhm
+
+# The ADC's inputs by link channel (design section 6): channel -> net, and channel -> ADS8588S input.
+[adc]
+ref = "U301"
+
+[adc.channels]
+0 = "ADC_MIC1"
+1 = "ADC_MIC2"
+2 = "ADC_TILT"
+3 = "ADC_JOYX"
+4 = "ADC_JOYY"
+5 = "ADC_PD1"
+6 = "ADC_PD2"
+8 = "ADC_LEVER"
+
+[adc.input]
+0 = 1
+1 = 2
+2 = 3
+3 = 4
+4 = 5
+5 = 6
+6 = 7
+8 = 8

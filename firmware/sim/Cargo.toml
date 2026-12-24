@@ -1,0 +1,13 @@
+[package]
+name = "xhub-sim"
+version = "0.1.0"
+description = "Host-only simulation of the hub's link (design sections 7, 8.6, 11 and 13 stage 1): a simulated board, the real hub code, simulated sensors and whole sessions with faults"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Host-only: it allocates and is never compiled into a firmware image. It drives the real link and
+# core crates, never a copy of them.
+[dependencies]
+xhub-link = { path = "../link" }
+xhub-core = { path = "../core" }

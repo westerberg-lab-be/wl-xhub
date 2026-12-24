@@ -1,0 +1,48 @@
+; The stand-in's frame receiver (design §8.3, §13 stage 2): the bytes of the hub's data frames,
+; 8N1, LSB first, light = 1, at LINK_BAUD. One state machine. It is the hub's tick_rx without
+; CONVST: the same timing from each start edge, so it resyncs on every start bit and runs no free
+; bit clock. The firmware joins the bytes into frames with xhub_link's FrameReceiver.
+;
+; Configuration:
+;   clock divider  pio_divider(LINK_BAUD): 6 state-machine cycles a bit;
+;   IN base        the receiver's GPIO (wait and in use pin 0 of the IN mapping);
+;   JMP pin        the same GPIO;
+;   shift          ISR shifts right (LSB first); no autopush; the RX FIFO joined (8 words), since
+;                  the hub's bytes come back to back, one every 60 cycles.
+;
+; Each RX FIFO word: bits 7..0 the byte, bit 8 = 1 on a framing error (the stop bit dark), as
+; tick_rx's FRAMING_ERROR.
+;
+; Cycle by cycle, from the cycle c0 in which the machine first sees the start bit (two cycles
+; after the pad, behind the input synchronizer, so the pad went dark between c0 - 3 and c0 - 2):
+;   c0 + 3        the start bit's middle: still dark, or it was a glitch and nothing happens;
+;   c0 + 8 + 6k   data bit k (k = 0..7), read at the pad 2 to 3 cycles into its 6;
+;   c0 + 56       the stop bit, read the same way;
+;   c0 + 59       waiting for the next start edge.
+; One loop takes 59 cycles, one fewer than a byte (unlike tick_rx's 60, which sees one byte a
+; frame): a hub whose clock runs faster than the stand-in's, sending bytes back to back with no
+; idle between them (the 12.5 MBd fallback's frames, design §8.3), brings each start edge a little
+; under 60 cycles after the last, and a 60-cycle loop would fall behind by that much every byte
+; until it lost one. tick_rx reads 3 to 4 cycles into each bit; this reads 2 to 3, as centred.
+
+.program frame_rx
+
+entry:
+    wait 1 pin 0                ; a lit line first: dark at start-up or after an error is no start bit
+.wrap_target
+start:
+    wait 0 pin 0 [2]            ; the start edge; then on to the start bit's middle
+    jmp pin start               ; lit at the middle: a glitch shorter than half a bit
+    set x, 7 [3]                ; eight data bits; on to the first one
+bitloop:
+    in pins, 1                  ; each data bit
+    jmp x-- bitloop [4]         ; six cycles a bit; x ends at 0xFFFFFFFF
+    jmp pin good                ; the stop bit
+    in x, 1                     ; dark: a framing error, so a one goes above the byte (bit 8)
+    in null, 23
+    push noblock                ; never stalls: a full FIFO loses the byte and sets FDEBUG.RXSTALL
+    jmp entry                   ; wait for light before the next start bit
+good:
+    in null, 24                 ; the byte to bits 7..0
+    push noblock
+.wrap

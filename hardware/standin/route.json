@@ -1,0 +1,16 @@
+{
+  "router": "KiCadRoutingTools py_router/route.py",
+  "router_commit": "3235ba66e5a87117a2ccc71f77dc459be3fe98ff",
+  "router_args": [
+    "--nets",
+    "*",
+    "--escalation",
+    "off",
+    "--no-fix-drc-settings",
+    "--same-net-pad-clearance",
+    "0.1"
+  ],
+  "routed_first": [],
+  "placed_sha256": "2fc7a30a9544608fdb2981de7beeafdbe1fdc7ceeaea8eba383abdba0836e1ce",
+  "zones_filled_by": "kicad-cli pcb drc --refill-zones --save-board"
+}
