@@ -2,7 +2,7 @@
 
 One page, rewritten in place at the end of every session. What moved is in `git log`.
 
-## Where the build is (2026-12-23)
+## Where the build is (2026-12-25)
 The design and the plan are approved (2026-12-19), and the build (`build-1`, with the last board pass before the order) is on `main` since
 2026-12-23. **Nothing is ordered, no board exists, and the firmware has never run on a chip.** Nothing has been measured on hardware.
 
@@ -18,8 +18,10 @@ The design and the plan are approved (2026-12-19), and the build (`build-1`, wit
 - **The firmware holds the booth's three-record rule** (design §5.6): each input is not measured if its own fault line was low in the record
   before, at or after its sample, or if one is missing. Tested on the host only. Firmware built before this must not run with a booth cable.
 - **Old 8-pin booth cables must not be used:** J901 has 9 pins and a new pin-out (parts.md, "The booth connector").
-- **Boards:** the hub (258 × 115 mm, six layers), the ambient sensor's board and the stand-in's adapter are routed and
-  DRC-clean. Their files for PCBWay are in `hardware/{hub,amb,standin}/fab/`.
+- **Boards:** the hub (258 × 115 mm, six layers), the ambient sensor's board, the air sensor's and the stand-in's adapter are routed and
+  DRC-clean. Their files for PCBWay are in `hardware/{hub,amb,air,standin}/fab/`.
+- **Booth climate and door (2026-12-25, boards only):** the ambient board's revision B (34 × 50 mm) also reads the door, a spare switch and, on a
+  short lead, the air sensor's own small board (12 × 26 mm). The hub's board is unchanged. No firmware reads them yet (XH-120).
 - **Firmware:** `firmware/link` (the link's format), `core` (the hub's logic), `pio`, `sim`, `hub` and `standin`. It builds for
   the RP2354A and is tested on the host. Both cores' loops are in the library and run against a simulated chip and I²C parts
   (`firmware/hub/tests/cores.rs`); `main.rs` keeps the register writes, which only the build and the bench cover (XH-110 to XH-114); its pin set-up is held as text by `tests/test_pin_setup.py`.
@@ -54,6 +56,7 @@ After any change of a board or a part, run `gen_fab.py` and `assembly_drawing.py
 3. Tasks 18 to 23 wait for the boards the PI orders. Task 22 also waits for wl-sync's rev B board.
 
 ## Open with the PI
+- **Booth climate and door:** the door's switch (XH-123), the air sensor's cover and place (XH-122).
 - **The lever's sensor** is not chosen; it must be ratiometric (XH-103).
 - **Batteries.** The hub may take a pack down to 5.11 V, which some cells' makers allow and others do not. A stopped hub
   still drains its pack. So: only packs with stated over-discharge protection, stop at "critical", take the pack out

@@ -281,6 +281,14 @@ phantom feed and its sense").
   4-bit counter at 0), and the reading before it stands. After four turns with no new conversion the hub
   configures the sensor again **[call]**.
 
+- **Booth climate and door, on the same small board** (the PI, 2026-12-25): temperature, humidity and the door, one spare connector on
+  the slow bus and one spare switch input; no light color, CO2 or pressure. The hub's board does not change, and a small board of
+  revision A still works with it. The air sensor (HDC3120, analog) sits on a third small board, `hardware/air/`, on a short lead,
+  away from the ambient board's warmth. A switch has four readings: closed, open, lead cut, lead shorted; the last two are "not
+  known", never open or closed. The spare bus connector's two signal links stay unfitted until something uses it. No light source on
+  either board. Circuit, addresses and bands: [parts.md](../../hardware/parts.md), "The booth's switches and air". The link's words
+  for these readings and the firmware are a later format's (XH-120); format 1.2 does not carry them.
+
 ### 5.6 Lever and button (booth connectors)
 - **Decided (PI, 2026-12-19, via wl-sync):** the monkey's lever and button enter at the hub, on a
   booth connector, and travel in the frame's digital word (§8.8), one state bit and one "not

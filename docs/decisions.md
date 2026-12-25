@@ -63,3 +63,12 @@ Engineering choices under the PI's yes, not his own words:
 - **The uuid seeds in `hardware/gen/` keep `wl-xhub`,** because a new seed would change every uuid in the board files and ask
   for a re-route (`hub_common.py`).
 - **Backlog IDs stay `XH-NNN`,** as commits and other repositories cite them.
+
+## Booth climate and door, 2026-12-25
+The PI chose, for the small board beside the ambient light sensor: **temperature, humidity, the door, one spare connector on the
+slow bus and one spare switch input; no light color, CO2 or pressure.** The hub's board stays as it is.
+Engineering choices under that, not the PI's own words ([parts.md](hardware/parts.md), "The booth's switches and air"):
+- **A third board for the air sensor**, not a break-off part: two plain rectangles, each PCBWay's ordinary order.
+- **An analog air sensor (HDC3120)** on the lead, so a wet or shorted lead cannot stop the light sensor's bus.
+- **The door's converter is a TLA2024**, as the air's is: a TLA2021 cannot tell an open door from a cut lead at these voltages.
+Still the PI's: the door switch, the air sensor's cover and place, the order.
