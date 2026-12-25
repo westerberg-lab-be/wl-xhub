@@ -39,10 +39,30 @@ def test_every_rail_holds_the_add_on_and_the_read_fits_the_frame():
     assert 1 / ab.SCAN >= 2000
 
 
+def test_no_shorted_cable_takes_a_rail_down():
+    limit = 80.0  # mA, TPS22943 at most (SLVS832D)
+    assert limit + ab.addon_load("+5V_A", 2) < ab.room("+5V_A")
+    assert limit + ab.addon_load("+3V3", 2) < ab.room("+3V3")
+    assert ab.addon_load("+12V_A") == 0
+
+
+def test_the_clips_fault_currents_are_ohms_law():
+    # Below its clamp the feed is one loop; above it, the clamp's voltage across the rest.
+    assert ab.fed(5.0, 1000.0, 9.9, 1000.0) == pytest.approx(2.5)
+    assert ab.fed(5.0, 1000.0, 2.0, 1000.0) == pytest.approx(2.0)
+    a, b = ab.faults_a(), ab.faults_b()
+    assert max(v for v, _, _ in a.values()) == ab.ZENER_MAX
+    assert max(g for _, _, g in a.values()) == pytest.approx(5.06, abs=0.01)
+    assert max(i for _, i, _ in a.values()) < 4.3 and max(i for _, i, _ in b.values()) < 4.8
+    assert ab.b_volts(3.3) < ab.VREF and ab.b_volts(0) > 0.7
+
+
 def test_the_designs_parts_table_is_the_scripts():
     rows = {m[1]: (int(m[2]), float(m[3])) for m in re.finditer(r"^\| `([^`]+)` \| (\d+) \| ([\d.]+) \|", DOC, re.M)}
-    assert rows == {n: (q, p) for n, q, p in ab.PARTS}
-    assert f"${ab.parts_price():.2f}" in DOC
+    assert rows == {n: (q, p) for n, q, p in ab.PARTS + ab.PARTS_A + ab.PARTS_B}
+    common = ab.parts_price()
+    for extra in (ab.PARTS_A, ab.PARTS_B):
+        assert f"${common + ab.parts_price(extra):.2f}" in DOC
 
 
 def test_the_designs_delay_table_is_the_scripts():
@@ -53,6 +73,6 @@ def test_the_designs_delay_table_is_the_scripts():
 
 
 def test_the_designs_power_figures_are_the_scripts():
-    for col, radar in ((1, False), (1, True)):
-        assert f"{ab.watts(radar, col):.2f} W" in DOC
-        assert f"{ab.hours(2.0, ab.watts(radar, col)):.1f} h" in DOC
+    assert f"{ab.watts():.2f} W" in DOC
+    for base in ab.HUB_W:
+        assert f"{ab.hours(base, ab.watts()):.1f} h" in DOC
