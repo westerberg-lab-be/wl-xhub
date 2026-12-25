@@ -1,0 +1,58 @@
+"""tools/addon_board.py: the filter and noise arithmetic against closed forms, and the design's tables against it."""
+
+import math
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import addon_board as ab  # noqa: E402
+
+DOC = (ROOT / "docs/superpowers/specs/2026-12-25-addon-board-design.md").read_text(encoding="utf-8")
+
+
+def test_a_filter_delay_at_dc_is_its_closed_form():
+    # A unity-gain Sallen-Key's delay at DC is (R1 + R2) C2; a one-pole's is RC.
+    dc = 2 * ab.SK_R * ab.SK_C2
+    assert ab.analog_delay(0.01)[0] == pytest.approx(dc, rel=1e-6)
+    assert ab.analog_delay(0.01, tc=True)[0] == pytest.approx(dc + 2 * ab.TC_RS * ab.TC_CD, rel=1e-6)
+    assert ab.lag_delay(0.001, 0.1) == pytest.approx(0.1, rel=1e-6)
+
+
+def test_the_running_means_gain_is_the_sum_it_stands_for():
+    f = 50.0
+    direct = abs(sum(complex(math.cos(a), -math.sin(a)) for a in (2 * math.pi * f * ab.SCAN * k for k in range(ab.MEAN_N)))) / ab.MEAN_N
+    w = 2 * math.pi * f
+    assert ab.gain(f) == pytest.approx(direct * abs(ab._sk(w, ab.SK_R, ab.SK_R, ab.SK_C1, ab.SK_C2)), rel=1e-9)
+
+
+def test_every_rail_holds_the_add_on_and_the_read_fits_the_frame():
+    for rail in ("+3V3", "+5V_A", "+12V_A"):
+        assert ab.addon_load(rail, 2, radar=True) < ab.room(rail)
+    assert ab.READ_START > ab.CONV
+    assert ab.READ_START + ab.READ_BITS / ab.SCLK < ab.FRAME
+    assert ab.frame_us(16) < 20 < ab.frame_us(16, 12.5e6)
+    assert 1 / ab.SCAN >= 2000
+
+
+def test_the_designs_parts_table_is_the_scripts():
+    rows = {m[1]: (int(m[2]), float(m[3])) for m in re.finditer(r"^\| `([^`]+)` \| (\d+) \| ([\d.]+) \|", DOC, re.M)}
+    assert rows == {n: (q, p) for n, q, p in ab.PARTS}
+    assert f"${ab.parts_price():.2f}" in DOC
+
+
+def test_the_designs_delay_table_is_the_scripts():
+    for label, tc in (("Pulse", False), ("Breath, probe", True)):
+        row = next(line for line in DOC.splitlines() if line.startswith(f"| {label}"))
+        got = [float(x) for x in re.findall(r"\d+\.\d+", row.split("|")[3])]
+        assert got == [round(ab.analog_delay(f, tc)[0] * 1e3, 3) for f in (1, 10, 50)]
+
+
+def test_the_designs_power_figures_are_the_scripts():
+    for col, radar in ((1, False), (1, True)):
+        assert f"{ab.watts(radar, col):.2f} W" in DOC
+        assert f"{ab.hours(2.0, ab.watts(radar, col)):.1f} h" in DOC
