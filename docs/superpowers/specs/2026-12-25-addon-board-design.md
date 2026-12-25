@@ -21,7 +21,7 @@ From `hardware/gen/sheet_panel.py`, `hardware/spice/gen_benches.py` and the desi
 - **Pins 2 and 4 are GND; pin 10 (and soon 12) is AGND.** They meet only at the hub's star point, so the add-on must not connect them directly.
 - **No spare line**: a converter that needs a "busy" or "data ready" pin does not fit.
 
-**The hub's header changes before the hub is ordered** (in work on the hub's own branch): J601 becomes a keyed 2 × 6 box header, pin 11 unconnected, pin 12 a second AGND on a track of its own. In the old layout a plug one column off put the add-on's AGND, and with it the clip's ground lead, on −12 V. **This board must never be plugged into an unkeyed J601.**
+**The hub's header changed before the hub is ordered** (on `main` since 2026-12-25, `79cb118`): J601 is a keyed 2 × 6 box header, pin 11 unconnected, pin 12 a second AGND on a track of its own. In the old layout a plug one column off put the add-on's AGND, and with it the clip's ground lead, on −12 V. **This board must never be plugged into an unkeyed J601.**
 
 **On this board:** a 12-wire ribbon (its plugs must have the key, UNVERIFIED for the one listed) to an equal header (BHR-12-VUA). Two low-leakage diodes in opposite directions join AGND and GND. They carry nothing in use; if both AGND pins open, AGND rises at most about 1.25 V.
 
