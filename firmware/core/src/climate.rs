@@ -6,9 +6,8 @@
 //! `tools/booth_inputs.py`; `tests/test_climate.py` holds the bands here to that script's.
 //!
 //! **What this cannot see** (§5.5): a poor contact in the air sensor's supply wire shifts both values
-//! without a sign, about 0.7 °C for 100 ohm (calculated); a wet, cut door lead can read as an open door at 2 to
-//! 4 kohm and as a closed one at about 350 to 610 ohm; with only the air sensor's ground wire cut the temperature
-//! output floats to 0.45 to 0.8 of the supply (calculated), and up to 0.534 of it, 50 °C, still reads as air.
+//! without a sign, about 0.7 °C for 100 ohm (calculated); that lead's humidity and temperature wires joined read as
+//! air; a wet, cut door lead can read as an open door at 2 to 4 kohm and as a closed one at about 350 to 610 ohm.
 //!
 //! Core 1 calls this, a few times a second; integers only, no loop but the four bands'.
 
@@ -34,12 +33,18 @@ pub const UNSETTLED: u8 = 4;
 /// current, 480 µA (SNAS758A p. 7), and the converter's 0.05 % and 1 code).
 pub const SUPPLY: [i16; 2] = [1_500, 1_700];
 
-/// The air sensor's valid outputs, in % of its supply, both ends in.
-pub const SHARE: [i32; 2] = [5, 95];
+/// The humidity output's valid shares, in % of the supply, both ends in. The sensor puts 0 %RH at 10 % and 100 %RH at
+/// 90 % (SNAS758A p. 17), so air never leaves 9 to 91. With the lead's supply wire cut the temperature can look like
+/// a booth's, and the humidity, about 4.5 % at the most (calculated from a typical value), is all that tells.
+pub const RH_SHARE: [i32; 2] = [9, 91];
+
+/// With the plug out the humidity is pulled to ground, under the first, and the temperature to the supply, over the
+/// second, in % of it [call]: 3 at the most and 98 (calculated).
+const UNPLUGGED: [i32; 2] = [5, 95];
 
 /// The booth temperatures that are air, 0.01 °C, both ends in: 0 to 50 °C [call]. As shares of the
-/// supply, 0.306 to 0.534. With the ground wire of the sensor's lead cut, both outputs may float to 0.45 to 0.8 of
-/// it (calculated): 32 to 108 °C.
+/// supply, 0.306 to 0.534. With the ground wire of the sensor's lead cut the temperature reads 0.87 of it or more
+/// (calculated), and with its own wire cut 0.98.
 pub const PLAUSIBLE_CENTIC: [i32; 2] = [0, 5_000];
 
 /// A switch's state for one code: one of [`switch`]'s, never "not measured".
@@ -62,11 +67,10 @@ pub fn air([t, h, v]: [i16; 3]) -> Result<(i16, i16), Reason> {
         return Err(Reason::Fault);
     }
     let (t, h, v) = (t as i32, h as i32, v as i32);
-    let under = |x: i32| x * 100 < SHARE[0] * v;
-    if under(t) && under(h) {
-        return Err(Reason::Absent); // both wires at ground through their 1 Mohm: the plug is out
+    if h * 100 < UNPLUGGED[0] * v && t * 100 > UNPLUGGED[1] * v {
+        return Err(Reason::Absent);
     }
-    if [t, h].iter().any(|&x| under(x) || x * 100 > SHARE[1] * v) {
+    if h * 100 < RH_SHARE[0] * v || h * 100 > RH_SHARE[1] * v {
         return Err(Reason::Fault);
     }
     let centic = nearest(43_750 * t - 13_375 * v, 2 * v);

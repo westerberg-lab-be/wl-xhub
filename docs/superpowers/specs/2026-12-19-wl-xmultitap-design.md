@@ -292,14 +292,16 @@ phantom feed and its sense").
 - **What the firmware makes of them (v1.3).** The door is read 20 times a second, the spare switch 10, the air once **[call]**. A switch's
   state stands once two readings in a row give it; four in a row with no two alike are "not known", as is a voltage between the bands. Each
   change from closed to open is counted, so an opening the record's reader did not catch is still seen; one shorter than two readings is not. A value older than three of its
-  periods, or whose converter does not answer, is not measured (§11, reasons 1 to 3). Nor are temperature and humidity when either share is
-  outside 5 to 95 %, when the sensor's supply is outside 3.00 to 3.40 V (3.13 to 3.36 V is what its parts can give, ARITH) **[call]**, or
-  when the temperature comes out below 0 or above 50 °C **[call]** (a share outside 0.306 to 0.534, ARITH), which has a reason of its own (8): with only
-  the sensor's ground wire cut, both outputs may float to 0.45 to 0.8 of the supply (ARITH), inside the 5 to 95 % band.
+  periods, or whose converter does not answer, is not measured (§11, reasons 1 to 3). Neither temperature nor humidity is measured when
+  any of three is off: the sensor's supply outside 3.00 to 3.40 V **[call]** (3.13 to 3.36 V is what its parts can give, ARITH); the humidity's share
+  of that supply outside **9 to 91 %**, because the sensor's own scale puts 0 %RH at 10 % and 100 %RH at 90 %, so real air never leaves
+  that band; or the temperature outside **0 to 50 °C [call]**, a share outside 0.306 to 0.534 (ARITH), which has a reason of its own (8). The bands
+  are what tells a cut wire from air (ARITH, [parts.md](../../hardware/parts.md)): with the ground wire cut the temperature reads 0.87 of the supply or more;
+  with the supply wire cut the temperature can look normal, and only the humidity, at 4.5 % at the most, gives it away. That 4.5 % comes from
+  a typical value of the sensor's reset, with no maximum given, so its limit stands as far off as real air allows.
 - **What the firmware cannot see:** a poor contact in the air sensor's supply wire shifts its readings with no sign of it (100 Ω: about
-  0.7 °C, ARITH); a cut door lead that is wet can read as "open" at 2 to 4 kΩ and as "closed" at about 350 to 610 Ω (ARITH); and with the air
-  sensor's ground wire cut, a temperature output that floats to 0.45 to 0.534 of the supply still reads as air of 32 to 50 °C (ARITH). The
-  board's next revision of one resistor is to bring that output to about 0.9, outside the range; this rule stays as it is.
+  0.7 °C, ARITH); its humidity and temperature wires joined read as air; a cut door lead that is wet can read as "open" at 2 to 4 kΩ and as
+  "closed" at about 350 to 610 Ω (ARITH).
 
 ### 5.6 Lever and button (booth connectors)
 - **Decided (PI, 2026-12-19, via wl-sync):** the monkey's lever and button enter at the hub, on a
@@ -952,7 +954,7 @@ the power being the fills (Task 15d).
 | Ambient sensor absent, failing, or stale | `0x8000` on ch 7, reason code | AMB ≤ −4.90 V |
 | Ambient board absent or of revision A, or one of its converters silent, or the air sensor unplugged | the booth words it feeds not measured, reason 1; the light and the link go on | slow words 29–35 |
 | A converter holding the slow bus, the bus stuck, the ambient cable's supply tripped, or the air sensor's leads faulty | the same, reason 2; a converter that sticks the bus is tried once a second | slow words 29–35 |
-| Air sensor's ground wire cut, or any temperature outside 0 to 50 °C | temperature and humidity not measured, reason 8 (§5.5) | slow words 29–32 |
+| Air sensor's ground or temperature wire cut, or any temperature outside 0 to 50 °C | temperature and humidity not measured, reason 8 (§5.5) | slow words 29–32 |
 | Door's lead cut or shorted | the door's word says so: neither open nor closed | slow word 33 |
 | Slow bus quieted by SLOW_BUS (§8.5) | the booth words not measured, reason 7; stopped, the light goes stale (reason 3); it ends by itself | slow word 18 |
 | Mic absent (phantom current low) | `0x8000` on that mic, reason code | that mic ≤ −4.90 V |

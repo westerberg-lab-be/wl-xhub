@@ -28,19 +28,15 @@ def test_every_corner_of_the_parts_is_inside_its_band():
         assert bands()[name][0] <= lo <= hi <= bands()[name][1], name
 
 
-def test_the_shares_the_air_sensor_may_give():
-    assert numbers("SHARE") == [round(v * 100) for v in b.VALID]
+def test_the_humiditys_band_is_the_sensors_scale_and_a_hundredth():
+    """0 %RH is a tenth of the supply and 100 %RH nine tenths (SNAS758A p.17): real air never leaves 9 to 91 %."""
+    assert (b.rh_share(0), b.rh_share(100)) == (0.1, 0.9)
+    assert numbers("RH_SHARE") == [9, 91]
 
 
-def test_a_cut_ground_wire_reads_as_an_implausible_heat():
-    # Both outputs float to 0.45 to 0.8 of the supply: inside the shares, so only the range of a booth tells.
-    lo, hi = numbers("PLAUSIBLE_CENTIC")
-    assert (lo, hi) == (0, 5000)
-    for share in (0.6, 0.7, 0.8, 0.95):
-        assert b.VALID[0] < share <= b.VALID[1] and (share * 218.75 - 66.875) * 100 > hi
+def test_the_booths_temperatures_are_a_narrow_band_of_shares():
+    assert numbers("PLAUSIBLE_CENTIC") == [0, 5000]
     assert (round(b.t_share(0), 3), round(b.t_share(50), 3)) == (0.306, 0.534)
-    # The limit: at 0.45 it reads as air.
-    assert lo < (0.45 * 218.75 - 66.875) * 100 < hi
 
 
 def test_a_wet_cut_lead_can_read_as_a_sound_one():
