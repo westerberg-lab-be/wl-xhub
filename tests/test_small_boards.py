@@ -108,7 +108,7 @@ def test_the_air_sensor(netlists):
 
 def test_the_spare_bus_connector_is_off_the_bus(netlists):
     """Its two links are drawn and not fitted, each the only way from the connector to the bus; its supply has
-    68 ohm in it; its lines are clamped on the connector's side of the links."""
+    120 ohm in it; its lines are clamped on the connector's side of the links."""
     net = netlists["amb"]
     j = _by_function(net, "spare bus")
     assert net.parts[j]["value"] == "spare bus" and net.net_of(j, "1") == "GND"
@@ -164,10 +164,59 @@ def test_a_wet_or_worn_contact_is_not_a_wrong_door():
 def test_shorts_and_faults_stay_within_the_parts():
     assert 3.3 * 1.015 / bi.PULLUP < 4e-3                              # a shorted switch lead
     assert 3.3 * 1.015 / bi.AIR_SUPPLY < 16e-3                         # a shorted sensor supply
-    assert 3.3 * 1.015 / bi.BUS_SUPPLY < 50e-3                         # a shorted spare-bus supply
+    assert 3.3 * 1.015 / bi.BUS_SUPPLY < 30e-3                         # a shorted spare-bus supply
     assert (24 - 3.3) / bi.SWITCH_FILTER < 10e-3                       # 24 V on a switch lead: SBAS846's 10 mA
-    for r in (bi.AIR_SUPPLY, bi.BUS_SUPPLY):
-        assert (3.3 * 1.015) ** 2 / (r * 0.99) < {bi.AIR_SUPPLY: 0.1, bi.BUS_SUPPLY: 0.25}[r]
+
+
+# What each drawn resistor may dissipate for as long as it likes, by its part number (YAGEO RC series; Susumu's 1 W HRG in the
+# microphones' feed has its own test, test_schematic.test_phantom_feed_matches_parts_md), and each supply at its most.
+RATED = {"RC0402": 0.063, "RC0603": 0.1, "RC1206": 0.25, "RC2010FK": 0.75}
+SUPPLY = {"+3V3": 3.35, "AMB_5V": 5.25, "SENS_5V": 5.25, "+12V_A": 12.4, "BOOTH_5V": 5.45, "BOOTH_5V_SENSE": 5.45,
+          "AIR_VDD": 3.35, "BUS_3V3": 3.35}
+
+
+def _power(net, ref: str, volts: float) -> tuple[float, float]:
+    """(watts across the drawn resistor at `volts`, 1 % low; what its part may take)"""
+    mpn = net.parts[ref]["fields"]["MPN"]
+    return volts ** 2 / (ohms(net.parts[ref]["value"]) * 0.99), next(w for k, w in RATED.items() if mpn.startswith(k))
+
+
+@pytest.mark.parametrize("name", ["amb", "air", "hub"])
+def test_a_shorted_lead_overheats_no_resistor(name, netlists):
+    """Every wire of every lead, joined to ground, and to the highest supply of the same connector, for good: each resistor
+    between that wire and a supply or ground stays within its rating. A lead's own supply behind a regulator (the lever's)
+    puts the whole input across the resistor before it."""
+    net, seen, bad = netlists[name], set(), []
+    grounds = {"GND", "AGND"}
+    for j in (r for r in net.parts if r.startswith("J")):
+        wires = {n for n, nodes in net.nets.items() if any(r == j for r, *_ in nodes)}
+        if {"+12V_A", "+3V3"} <= wires:
+            continue  # the expansion header inside the hub: the rails themselves, no lead
+        most = max((SUPPLY.get(w, 0.0) for w in wires), default=0.0)
+        for w in wires - grounds:
+            for ref, _, far in _resistors(net, w):
+                volts = SUPPLY.get(far, most if far in grounds else 0.0)
+                if not volts:
+                    continue
+                seen.add(ref)
+                p, rated = _power(net, ref, volts)
+                if p > rated:
+                    bad.append(f"{ref} on {j} ({w}): {p:.3f} W of {rated}")
+    if name == "hub":
+        (feed, _, _), = [r for r in _resistors(net, "BOOTH_VIN") if r[2] == "+12V_A"]
+        p, rated = _power(net, feed, SUPPLY["+12V_A"])
+        seen.add(feed)
+        assert p <= rated, (feed, p)
+    assert not bad, bad
+    assert len(seen) >= {"amb": 10, "air": 0, "hub": 8}[name], sorted(seen)
+
+
+def test_an_air_wire_cut_alone_is_not_air():
+    """Cut supply, humidity or temperature: a share of 0, outside its band. Cut ground: the review of 2026-12-25 expects both outputs
+    at 0.6 to 0.8 of the supply, inside the humidity's band and outside the temperature's, which holds -10 to 60 C."""
+    assert bi.VALID[0] > 0.03 and bi.T_VALID[0] > 0.03
+    assert bi.VALID[0] < 0.6 < 0.8 < bi.VALID[1] and bi.T_VALID[1] < 0.6
+    assert bi.T_VALID[0] < bi.t_share(-5) and bi.t_share(55) < bi.T_VALID[1]
 
 
 def test_the_bus_rises_in_time():

@@ -603,10 +603,13 @@ wl-sync's budget waits on it.
 **5.15 The air sensor, with a meter.**
 - *Do:* its board on the lead, in still air for 30 minutes beside a hygrometer and thermometer you trust. At J102 read pins 1, 2 and 4 against pin 3.
   Divide 2 and 4 by 1. %RH = -12.5 + 125 × (pin 2 / pin 1); °C = -66.875 + 218.75 × (pin 4 / pin 1). Breathe on the sensor from 10 cm.
-  Then pull the plug.
+  Then pull the plug. **Then cut each wire of a spare lead singly**, joining it again before the next: supply, humidity, ground, temperature. Write
+  down pins 1, 2 and 4 for each after a minute.
 - *Good:* within 2.5 %RH and 0.3 °C of the instruments, beyond their own error [sheet]. Pin 1 between 3.1 and 3.4 V [calc]. Humidity rises with the
   breath. With the plug out pins 2 and 4 of J102 fall to 0 V, and the light reading does not stop.
-- *If not:* humidity off after soldering: rehydrate it first (parts.md, "Handling the air sensor"). Both off: the board is too near something warm.
+  A cut supply wire: both outputs 0 V. A cut humidity or temperature wire: that one 0 V, the other as before. **A cut ground wire: both at 0.6 to 0.8 of
+  pin 1** [calc], which is a plausible humidity; the temperature must then be above 0.58 of pin 1, where the firmware refuses both.
+- *If not:* **a cut ground wire that leaves pin 4 between 0.26 and 0.58 of pin 1 would pass for air: stop**, the board needs its pull resistors changed. Humidity off after soldering: rehydrate it first (parts.md, "Handling the air sensor"). Both off: the board is too near something warm.
 
 **5.16 The new parts on the bus** (XH-120, XH-121). **Wait for the firmware that reads them.**
 - *Do:* scope SDA and SCL at R107 and R108 of the ambient board. Each state of 5.14 and 5.15 again, read in the record. Pull the air
@@ -616,7 +619,8 @@ wl-sync's budget waits on it.
 - *If not:* slow edges: more capacitance than assumed (parts.md, "The bus").
 
 **5.17 A1 again, for the slow bus's noise** (XH-121). **Wait for the same firmware**, with its setting that stops the bus.
-- *Do:* 4.4's set-up, the ambient board on its cable beside the microphones' cables as it will lie in the booth. Three runs of 60 s, twice round:
+- *Do:* 4.4's set-up, but **each 150 Ω plug at the far end of a real microphone cable**, not at the hub, where it would miss what the cables pick up. The ambient
+  board on its cable, with the door's, the spare switch's and the air sensor's leads attached, all beside the microphone cables as they will lie in the booth. Three runs of 60 s, twice round:
   the bus idle; the light sensor alone; everything on. Then the same three for the lever, Tilt and both photodiode inputs, held at a steady level.
 - *Good:* each run inside its own test's limit (A1: 2.8 µV). The three agree within the spread between the two rounds. No line in the spectrum at the light's
   about 154 readings a second, the door's 20, or their multiples, that the idle run lacks.

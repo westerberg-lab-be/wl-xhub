@@ -15,7 +15,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 1190.55 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
 endobj
 6 0 obj
-<< /Length 4624 >>
+<< /Length 4747 >>
 stream
 1 J 1 j
 BT 0.086 0.125 0.180 rg /F2 17.000 Tf 1 0 0 1 51.024 790.866 Tm (wl-xmultitap air sensor board: assembly drawing) Tj ET
@@ -47,13 +47,14 @@ BT 0.086 0.125 0.180 rg /F1 21.269 Tf 1 0 0 1 328.915 204.963 Tm (U101) Tj ET
 Q
 BT 0.086 0.125 0.180 rg /F1 11.000 Tf 1 0 0 1 708.661 705.827 Tm (Every part is on the top side, seen from above.) Tj ET
 BT 0.086 0.125 0.180 rg /F1 11.000 Tf 1 0 0 1 708.661 688.819 Tm (Filled pad: pin 1.) Tj ET
-BT 0.086 0.125 0.180 rg /F1 11.000 Tf 1 0 0 1 708.661 671.811 Tm (U101 \(HDC3120\) has an open humidity sensor in its top.) Tj ET
-BT 0.086 0.125 0.180 rg /F1 11.000 Tf 1 0 0 1 708.661 654.803 Tm (No-clean flux only. No board wash, no ultrasonic cleaning,) Tj ET
-BT 0.086 0.125 0.180 rg /F1 11.000 Tf 1 0 0 1 708.661 637.795 Tm (no coating, no solvent near it, nothing over its opening.) Tj ET
-BT 0.086 0.125 0.180 rg /F1 11.000 Tf 1 0 0 1 708.661 620.787 Tm (Leave the opening uncovered and unpainted.) Tj ET
-BT 0.086 0.125 0.180 rg /F1 11.000 Tf 1 0 0 1 708.661 603.780 Tm (H1, H2: 2.2 mm holes for M2 screws.) Tj ET
-BT 0.086 0.125 0.180 rg /F2 11.000 Tf 1 0 0 1 708.661 569.764 Tm (Not fitted) Tj ET
-BT 0.086 0.125 0.180 rg /F1 11.000 Tf 1 0 0 1 788.031 569.764 Tm (none) Tj ET
+BT 0.086 0.125 0.180 rg /F1 11.000 Tf 1 0 0 1 708.661 671.811 Tm (U101 \(HDC3120\) has an open humidity sensor in its top:) Tj ET
+BT 0.086 0.125 0.180 rg /F1 11.000 Tf 1 0 0 1 708.661 654.803 Tm (nozzle of 0.915 to 1.875 mm inside diameter only.) Tj ET
+BT 0.086 0.125 0.180 rg /F1 11.000 Tf 1 0 0 1 708.661 637.795 Tm (No-clean flux only. No board wash, no ultrasonic cleaning,) Tj ET
+BT 0.086 0.125 0.180 rg /F1 11.000 Tf 1 0 0 1 708.661 620.787 Tm (no coating, no solvent near it, nothing over its opening.) Tj ET
+BT 0.086 0.125 0.180 rg /F1 11.000 Tf 1 0 0 1 708.661 603.780 Tm (Leave the opening uncovered and unpainted.) Tj ET
+BT 0.086 0.125 0.180 rg /F1 11.000 Tf 1 0 0 1 708.661 586.772 Tm (H1, H2: 2.2 mm holes for M2 screws.) Tj ET
+BT 0.086 0.125 0.180 rg /F2 11.000 Tf 1 0 0 1 708.661 552.756 Tm (Not fitted) Tj ET
+BT 0.086 0.125 0.180 rg /F1 11.000 Tf 1 0 0 1 788.031 552.756 Tm (none) Tj ET
 endstream
 endobj
 xref
@@ -68,5 +69,5 @@ xref
 trailer
 << /Size 7 /Root 1 0 R >>
 startxref
-5133
+5256
 %%EOF

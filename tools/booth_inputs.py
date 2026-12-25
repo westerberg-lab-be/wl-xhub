@@ -33,7 +33,8 @@ SPREAD = 0.015       # 1 % parts, taken as 1.5 % with drift
 SUPPLY = 0.02        # the converter reads against its own reference: the LDO's 1.5 % and the converter's error
 LEAD = 10.0          # ohm, the most a lead and a sound contact add
 BANDS = {"shorted": (0.0, 0.16), "closed": (0.26, 0.38), "open": (0.67, 0.79), "cut": (0.88, 1.1)}
-VALID = (0.05, 0.95)  # of the air sensor's own supply: outside it, neither value is measured
+VALID = (0.05, 0.95)  # the humidity's share of the air sensor's own supply
+T_VALID = (0.26, 0.58)  # the temperature's: -10 to 60 C. Either share outside its band: neither value is measured
 # PCA9615 10 pF at the most (Rev. 2 p.17), OPT4001 3 pF (SBOS993A p.6), the converters' own capacitance not given
 # in SBAS846 (10 pF each taken), 8 pF of track (UNVERIFIED); a 10 cm spare lead 10 pF, its clamp 3.5, one part 10.
 BUS_PF, SPARE_PF = 10 + 3 + 2 * 10 + 8, 10 + 3.5 + 10
@@ -88,6 +89,8 @@ def report() -> list[str]:
                f"shorted {3300 / PULLUP:.1f} mA; filter {(SWITCH_FILTER + PULLUP * share()) * 1e-4:.1f} ms")
     out.append(f"air sensor: one 2 mV step is {2 / 3190 * 125:.3f} %RH, {2 / 3190 * 218.75:.2f} C; its supply shorted, "
                f"{3300 / AIR_SUPPLY:.0f} mA; the spare bus's, {3300 / BUS_SUPPLY:.0f} mA")
+    out.append(f"spare bus supply: {3.35 ** 2 / BUS_SUPPLY / 0.99 * 1e3:.0f} mW in its resistor while shorted; at 4.2 mA it drops "
+               f"{BUS_SUPPLY * 4.2e-3:.2f} V and leaves {3.3 * 0.985 - BUS_SUPPLY * 1.01 * 4.2e-3:.2f} V at the least")
     out.append(f"bus: {3.3 / BUS_PULLUP * 1e3:.1f} mA a line; rise {rise_ns(BUS_PF):.0f} ns at {BUS_PF} pF, "
                f"{rise_ns(BUS_PF + SPARE_PF):.0f} ns with the spare lead ({BUS_PF + SPARE_PF:g} pF); 300 ns allowed")
     return out

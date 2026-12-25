@@ -6616,7 +6616,7 @@
 			(at 90.932 294.64 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Value" "68"
+		(property "Value" "120"
 			(at 90.932 297.18 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -6628,7 +6628,7 @@
 			(at 88.9 294.64 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "RC0603FR-0768RL"
+		(property "MPN" "RC0603FR-07120RL"
 			(at 88.9 294.64 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)

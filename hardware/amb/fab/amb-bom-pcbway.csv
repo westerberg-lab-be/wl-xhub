@@ -8,15 +8,14 @@ Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
 7,1,J104,SM03B-GHS-TB,JST,"Connector Header Surface Mount, Right Angle 3 position 0.049"" (1.25mm)",JST_GH_SM03B-GHS-TB_1x03-1MP_P1.25mm_Horizontal,SMD,No
 8,1,J105,SM04B-SRSS-TB,JST,"Connector Header Surface Mount, Right Angle 4 position 0.039"" (1.00mm)",JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal,SMD,No
 9,4,"R101,R103,R104,R106",RC0603FR-07604RL,YAGEO,"604 ohm +-1 % 0.1 W 0603, thick film",R_0603_1608Metric,SMD,Yes
-10,2,"R102,R105",RC0603FR-07120RL,YAGEO,"120 ohm +-1 % 0.1 W 0603, thick film",R_0603_1608Metric,SMD,Yes
+10,3,"R102,R105,R120",RC0603FR-07120RL,YAGEO,"120 ohm +-1 % 0.1 W 0603, thick film",R_0603_1608Metric,SMD,Yes
 11,2,"R107,R108",RC0603FR-073K3L,YAGEO,"3.3 kohm +-1 % 0.1 W 0603, thick film",R_0603_1608Metric,SMD,Yes
 12,3,"R109,R117,R119",RC0603FR-0710KL,YAGEO,"10 kohm +-1 % 0.1 W 0603, thick film",R_0603_1608Metric,SMD,Yes
 13,1,R110,RC0603FR-07220RL,YAGEO,"220 ohm +-1 % 0.1 W 0603, thick film",R_0603_1608Metric,SMD,Yes
 14,5,"R111,R112,R113,R116,R118",RC0603FR-071KL,YAGEO,"1 kohm +-1 % 0.1 W 0603, thick film",R_0603_1608Metric,SMD,Yes
 15,2,"R114,R115",RC0603FR-071ML,YAGEO,"1 Mohm +-1 % 0.1 W 0603, thick film",R_0603_1608Metric,SMD,Yes
-16,1,R120,RC0603FR-0768RL,YAGEO,"68 ohm +-1 % 0.1 W 0603, thick film",R_0603_1608Metric,SMD,Yes
-17,1,U101,PCA9615DPZ,NXP Semiconductors,"Differential I2C-bus buffer, TSSOP-10 (the maker's replacement for the discontinued PCA9615DPJ)",TSSOP-10_3x3mm_P0.5mm,SMD,No
-18,1,U102,TPS7A2033PDBVR,Texas Instruments,Linear Voltage Regulator IC Positive Fixed 1 Output 300mA SOT-23-5,SOT-23-5,SMD,No
-19,1,U103,OPT4001DTSR,Texas Instruments,Optical Sensor Ambient I2C SOT-583,DTS0008A,SMD,No
-20,2,"U104,U105",TLA2024IRUGR,Texas Instruments,"ADC 12-bit, 4 inputs, I2C, X2QFN-10 1.5 x 2 mm",RUG0010A,SMD,No
-21,1,U106,USBLC6-2SC6,STMicroelectronics,"USB ESD protection, 2 lines, SOT-23-6",SOT-23-6,SMD,No
+16,1,U101,PCA9615DPZ,NXP Semiconductors,"Differential I2C-bus buffer, TSSOP-10 (the maker's replacement for the discontinued PCA9615DPJ)",TSSOP-10_3x3mm_P0.5mm,SMD,No
+17,1,U102,TPS7A2033PDBVR,Texas Instruments,Linear Voltage Regulator IC Positive Fixed 1 Output 300mA SOT-23-5,SOT-23-5,SMD,No
+18,1,U103,OPT4001DTSR,Texas Instruments,Optical Sensor Ambient I2C SOT-583,DTS0008A,SMD,No
+19,2,"U104,U105",TLA2024IRUGR,Texas Instruments,"ADC 12-bit, 4 inputs, I2C, X2QFN-10 1.5 x 2 mm",RUG0010A,SMD,No
+20,1,U106,USBLC6-2SC6,STMicroelectronics,"USB ESD protection, 2 lines, SOT-23-6",SOT-23-6,SMD,No
