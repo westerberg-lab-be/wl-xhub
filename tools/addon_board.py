@@ -53,7 +53,7 @@ ADDON = (
     ("+5V_A", 3.0 + 3.8, 3.0 + 5.5, "lever force and breath pressure"),
     ("+5V_A", A_MA, A_MA * 1.15, "the pulse clip, version A"),
     ("+3V3", BRIDGES_MA, BRIDGES_MA * 1.02 * 402 / 396, "four bridges at 2.5 V"),
-    ("+3V3", 0.15 + 0.5, 1.5, "accelerometer, and the converters' digital side"),
+    ("+3V3", 0.15 + 0.5, 1.5, "accelerometer (a public copy of its sheet, not its maker's), and the converters' digital side"),
 )
 RADAR = ("+3V3", 75.0, 75.0, "the radar, if the hub fed it")
 LDO_MAX = {"+5V_A": 150.0, "+12V_A": 150.0, "-12V_A": 200.0, "+3V3": 300.0}  # mA, data sheets p.1
@@ -211,13 +211,14 @@ def faults_a() -> dict[str, tuple[float, float, float]]:
 
 # --- Version B: its own battery and an HCNR201 ------------------------------------------------------------------------
 B_FRESH, B_SUPPLY = 3 * 1.65, 3.3  # three alkaline AA, unloaded and new [call]; its regulator
-B_CLAMP = 6.5  # 6.2 V zener, 5 %, behind a fuse (UNVERIFIED)
+B_CLAMP = 6.5  # 6.2 V zener, 5 %, behind a fuse (UNVERIFIED, and unproven while the fuse blows)
+B_WRONG = 12.6  # three lithium-ion cells of the same size, full
 B_LEAD = B_RETURN = 49.8  # two of 24.9 Ohm each
 B_WARN, B_CUT = 3.75, 3.45  # V at the battery [call]
 B_ZERO, B_SPAN = 3e-6, 12e-6  # A in the photodiode at 0 V, and for 3.3 V more [call]
 B_R1, B_R2 = B_SUPPLY / 12e-6, 240e3
 B_C1, B_C2, B_CIN = 100e-12, 100e-12, 100e-12
-B_R3, B_K1 = 175.0, (0.0032, 0.0072)  # LED resistor and its own slope; K1, 0.36 % falling at low current, to 0.72 %
+B_R3, B_K1 = 175.0, (0.0032, 0.0072)  # LED resistor and its own slope; K1, 0.36 % falling at low current, to 0.72 % (UNVERIFIED)
 B_LOAD = 2.0 + 2.0 + 0.3  # mA: the clip at 3.1 V (UNVERIFIED), the LED at half scale, the rest
 B_MAH = 1500.0  # to 1.15 V a cell, UNVERIFIED
 Q_E = 1.602e-19
@@ -245,6 +246,7 @@ def hidden() -> dict[str, tuple[float, float, float]]:
     b, n, z = BODY, 1e3, ZENER_MAX
     both, one = b + B_LEAD + B_RETURN, b + B_LEAD
     return {
+        "A: +5V_A on the supply lead, then its regulator": (V14, V14 / (b + A_RETURN) * n, V14 / b * n),
         "A: reference open, then +5V_A's regulator": (z, fed(V14, A_FEED, z, A_LEAD + b + A_RETURN), fed(V14, A_FEED, z, A_LEAD + b)),
         "A: one lead resistor shorted, then +5V_A's regulator and the reference with it":
             (z, fed(V14, A_FEED, z, A_LEAD / 2 + b + A_RETURN), fed(V14, A_FEED, z, A_LEAD / 2 + b)),
@@ -257,7 +259,16 @@ def hidden() -> dict[str, tuple[float, float, float]]:
         "B: barrier at AGND, then 230 V on the hub's ground": (MAINS_V, B_SUPPLY / both * n, MAINS_V / (b + B_RETURN) * n),
         "B: clamp open, then wrong cells": (B_SUPPLY, B_SUPPLY / both * n, 0.0),
         "B: regulator failed, then wrong cells": (B_CLAMP, B_CLAMP / both * n, 0.0),
+        "B: regulator failed, then wrong cells, until the fuse is open": (B_WRONG, B_WRONG / both * n, 0.0),
+        "B: battery on the supply lead, then wrong cells": (B_CLAMP, B_CLAMP / (b + B_RETURN) * n, 0.0),
+        "B: battery on the supply lead, then wrong cells, until the fuse is open": (B_WRONG, B_WRONG / (b + B_RETURN) * n, 0.0),
     }
+
+
+def watch_trip() -> tuple[float, float, float]:
+    """Volts on version A's supply lead that trip the proposed TLV3012: nominal, least, greatest (1 % resistors, the reference's limits)."""
+    top, low, ref, ref_lo, ref_hi = 260e3, 100e3, 1.242, 1.208, 1.276  # TLV3012 data sheet
+    return (ref * (1 + top / low), ref_lo * (1 + top * 0.99 / (low * 1.01)), ref_hi * (1 + top * 1.01 / (low * 0.99)))
 
 
 def b_volts(clip: float) -> float:
@@ -323,7 +334,7 @@ def junction_c(rail: str, ma: float) -> float:
     return CASE_C + ma / 1e3 * DROP[rail] * THETA[rail]
 
 
-# MEJ2S0505SC: its sheet's figures hold from 10 % of 400 mA; taken at 75 % efficiency there, which flatters it.
+# MEJ2S0505SC: its sheet's figures hold from 10 % of 400 mA; taken at 75 % efficiency there, which flatters it. UNVERIFIED.
 ISO_MIN_MA = 0.1 * 400 / 0.75
 
 
@@ -386,6 +397,8 @@ def main() -> None:
           f"at 13.95 V {V14 / A_SIGNAL * 1e3:.2f} mA")
     print(f"mains on the hub's ground, A: {MAINS_V / (BODY + A_RETURN) * 1e3:.0f} mA rms, "
           f"{MAINS_V * math.sqrt(2) / (BODY + A_RETURN) * 1e3:.0f} peak; B {barrier_ua(BARRIER_B):.2f} uA in the couplers, {barrier_ua(BARRIER_B + sum(STRAY_B.values())):.2f} with stray; C {barrier_ua(5.5e-12):.2f} uA")
+    print(f"the same through a touched shield, no resistor: {MAINS_V / BODY * 1e3:.0f} mA rms, {MAINS_V * math.sqrt(2) / BODY * 1e3:.0f} peak")
+    print(f"A, the proposed watch on the supply lead: trips at {', '.join(f'{v:.2f}' for v in watch_trip())} V (nominal, least, greatest)")
     print("B at the converter: " + ", ".join(f"{b_volts(v):.2f} V for {v} V" for v in (0, 0.3, 1.65, 3.3)))
     d, e = b_delay()
     print(f"B: delay adds {d * 1e3:.3f} +- {e * 1e3:.3f} ms; noise in 50 Hz {b_noise(50) * 1e6:.1f} uV; "

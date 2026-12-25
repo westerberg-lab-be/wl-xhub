@@ -87,6 +87,24 @@ def test_the_designs_hidden_faults_are_the_scripts():
     assert f"| **{worst[0]:.1f}** | {worst[1]:.1f} | **{worst[2]:.1f}** |" in DOC
 
 
+def test_the_choice_table_holds_each_versions_worst_hidden_pair_and_mains():
+    choice = DOC.split("### To choose from")[1].split("## 8.")[0]
+    a, b = next(line for line in choice.splitlines() if line.startswith("| Hidden first fault")).split("|")[2:4]
+    pairs = {v: [x for k, x in ab.hidden().items() if k.startswith(v) and x[0] < 200 and "both zeners" not in k] for v in "AB"}
+    for cell, v in ((a, "A"), (b, "B")):
+        told = [float(x) for x in re.findall(r"\d+\.\d", cell)]
+        for i in range(3):
+            assert any(t == pytest.approx(max(x[i] for x in pairs[v]), abs=0.0501) for t in told)
+    mains = next(line for line in choice.splitlines() if line.startswith("| Mains on")).split("|")
+    assert f"{ab.MAINS_V / ab.BODY * 1e6:,.0f} µA" in mains[2]
+    assert f"{ab.barrier_ua(ab.BARRIER_B + sum(ab.STRAY_B.values())):.1f} µA" in mains[3]
+
+
+def test_the_proposed_watch_tells_a_healthy_lead_from_a_shorted_one():
+    _, least, greatest = ab.watch_trip()
+    assert ab.A_CLAMP * 1.01 < least and greatest < ab.A_RAIL * 0.98
+
+
 def test_the_designs_power_figures_are_the_scripts():
     assert f"{ab.watts():.2f} W" in DOC
     for base in ab.HUB_W:

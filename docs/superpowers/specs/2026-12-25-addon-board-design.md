@@ -2,7 +2,7 @@
 
 **Status:** DRAFT, 2026-12-25. Nothing is drawn, ordered or measured. The board is drawn after the sensors' bench tests (section 9).
 
-Marks: **DATA SHEET**; **ARITH**, calculated (`python3 tools/addon_board.py` prints it); **[call]**, this draft's choice; **UNVERIFIED**, not read at its source. No figure here is a measurement.
+Marks: **DATA SHEET**; **ARITH**, calculated (`python3 tools/addon_board.py` prints it); **[call]**, this draft's choice; **UNVERIFIED**, not read at its source; **‡**, rests on the HCNR201's sheet, which a person must read first (section 7). No figure here is a measurement.
 
 ## Summary
 
@@ -77,7 +77,7 @@ The amplifiers' share comes from the INA188's typical bandwidth, 1.5 kHz at a ga
 - **For the board, one number undoes it:** its delay changes by under 0.001 ms from 1 to 50 Hz. Measuring each unit once removes the spread.
 - **State them apart:** 1.02 ms (pulse) and 1.32 ms (breath probe) are the board's. The sync box adds 0.21 ms (its figure), which already holds the 0.16 ms of the straight line it draws between values. Together 1.23 and 1.53 ms.
 - On the link a value is 0 to 0.14 ms old, by its place in the eight-frame repeat; the frame counter tells which, so a reader can remove it.
-- **With version B of the clip** the pulse has 1.05 ms ± 0.03, 1.26 with the box.
+- **With version B of the clip** the pulse has 1.05 ms ± 0.03, 1.26 with the box ‡.
 - **For the sensors themselves it does not.** The clip's own delay changes with frequency (the sensors' session). The breath probe's 0.1 s lag, taken as first order, delays 89, 22 and 5 ms at 1, 10 and 50 Hz; the pressure sensor's (under 5 ms) 5.0, 4.8 and 3.2 ms. These add to the table.
 
 **The firmware must** pulse EXP_CONVST each frame, read by DMA or the free PIO2, filter on core 1, and give core 0 seven finished words. Core 0's extra time (seven words, 14 more CRC bytes) must be measured against XH-044's margin.
@@ -130,7 +130,7 @@ Inputs 1 to 13 have the filter of section 1; 14 to 16 are slow monitors with one
 | Pulse clip | 0.3 to about 3 V, resting near 1.6 V | section 7 | 7 or 8 µV in 50 Hz | section 7 |
 | Breath pressure, SDP816 | 10 to 90 % of supply | × 0.80, buffer | below the sensor's own 0.5 mV | 0 to 5.1 V |
 | Breath probe, IT-18 | about 41 µV/°C | INA188, gain 1,003, mid-supply | 106 nV in 20 Hz, 2.6 m°C | ±1.9 mV, about ±44 °C |
-| Chair motion, ADXL354 | 0.4 V/g around 0.9 V | buffer × 2 | below the sensor's own | about ±2 g |
+| Chair motion, ADXL354 (figures from a public copy of its sheet, not from its maker) | 0.4 V/g around 0.9 V | buffer × 2 | below the sensor's own | about ±2 g |
 | Chair force, four 50 kg cells | 10.2 µV/N each at 2.5 V | INA188 each, gain 251 | 15 mN in 20 Hz, the sum | rated 490 N each; clips near 625 N |
 | Trial inputs | 0 to 5 V | × 0.80, buffer | 7 µV in 50 Hz | 0 to 5.1 V |
 
@@ -187,16 +187,17 @@ Numbers only, no preference on safety: a qualified person judges it, and the own
 - **Why no single bridge gets past the limits:** each limit is two resistors in line; no other net comes within 3 mm of the leads [call]; the socket's pins are supply, empty, signal, empty, ground, empty. The board's only capacitor here (1 µF) sits before the lead resistors, so its peak is no higher than the steady current.
 - **What the hub sees:** input 15 reads the return resistors, 0.4 V at 2 mA. Supply or ground cut, or unplugged: 0 V. Supply shorted: 1.4 V. Signal cut: the level is 0 V. Signal at a rail †.
 - **Shield:** to AGND at the socket, by the hub's rule.
+- **Proposed, not in the parts list: a watch on the supply lead.** +5V_A lying on this lead shows nowhere for certain. A comparator with its own reference (TLV3012, on +3V3), fed from the lead through 2 × 130 kΩ over 100 kΩ, trips at 4.3 to 4.7 V; a healthy lead stays at or below 4.1 V, the faulty one is at 5.1 V. Through a diode it lifts input 15 to about 2.7 V, and the hub says "unplug the clip"; it cannot cut that lead itself. **About $3.40** with the diode, before its resistors. With the clip unplugged it also finds an open reference. A dead comparator is itself hidden: bench check.
 
 ### Version B: its own battery and a linear optocoupler
 
 - **Animal's side:** three AA alkaline cells; at the holder a 100 mA fuse, a 6.2 V zener across the cells and a reverse-polarity FET; a regulator set to 3.3 V that stands 36 V (TPS7A4901); 2 × 24.9 Ω in each of the supply and ground leads. The signal goes through 2 × 39.2 kΩ to a buffer, then to a servo amplifier (one MCP6002 for both).
-- **Wrong cells:** three lithium-ion cells of AA size give 12.6 V. The zener holds the side at 6.5 V or less and the fuse blows; the regulator still gives 3.3 V. The clip then reads not measured until the fuse is changed. Other common sizes have such twins too (UNVERIFIED), so the clamp does this, not the holder.
+- **Wrong cells:** three lithium-ion cells of AA size give 12.6 V. The zener is meant to hold the side at 6.5 V or less until the fuse blows. **That is unproven:** the zener's voltage at the fuse's blowing current, and the time this takes, are not known, so up to 12.6 V must be assumed until the fuse is open. The regulator, which stands 36 V, still gives 3.3 V. The clip then reads not measured until the fuse is changed. Other common sizes have such twins too (UNVERIFIED), so the clamp does this, not the holder.
 - **The optocoupler:** the servo drives the HCNR201's LED until the first photodiode carries 3 µA plus 12 µA for 3.3 V.
 - **Hub's side:** the second photodiode, an MCP6002 with 240 kΩ and 100 pF: 0.72 V for a clip at 0 V, 3.60 V for 3.3 V. Then the same filter as version A. Nothing on the animal's side switches.
-- **Accuracy:** gain ±5 % from unit to unit, −65 ppm/°C, nonlinearity at most 0.07 % over temperature (UNVERIFIED). The servo corrects for the LED's aging; aging of the photodiodes' match is UNVERIFIED. None of this moves a pulse in time.
-- **Delay:** 0.036 ± 0.003 ms more, from resistors and capacitors, so one number still undoes it.
-- **Battery:** about 4.3 mA, 350 h from 1,500 mAh (both UNVERIFIED). Plugging the clip in closes the battery's circuit, so an unplugged clip uses none. Below 3.75 V a second small coupler raises a flag on input 15 ("change the cells"). Below 3.45 V a comparator switches the side off and **latches**, since cells recover without load; only pulling the clip's plug resets it. So a weak battery gives no reading, never a wrong one.
+- **Accuracy ‡:** gain ±5 % from unit to unit, −65 ppm/°C, nonlinearity at most 0.07 % over temperature (UNVERIFIED). The servo corrects for the LED's aging; aging of the photodiodes' match is UNVERIFIED. None of this moves a pulse in time.
+- **Delay ‡:** 0.036 ± 0.003 ms more, from resistors and capacitors, so one number still undoes it.
+- **Battery ‡:** about 4.3 mA, 350 h from 1,500 mAh (both UNVERIFIED). Plugging the clip in closes the battery's circuit, so an unplugged clip uses none. Below 3.75 V a second small coupler raises a flag on input 15 ("change the cells"). Below 3.45 V a comparator switches the side off and **latches**, since cells recover without load; only pulling the clip's plug resets it. So a weak battery gives no reading, never a wrong one.
 - **Changing cells:** a panel holder in the rear, open to the outside. The cells are not rechargeable and there is **no charging contact**, so nothing can be charged while worn. Unplug the clip before opening the holder.
 - **What the hub sees:**
 
@@ -207,7 +208,7 @@ Numbers only, no preference on safety: a qualified person judges it, and the own
 | 0 V | battery empty, clip unplugged, or a dead optocoupler |
 | Above 3.5 V | signal or ground lead at the supply †, or a worn LED at its limit |
 
-- **Distance:** the HCNR201 keeps 9.6 mm in air and 10 mm along its surface (UNVERIFIED). The board keeps 8 mm [call] with a slot under both couplers; so do the socket, the holder and their wires from the case and from every other socket. **No +5V_A copper comes within 10 mm of the barrier [call]:** only AGND and the second photodiode's node do. The hub-side amplifier's supply and the flag's 100 kΩ pull-up sit beyond that. The clip's socket is plastic, rated 100 V AC. What the use demands is for the qualified person.
+- **Distance ‡:** the HCNR201 keeps 9.6 mm in air and 10 mm along its surface (UNVERIFIED). The board keeps 8 mm [call] with a slot under both couplers; so do the socket, the holder and their wires from the case and from every other socket. **No +5V_A copper comes within 10 mm of the barrier [call]:** only AGND and the second photodiode's node do. The hub-side amplifier's supply and the flag's 100 kΩ pull-up sit beyond that. The clip's socket is plastic, rated 100 V AC. What the use demands is for the qualified person.
 - **Shield:** to the animal side's ground only, never to AGND or the case.
 
 ### Single faults
@@ -229,7 +230,7 @@ Steady mA through 1 kΩ; "hub ground" means a second path from the animal to the
 | AGND lost at J601 (the diodes carry it) | ground lead ≤ 1.25 | 2.9 | 3.4; ground lead 1.0 |
 | ±12 V on a lead; wrong seat; wrong plug | not on the board; keyed out; does not fit | — | — |
 | Healthy USB supply or charger connected | — | as no fault | its whole leakage, not limited here |
-| **That supply's insulation fails:** 230 V on the hub's ground | 230 | — | **190 mA** (271 peak) |
+| **That supply's insulation fails:** 230 V on the hub's ground | 230 | — | **230 mA** (325 peak) through a touched shield, which has no resistor; 190 mA (271 peak) through the clip's ground lead |
 
 | Version B | Volts on the lead | Between the leads | To hub ground |
 |---|---|---|---|
@@ -238,15 +239,15 @@ Steady mA through 1 kΩ; "hub ground" means a second path from the animal to the
 | Regulator fails through, new cells | 5.0 | 4.5 | 0 |
 | **Battery onto a lead at the socket** | **5.0** | **4.7** | 0 |
 | Any resistor, LED or photodiode open | ≤ 3.3 | ≤ 3.0 | 0 |
-| Wrong cells (12.6 V), fuse and clamp working | 3.3 | 3.0 | 0 |
+| Wrong cells (12.6 V) | 3.3 | 3.0 | 0 |
 | **Barrier shorted, to +5V_A** | **8.4** to hub ground | 3.0 | **8.0** |
 | Barrier shorted, to AGND | 3.3 | 3.0 | 3.1 |
 | Barrier shorted, to the hub's amplifier | 3.3 | 3.0 | 0.02 |
 | Any fault of the hub's rails, seat or ground | 3.3 | 3.0 | 0 |
-| Healthy USB supply or charger connected | 3.3 | 3.0 | under 0.001 |
-| That supply's insulation fails: 230 V, 50 Hz | 230 across the barrier | 3.0 | 0.0015 (1.5 µA) |
+| Healthy USB supply or charger connected | 3.3 | 3.0 | under 0.001 ‡ |
+| That supply's insulation fails: 230 V, 50 Hz | 230 across the barrier | 3.0 | 0.0015 (1.5 µA) ‡ |
 
-**The 1.5 µA** is 0.09 µA through the two couplers (1.2 pF) and 1.4 µA through 20 pF of stray capacitance [call]: about 5 pF from the battery, holder and copper, 10 pF from the clip's lead beside the other leads, 5 pF from the animal and chair to the hub's other leads. It must be measured in place.
+**The 1.5 µA** is 0.09 µA through the two couplers (1.2 pF ‡) and 1.4 µA through 20 pF of stray capacitance [call]: about 5 pF from the battery, holder and copper, 10 pF from the clip's lead beside the other leads, 5 pF from the animal and chair to the hub's other leads. It must be measured in place.
 
 **Peaks:** the clip's own 2.2 µF, on its little board, can give its full supply voltage across 1 kΩ for about 2 ms: 4.1 mA in version A without a fault and 5.6 mA at worst; 3.3 and 5.0 mA in version B. No circuit in the hub can limit that. Other peaks equal the steady values.
 
@@ -258,6 +259,7 @@ Steady mA through 1 kΩ; "hub ground" means a second path from the animal to the
 
 | Hidden first | Then | Volts | Between the leads | To hub ground | How to find the first |
 |---|---|---|---|---|---|
+| **A: +5V_A onto the clip's supply lead** | +5V_A's regulator fails | **14.0** | **11.6** | **14.0** | Nothing today; the watch proposed under version A. Staff: above 4.2 V on the socket's supply pin, clip unplugged |
 | A: reference open | +5V_A's regulator fails | 5.6 | 4.0 | 4.7 | Hub: input 15 rises, if the bench finds the step clear †. Staff: node above 4.2 V on a meter |
 | A: one zener open | the same, and the reference burns open | 5.6 | 4.0 | 4.7 | Bench check: 30 mA into a test point, reference lifted by a jumper |
 | A: both zeners open | the same | 14.0 | 8.2 | 9.3 | The same check; this is why there are two |
@@ -266,24 +268,30 @@ Steady mA through 1 kΩ; "hub ground" means a second path from the animal to the
 | **B: barrier shorted to +5V_A** | +5V_A's regulator fails | **17.2** | 3.0 | **16.4** | Below |
 | B: barrier shorted to +5V_A | battery onto a lead | 10.0 | 4.7 | 10.0 | Below |
 | B: barrier shorted to AGND | battery onto a lead | 5.0 | 4.7 | 5.0 | Below |
-| **B: barrier shorted to AGND** | **230 V on the hub's ground** | 230 | 3.0 | **219** | Below |
-| B: regulator failed through | wrong cells | 6.5 | 5.9 | 0 | Meter at the socket: 3.3 V |
+| **B: barrier shorted to AGND** | **230 V on the hub's ground** | 230 | 3.0 | **230** by a touched shield; 219 by the ground lead | Below |
+| B: regulator failed through | wrong cells | 6.5; up to 12.6 until the fuse is open | 5.9; 11.5 | 0 | Meter at the socket: 3.3 V |
+| B: battery onto the clip's supply lead | wrong cells | 6.5; up to 12.6 until the fuse is open | 6.2; 12.0 | 0 | The same |
 | B: zener open or fuse bridged | wrong cells | 3.3 | 3.0 | 0 | Bench check of both |
 
 **B's barrier:** at each change of cells, with the clip and hub off, an ohmmeter from the clip socket's ground pin to AGND, and to +5V_A. It finds **hard shorts only**. A weakened barrier needs an insulation tester at a voltage the qualified person sets.
 
 ### To choose from
 
+**What these figures are:** calculated, not measured, for a body of 1,000 Ω. First the worst single fault, then a fault that nobody notices plus a second one.
+
+**Rows marked ‡ rest wholly or partly on the HCNR201's data sheet, to be read by a person first:** version B's insulation, its spacing, its servo (accuracy), its battery hours and its delay. The maker's public page: <https://docs.broadcom.com/doc/HCNR200-HCNR201-High-Linearity-Analog-Optocouplers-DS>. Until then those figures are UNVERIFIED.
+
 | | A: from the hub | B: own battery, optocoupler |
 |---|---|---|
-| Worst single fault, on battery | 5.1 V (5.6 V if a failed regulator also burns the reference open); 4.2 mA between leads, 5.1 mA to hub ground; peak 5.6 mA | Barrier intact: 5.0 V, 4.7 mA between leads, peak 5.0 mA, none to hub ground. Barrier shorted to +5V_A: 8.4 V, 8.0 mA to hub ground |
-| Hidden first fault, then a second, on battery | 5.6 V; 4.6 mA between leads, 5.1 mA to hub ground | 17.2 V; 16.4 mA to hub ground; 5.9 mA between leads |
-| Mains on the hub's ground | 190 mA | 1.5 µA; 219 mA if the barrier was already shorted |
+| **"To hub ground"** in the rows below | 0 unless the animal also touches a second path: the grounding strap, the electrodes' ground if tied to the hub, another sensor's shield, or the breath probe's bare tip | The same, and the barrier must also have failed |
+| Worst single fault, on battery ‡ | 5.1 V (5.6 V if a failed regulator also burns the reference open); 4.2 mA between leads, 5.1 mA to hub ground; peak 5.6 mA | Barrier intact: 5.0 V, 4.7 mA between leads, peak 5.0 mA, none to hub ground. Barrier shorted to +5V_A: 8.4 V, 8.0 mA to hub ground |
+| Hidden first fault, then a second, on battery ‡ | 14.0 V; 11.6 mA between leads, 14.0 mA to hub ground. With the proposed watch ($3.40) that first fault shows, and the next worst is 5.6 V, 4.6 and 5.1 mA (14.0 V, 8.2 and 9.3 mA only if both zeners and the reference have failed too) | 17.2 V; 16.4 mA to hub ground; 6.2 mA between leads, up to 12.0 until the fuse is open |
+| Mains on the hub's ground, to hub ground ‡ | 230,000 µA through a touched shield, the larger; 190,000 µA through the clip's ground lead | 1.5 µA; 230,000 µA through a touched shield if the barrier was already shorted |
 | Noise at the clip's output, 50 Hz | 6.8 µV | 8.1 µV |
-| Delay at the board; with the box | 1.02 ± 0.03 ms; 1.23 | 1.05 ± 0.03 ms; 1.26 |
+| Delay at the board; with the box (B ‡) | 1.02 ± 0.03 ms; 1.23 | 1.05 ± 0.03 ms; 1.26 |
 | Parts for the clip's circuit | $1.12 | $49.45, of which $28.07 the holder |
 | Hub's hours at 2 W | 14.9 | 15.3 |
-| Clip's own battery | none | about 350 h, 40 days of 8 h |
+| Clip's own battery (B ‡) | none | about 350 h, 40 days of 8 h |
 | Each day | Check that no USB cable or charger is on the hub | The same check, for the other sensors; look at the battery flag; unplug the clip after use. About once a month: new alkaline cells and the ohmmeter check |
 | **Cannot cover** | Mains or any other voltage that reaches the hub's ground, by a path listed here or not | A barrier that shorts or weakens between checks. Faults on the animal's side |
 
@@ -357,4 +365,4 @@ The two after `MPJ-T-F` are version A's; the last ten are version B's.
 
 **For the sensors' session:** does the clip give enough signal at 3.1 V? Settled: relative breath temperature, one summed chair force with a dead cell flagged, nothing above 100 Hz, the radar on its own battery.
 
-**Not checked:** the ADXL354's figures come from an older copy of its data sheet; the type T slope and the IT-18's plug are UNVERIFIED; no circuit was simulated; the battery's capacity and the clip's current at 3 V are assumed.
+**Not checked:** the ADXL354's figures were read from an older public copy of its data sheet, not from its maker; the type T slope and the IT-18's plug are UNVERIFIED; no circuit was simulated; the battery's capacity and the clip's current at 3 V are assumed.
