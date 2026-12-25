@@ -70,7 +70,7 @@ test pads, net ties and the case stud are left out of the BOM (`hub_common.NOT_B
 `tests/test_schematic.py::test_bom_is_turnkey_ready` holds kicad-cli's BOM to all of it. The parts
 chosen then, from DigiKey's listings of 2026-12-21: the P12 feed resistors and CG (below, "The
 phantom feed and its sense" and "THAT 1512"); J101 JST B4B-XH-A (Active), J201 JST SM03B-SRSS-TB
-(Active), J202 GCT USB4105-GF-A, J601 Wurth 61301221121 (Active), SW201 C&K KMR211NG LFS (Active),
+(Active), J202 GCT USB4105-GF-A, J601 Adam Tech BHR-12-VUA (Active; a plain Wurth header until 2026-12-25), SW201 C&K KMR211NG LFS (Active),
 SW601 Nidec CHS-01TB (Active; on KiCad's Copal CHS-01B gull-wing land, the Nidec CHS catalog read
 2026-12-21); the diodes 1N4004GP-E3/54 (Vishay, "Not For New Designs" but stocked), 1N4148W-7-F and
 BAT54S-7-F (Diodes Incorporated); the BNC B6252HB-NPP3G-50 is not at DigiKey (no result for the
@@ -142,8 +142,39 @@ None fails. "Covers" means the pad reaches past the part's terminal on every sid
 The RJHSE5380's drawing was tried again on 2026-12-25: Amphenol's server answers 403, and two distributors' copies did not answer. KiCad's land names
 that drawing as its source; nobody here has compared the two. Lay the part received on the bare board first.
 
-UNVERIFIED (XH-102): the RJHSE5380, the B6252HB-NPP3G-50, the Susumu HRG3216P, the Wurth 61301221121, the electrolytics' drawings, and the
+UNVERIFIED (XH-102): the RJHSE5380, the B6252HB-NPP3G-50, the Susumu HRG3216P, the electrolytics' drawings, and the
 HFBR's land, whose footprint is drawn from the data sheet's pin positions. No maker's drawing was refetched after a refusal.
+
+## The expansion header, J601
+
+A keyed box header, 2 x 6 at 2.54 mm: a plug goes in one way and cannot sit a column off. **It carries no +-12 V.** Until 2026-12-25 it was a plain
+header with +12 V on pin 11 and -12 V on pin 12; a plug one column off put an add-on's ground on -12 V, and an add-on may carry a sensor an animal wears.
+
+| Pin | Net | Pin | Net |
+|---|---|---|---|
+| 1 | EXP_CONVST | 2 | GND |
+| 3 | EXP_SCLK | 4 | GND |
+| 5 | EXP_MOSI | 6 | EXP_MISO |
+| 7 | EXP_CS | 8 | +3V3 |
+| 9 | +5V_A | 10 | AGND |
+| 11 | **not connected** | 12 | AGND, by its own via and track |
+
+- **Part:** Adam Tech BHR-12-VUA ($0.61, 4,442 at DigiKey, Active, 18 weeks from the maker, 2026-12-25). Drawing BHR-XX-VUA, released 2004-11-16, one sheet:
+  2.54 mm both ways, 0.64 mm posts, body 22.84 x 8.80 mm, 9.10 mm tall, tails 3.30 mm, the 4.50 mm key slot in the wall by pin 1's row, a triangle at pin 1.
+  It asks for 1.02 mm holes, and ours are 1.02 mm (`gen_pcb.write_board`; KiCad's land has 1.0): 0.94 mm at PCBWay's -0.08, for a post 0.905 mm across its
+  corners, with 0.34 mm of ring left in the 1.7 mm pads (ARITH).
+- **Land:** KiCad's `IDC-Header_2x06_P2.54mm_Vertical` has the plain header's pads, numbers and holes, in the same places; its key slot is on the
+  same side as the drawing's. The nearest part is TP305, 1.0 mm off its courtyard.
+- **Second source,** used only on our word, since a substitute without the key would undo the change: Amphenol T821112A1S100CEU (3,176 at Newark, 2026-12-25; DigiKey not asked). Amphenol's own T821 catalog sheet was read
+  2026-12-25 from Farnell's copy (farnell.com/datasheets/1648843.pdf; no date or revision on it, the file made 2010-08-23). It has the same pitch, posts, hole, key side
+  (4.40 mm) and tails, 22.86 x 8.80 mm (8.95 at the ends), 9.00 mm tall. DigiKey gave no stock figure for Sullins' SBH11-PBPC-D06-ST-BK.
+- **+-14 V still passes it on the top layer:** +14 V 0.40 mm from pads 1, 2, 4, 6, 8, 10 and 12, -14 V 0.80 mm from pads 11 and 12. No plug can reach them, but a
+  solder bridge would put them on an add-on, so bring-up 1.3 checks every pin against +-14 V and +-12 V before anything is plugged in.
+- **Its plug:** a 12-way 2.54 mm ribbon socket with a center key. Amphenol T812112A101CEU, with strain relief (4,177 at Newark, 2026-12-25), is 19.85 x 6.0 mm
+  (T812 sheet), and the header's inside 20.32 x 6.35 mm. Its key is 3.80 mm wide in the 4.50 mm slot. Adam Tech's FCS-12-SG (19.94 mm long) fits as well; its drawing dropped the strain relief in 2009.
+- **Height:** header, socket and strain relief are 30 mm at the most, one on top of the other (9.10 + 7.0 + 13.55, ARITH; mated it is less), and the top cover is 40 mm above the board
+  (case design section 5: 59 - 18.55 mm). Nothing overhangs the header's own outline but the ribbon.
+- **The key only helps a cable made right.** Buzz a new cable out, pin 1 to pin 1, before an add-on goes on it (bring-up 1.3).
 
 ## ADC: TI ADS8588S
 
@@ -1161,8 +1192,8 @@ it can never heat itself.
   | Fault | Temperature | Humidity | Looks like air? | Reason sent |
   |---|---|---|---|---|
   | all four: the plug out | 94 % | under 3 % | no | 1 |
-  | ground wire cut | 69 % or more | not fixed, likely 60 to 80 % | no | 8 |
-  | supply wire cut | not fixed | not fixed; about 4.5 % by typical figures | **not proven**: see below | 2 by the humidity, 8 by the temperature alone |
+  | ground wire cut | 69 % or more | not fixed, likely 60 to 80 % | no | 8; by the humidity also 2, or 1 with the temperature over 85 % |
+  | supply wire cut | not fixed | not fixed; about 4.5 % by typical figures | **not proven**: see below | 2 by the humidity, 1 with the temperature over 85 % as well, 8 by the temperature alone |
   | temperature wire cut | 94 % | the air's | no | 8 |
   | humidity wire cut | the air's | under 3 % | no | 2 |
   | supply joined to humidity | the air's, or disturbed | 100 % | no | 2 |
@@ -1516,7 +1547,6 @@ The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets
 | 1512S08-U | THAT Corporation | No | no listing; Farnell and element14 1354163 as THAT1512S08-U (a search extract, their stock not read: UNVERIFIED) |
 | 1N4004GP-E3/54 | Vishay General Semiconductor | No | Not For New Designs, 8,582 |
 | 1N4148W-7-F | Diodes Incorporated | No | Active, no stock figure |
-| 61301221121 | Wurth Elektronik | Yes | Active, 2,053 |
 | 865250543005 | Wurth Elektronik | No | Active, 20,819 |
 | ABM8-272-T3 | Abracon | No | Active, 15,446 |
 | ADS8588SIPMR | Texas Instruments | No | Active, 859 |
@@ -1528,6 +1558,7 @@ The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets
 | B6252HB-NPP3G-50 | Amphenol RF | No | no listing (the alternate below) |
 | B82462G4472M000 | TDK Electronics | No | Active, 34,731 |
 | BAT54S-7-F | Diodes Incorporated | No | Active, no stock figure |
+| BHR-12-VUA | Adam Tech | No | Active, 4,442, read 2026-12-25 |
 | BM09B-GHS-TBT | JST | No | Active, 4,892 to 10,306 by region (search extracts, 2026-12-23) |
 | C0603C100J5GACTU | KEMET | Yes | Active, 243,383 |
 | C0603C470J5GACTU | KEMET | Yes | Active, 194,312 |

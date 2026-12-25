@@ -38,7 +38,7 @@ Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
 37,1,J101,B4B-XH-A,JST,"Connector Header Through Hole 4 position 0.098"" (2.50mm)",JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical,THT,No
 38,1,J201,SM03B-SRSS-TB,JST,"Connector Header Surface Mount, Right Angle 3 position 0.039"" (1.00mm)",JST_SH_SM03B-SRSS-TB_1x03-1MP_P1.00mm_Horizontal,SMD,No
 39,1,J202,USB4105-GF-A,GCT,"USB-C (USB TYPE-C) USB 2.0 Receptacle Connector 24 (16+8 Dummy) Position Surface Mount, Right Angle; Through Hole",USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal,SMD,No
-40,1,J601,61301221121,Wurth Elektronik,"Pin header, 2 x 6, 2.54 mm, straight, through-hole, 0.64 mm square posts",PinHeader_2x06_P2.54mm_Vertical,THT,Yes
+40,1,J601,BHR-12-VUA,Adam Tech,"Box header, 2 x 6, 2.54 mm, straight, through-hole, center key, 0.64 mm square posts",IDC-Header_2x06_P2.54mm_Vertical,THT,No
 41,2,"J701,J702",NC3FAAH2,Neutrik,"XLR receptacle, 3-pole female, A series, horizontal PCB mount, through-hole",Jack_XLR_Neutrik_NC3FAAH2_Horizontal,THT,No
 42,5,"J801,J802,J803,J804,J805",B6252HB-NPP3G-50,Amphenol RF,"BNC jack, right angle, 50 ohm, through-hole, board lock; RS UK 700-9433; if it cannot be had: Amphenol RF 31-5431, after asking",BNC_Amphenol_B6252HB-NPP3G-50_Horizontal,THT,No
 43,1,J901,BM09B-GHS-TBT,JST,"Connector Header Surface Mount 9 position 0.049"" (1.25mm)",JST_GH_BM09B-GHS-TBT_1x09-1MP_P1.25mm_Vertical,SMD,No

@@ -72,7 +72,7 @@ ambient sensor's board and its cable, the air sensor's board and its lead, and t
 | TP902 | BUTTON_LEVEL | J601 pin 3 | EXP_SCLK, high while core 0 works (2.10) |
 | J601 pin 4 | GND, beside it | | |
 
-J601 is the expansion header. Its pins 9, 11 and 12 carry +5, +12 and -12 V: hook the probe on with the power off.
+J601 is the expansion header, a keyed box. Pin 9 carries +5 V and pin 8 +3.3 V: hook the probe on with the power off. It carries no ±12 V and no ±14 V (step 1.3).
 
 Measure +12, -12, +5V_A and BOOTH_5V against TP305, everything else against TP106. The battery input is J101: pin 1 bay A plus,
 pins 2 and 3 minus, pin 4 bay B plus.
@@ -162,6 +162,10 @@ blank, and this stage tests the power before any chip is asked to work.**
 | TP901 BOOTH_5V | 4.82 to 5.12 V, no plug in | [calc], as +12V_A; 4.97 V nominal |
 | TP1001 AMB_5V | within 0.1 V of TP102, no plug in | a switch with no load; the 0.1 V is the builder's call |
 
+- *And J601, before anything is ever plugged into it:* off, **no pin is shorted (under 10 Ω) to TP103 or TP104 (±14 V, whose tracks pass beside it) or to TP301 or TP302 (±12 V)**. Pin 11 is open (over 1 MΩ) to all four, TP106 and TP305; pins 10 and 12 are each under 1 Ω to
+  TP305. On, read every pin against TP305: pin 8 as TP105, pin 9 as TP303, pins 2, 4, 10 and 12 within 0.05 V of zero, pin 11 under 0.1 V, and
+  **no pin beyond 5.3 V or below -0.1 V**. An add-on may carry a sensor an animal wears, so ±12 or ±14 V here stops the board. Buzz each new ribbon cable out, pin 1
+  to pin 1, before it is used.
 - *If not:* switch off. One rail wrong: its regulator and its two feedback resistors (parts.md, "The rails"). All wrong
   that hang on +14V: start at U104.
 
@@ -620,7 +624,7 @@ without its supply, so only this step shows what that cut reads.
 - *Good:* edges under 300 ns [sheet]; about 0.12 µs [calc]. Low levels at the converters under 0.3 of the supply. The record (`slow.py`, sub-slots 29 to 35;
   design §8.7 gives the bits) names each state: the low byte of 33 (door) and 34 (spare) is `0x01` closed, `0x02` open, `0x03` pulled, `0x04` joined;
   29 and 30 are 0.01 °C and 0.01 %RH and agree with 5.15's meter within 0.3 °C and 0.3 %RH [calc]. The air lead pulled: 29 and 30 `0x8000`, 32 `0x0011` (reason 1).
-  With 5.15's spare lead, one wire cut at a time: 32 `0x0088` for the ground and the temperature, `0x0022` for the humidity; the supply must give one of the two; 29 and 30 `0x8000` each time. The whole cable:
+  With 5.15's spare lead, one wire cut at a time: 32 `0x0088` for the temperature, `0x0022` for the humidity; the ground and the supply must give `0x0088`, `0x0022` or `0x0011`; 29 and 30 `0x8000` each time. The whole cable:
   33 and 34 `0x..1F` as well. A pulled lead is never open, closed or a temperature. The light goes on but for the whole cable.
 - *If not:* slow edges: more capacitance than assumed (parts.md, "The bus").
 
