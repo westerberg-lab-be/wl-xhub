@@ -10,8 +10,8 @@
 //!   its supply the result register holds 0 until the first conversion ends (SBAS846 §8.6.1), and 0 is a shorted
 //!   lead; its configuration is then back at its reset value, so that is read before a 0 is believed.
 //! - **A failed transfer** makes that converter's values not measured at once: 1 when nothing answers (no
-//!   board, or a revision A), else 2. One that leaves the bus stuck is not tried again for [`BACK_OFF_NS`]:
-//!   the light sensor's turns free the bus, and a converter that jams it each time costs them one turn a second.
+//!   board, or a revision A), else 2. After one that leaves the bus stuck it is left alone for [`pause_ns`], longer each time
+//!   up to a minute: each such try costs the light sensor a turn or more, and light matters more than climate.
 //! - **While the bus is stuck** the converters are not tried; their values are not measured, reason 2.
 
 use crate::bus::{Bus, BusError, Lines};
@@ -29,8 +29,11 @@ pub const AIR_EVERY: u8 = 10;
 /// From asking for a conversion to reading it: one at 128 a second takes 7.8 ms, 8.7 at the 10 % the data sheet
 /// allows (SBAS846 p. 5).
 pub const CONVERSION_NS: u64 = 10_000_000;
-/// After a transfer that left the bus stuck [call].
-pub const BACK_OFF_NS: u64 = 1_000_000_000;
+/// How long a converter is left alone after a transfer that left the bus stuck, `before` of which came since
+/// its last good reading: 1, 2, 4 ... 32 s, then 60 [call].
+pub const fn pause_ns(before: u8) -> u64 {
+    (if before < 6 { 1 << before } else { 60 }) * 1_000_000_000
+}
 
 /// 0x49's inputs in the order they are read: the spare switch, then the air sensor's temperature, humidity
 /// and supply.
@@ -96,6 +99,16 @@ fn why(e: BusError) -> Reason {
     }
 }
 
+/// How long after a failed transfer the next is tried: a period, or the pause if it left the bus stuck.
+fn again(e: BusError, jams: &mut u8, period_ns: u64) -> u64 {
+    if e != BusError::Stuck {
+        return period_ns;
+    }
+    let pause = pause_ns(*jams);
+    *jams = jams.saturating_add(1);
+    pause
+}
+
 /// The two converters as core 1 knows them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Booth {
@@ -104,8 +117,11 @@ pub struct Booth {
     air: Air,
     door_next: Next,
     door_at: u64,
+    /// Transfers that left the bus stuck since its last good reading.
+    door_jams: u8,
     other_next: Next,
     other_at: u64,
+    other_jams: u8,
     /// Which of [`ORDER`] is under way.
     place: usize,
     /// When this round of 0x49 began, and rounds since the air was last read.
@@ -122,8 +138,10 @@ impl Booth {
             air: Air::new(SPARE_PERIOD_NS * AIR_EVERY as u64),
             door_next: Next::Ask,
             door_at: 0,
+            door_jams: 0,
             other_next: Next::Ask,
             other_at: 0,
+            other_jams: 0,
             place: 0,
             round_ns: 0,
             rounds: 0,
@@ -144,12 +162,14 @@ impl Booth {
                 Got::Nothing => self.door_at = if asked { now_ns + DOOR_PERIOD_NS } else { now_ns },
                 Got::Code(c) => {
                     self.door.on_code(now_ns, c);
+                    self.door_jams = 0;
                     self.door_next = Next::Result;
                     self.door_at = now_ns + DOOR_PERIOD_NS;
                 }
                 Got::Reset => (self.door_next, self.door_at) = (Next::Ask, now_ns),
                 Got::Failed(e) => {
-                    self.door_failed(now_ns, e, if e == BusError::Stuck { BACK_OFF_NS } else { DOOR_PERIOD_NS });
+                    let wait = again(e, &mut self.door_jams, DOOR_PERIOD_NS);
+                    self.door_failed(now_ns, e, wait);
                 }
             }
         } else if now_ns >= self.other_at {
@@ -165,13 +185,15 @@ impl Booth {
                 Got::Code(c) => self.other_code(now_ns, c),
                 Got::Reset => self.new_round(now_ns + SPARE_PERIOD_NS, 0),
                 Got::Failed(e) => {
-                    self.other_failed(now_ns, e, if e == BusError::Stuck { BACK_OFF_NS } else { SPARE_PERIOD_NS });
+                    let wait = again(e, &mut self.other_jams, SPARE_PERIOD_NS);
+                    self.other_failed(now_ns, e, wait);
                 }
             }
         }
     }
 
     fn other_code(&mut self, now_ns: u64, code: i16) {
+        self.other_jams = 0;
         if self.place == 0 {
             self.spare.on_code(now_ns, code);
         } else {

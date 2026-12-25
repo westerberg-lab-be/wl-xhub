@@ -386,6 +386,7 @@
 {"name": "command_slow_bus_stopped_255_s", "kind": "command", "hex": "243f3f22", "expect": {"verdict": "accepted", "op": "SLOW_BUS", "mode": 3, "seconds": 255, "opcode": 4, "check": 2, "result": 0}},
 {"name": "command_slow_bus_stopped_0_s", "kind": "command", "hex": "2438203c", "expect": {"verdict": "accepted", "op": "SLOW_BUS", "mode": 3, "seconds": 0, "opcode": 4, "check": 28, "result": 0}},
 {"name": "command_slow_bus_normal", "kind": "command", "hex": "2428202c", "expect": {"verdict": "accepted", "op": "SLOW_BUS", "mode": 1, "seconds": 0, "opcode": 4, "check": 12, "result": 0}},
+{"name": "command_slow_bus_normal_its_seconds_ignored", "kind": "command", "hex": "242e283a", "expect": {"verdict": "accepted", "op": "SLOW_BUS", "mode": 1, "seconds": 200, "opcode": 4, "check": 26, "result": 0}},
 {"name": "command_slow_bus_mode_0", "kind": "command", "hex": "24202529", "expect": {"verdict": "rejected", "why": "bad_check", "opcode": 4, "check": 9, "result": 1}},
 {"name": "command_slow_bus_wrong_check", "kind": "command", "hex": "243a3a20", "expect": {"verdict": "rejected", "why": "bad_check", "opcode": 4, "check": 0, "result": 1}},
 {"name": "command_slow_bus_1_payload_chunk", "kind": "command", "hex": "24383c", "expect": {"verdict": "rejected", "why": "bad_length", "opcode": 4, "check": 28, "result": 3}},

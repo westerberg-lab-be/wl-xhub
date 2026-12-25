@@ -6,7 +6,7 @@ to §8.5, §8.7 and §8.8, with the climate and door of §5.5 and the lever and 
 firmwares must reproduce every case: the hub's (`firmware/link/tests/frame.rs` here) and wl-sync's
 board's, which copies this folder at a named commit of this repository.
 
-v1.3 adds to v1.2 (452 cases against 394): slow-word sub-slots 18 and 29-35, the slow bus's mode and the
+v1.3 adds to v1.2 (453 cases against 394): slow-word sub-slots 18 and 29-35, the slow bus's mode and the
 booth's air, door and spare switch; the command SLOW_BUS, opcode 4; sub-slot 0's `0x13`; and the
 `version` kind, the rule by which a receiver takes later minor versions. Nothing else changed: a v1.2
 frame's bytes are the same but for the slow words and the CRC. This file stands alone: nothing here needs
@@ -184,7 +184,7 @@ threshold, is wl-xcon's warning, not the hub's refusal). It takes effect at the 
 and shares sub-slot 13's acknowledgement and count with the other commands.
 
 SLOW_BUS quiets the hub's slow bus for the noise test: `SLOW_BUS{3, 90}`, stopped for 90 s, is `24 3a 3a 38`.
-It ends by itself, at mode 1, at 0 seconds or at a restart, so a sender never resends it for having ended;
+It ends by itself, at mode 1 (its seconds are ignored), at 0 seconds or at a restart, so a sender never resends it for having ended;
 sub-slot 18 shows it while it lasts. Mode 0 is refused, `bad_check`.
 
 `opcode` and `check` are the data bits (4..0) of the run's first and last chunks (for a run of one
@@ -274,8 +274,9 @@ entries are of the slow bus, the rest of the booth's air (temperature and humidi
 Reasons: 1 absent (no board, one of an older revision, or the sensor unplugged), 2 a fault, 3 stale, 7 the
 slow bus quieted by SLOW_BUS, 8 a temperature outside 0 to 50 °C, which is a cut wire and not air. "Cut",
 "shorted" and "not known" are neither open nor closed. The door is read 20 times a second, the spare switch
-10, the air once; the words go out every 1.28 ms, all eight of one moment, so a count that does not move for
-longer than its readings are apart is a stale value.
+10, the air once; the words go out every 1.28 ms, all eight of one moment. A count that has not moved for
+three of its periods (door 150 ms, spare 300 ms, air 3 s) marks a stale value: a healthy hub's readings come
+a little over one period apart. After a link drop, use these words once all eight have come since.
 
 Every other bit, and sub-slots 36-63, are zero. Each case's fields fit their bits, so the
 case holds both ways: the hub's layout of the state gives the hex exactly, and the board's reading
@@ -346,8 +347,9 @@ held here: it is the hub's Task 8/9.
 the slow word's high byte, major in its bits 7..4 and minor in 3..0. **The rule:** a receiver accepts major 1
 with a minor of 2 or more, and refuses every other: another major, and `0x01`, the form v1.1 sent. Accepted
 here: 1.2, 1.3, 1.4 and 1.15; refused: `0x00`, `0x01`, `0x03`, 1.0, 1.1, 2.0, 2.2, 2.3 and 15.15. Every
-one of these frames is a good frame by the `frame` kind's rules; what a board shows of a hub it refuses is
-the board's own rule. Within major 1 the frame's layout and length, the CRC, the layout flag, channels 0-8,
+one of these frames is a good frame by the `frame` kind's rules; wl-sync's board shows a hub it
+refuses, or one that has not yet sent sub-slot 0, as every output at -5.0 V and the inputs not measured, and
+passes on the reason and the version byte. Within major 1 the frame's layout and length, the CRC, the layout flag, channels 0-8,
 digital bits 0, 1, 8 and 9, slow words 0-28 except 18, and opcodes 1-3 with their acknowledgement never
 change; a later minor only gives a meaning to reserved words, bits or opcodes, or appends channels.
 

@@ -665,6 +665,34 @@ fn test_the_booth_s_words_are_of_one_moment() {
 }
 
 #[test]
+fn test_a_link_that_comes_back_carries_nothing_read_before_it_went() {
+    // Dropped after sub-slot 18 of the climate's group, and after 14 of the light's pair.
+    for after in [14u8, 18] {
+        let mut f = Feed::new(UnitBlock::DEFAULT);
+        f.up();
+        while f.tick(IDLE_CHUNK).unwrap().counter != after {}
+        // An hour without the board, while the booth changed.
+        f.lose(3_600 * 50_000);
+        f.hub.on_timer(f.t);
+        assert_eq!(f.hub.state(), LinkState::Down);
+        f.input.hk.climate = Climate::NONE;
+        f.input.hk.ambient = (9, 0x9_8765, 4);
+        let first = (0..100).find_map(|_| f.tick(IDLE_CHUNK)).expect("up again");
+        assert_eq!(first.counter, after + 1, "the counter runs on");
+        let mut words = [0u16; 64];
+        words[first.counter as usize] = first.slow;
+        while let Some(fr) = f.tick(IDLE_CHUNK).filter(|fr| fr.counter < 36) {
+            words[fr.counter as usize] = fr.slow;
+        }
+        if after == 14 {
+            assert_eq!(words[15], 9 << 4 | 9, "the new reading's half");
+        }
+        assert_eq!(read_slow(&words).climate.switches, Climate::NONE.switches);
+        assert_eq!(words[29..33], [0x8000, 0x8000, 0xFFFF, 0x0011], "dropped after {after}");
+    }
+}
+
+#[test]
 fn test_slow_bus_is_taken_from_the_link_and_not_kept_in_force() {
     let mut rig = Rig::new(UnitBlock::DEFAULT, 5, Faults::none());
     for _ in 0..200 {
@@ -687,16 +715,19 @@ fn test_the_board_reads_major_1_from_minor_2_on() {
     for (version, read) in [(0x12u8, true), (0x13, true), (0x1F, true), (0x01, false), (0x10, false), (0x11, false), (0x23, false)] {
         let mut b = SimBoard::new(1, Faults::none());
         let mut buf = [0u8; FRAME_MAX];
+        // Sub-slot 0 comes at tick 10: until then the board has no version, and shows nothing.
         for k in 0..70u64 {
             let t = SimBoard::tick_ns(k);
             b.advance(t);
-            let slow = if k % 64 == 0 { u16::from(version) << 8 } else { 0 };
-            let f = DataFrame { counter: (k % 64) as u8, frame_lo: (k & 3) as u8, layout: Layout::Full, n_ch: 9, channels: [100; 16], slow, digital: 0 };
+            let counter = ((k + 54) % 64) as u8;
+            let slow = if counter == 0 { u16::from(version) << 8 } else { 0 };
+            assert!(k > 10 || b.outputs(t + 100) == [SENTINEL_V; 9], "no version yet, tick {k}");
+            let f = DataFrame { counter, frame_lo: (k & 3) as u8, layout: Layout::Full, n_ch: 9, channels: [100; 16], slow, digital: 0 };
             let n = encode_frame(&f, &mut buf);
             b.receive(t + 15_000, &buf[..n]);
         }
         let c = b.counters();
-        assert_eq!((c.good_frames, c.bad_version), if read { (69, 0) } else { (0, 69) }, "{version:#04x}");
+        assert_eq!((c.good_frames, c.bad_frames, c.not_read), (69, 0, if read { 10 } else { 69 }), "{version:#04x}");
         assert_eq!(b.outputs(SimBoard::tick_ns(69) + 100)[0] == SENTINEL_V, !read, "{version:#04x}");
     }
 }
@@ -1108,6 +1139,10 @@ fn test_the_board_reads_the_fallback_layouts() {
             frame(k, counter - 1, Layout::SlowOnly, 9, k as i16, 0x1300 + counter as u16, 0)
         };
         let (out, booth) = deliver(&mut b, k, &bytes);
+        if k == 0 {
+            assert_eq!((out, booth), ([SENTINEL_V; 9], [Input::NotMeasured; 2]), "no version until the first `10` frame");
+            continue;
+        }
         assert_eq!(out, [k as f64 * 5.0 / 32768.0; 9]);
         assert_eq!(booth, [Input::Released, Input::Pressed], "tick {k}: the inputs carried across the `10` frame");
     }

@@ -31,9 +31,9 @@
 //!   mismatch (a hub restarted shows its default flag). One command is in flight at a time.
 //!   A SLOW_BUS (v1.3) is resent until its acknowledgment shows it, and never kept in force: it ends by
 //!   itself.
-//! - **The version** (§8.8): a hub is read whose sub-slot 0 states major 1 and a minor of 2 or more. From a
-//!   frame that states another until one that states such a one, no frame is used, as with a bad `n_ch`;
-//!   what the real board does with such a hub is wl-sync's.
+//! - **The version** (§8.8): a hub is read whose sub-slot 0 states major 1 and a minor of 2 or more. Before
+//!   sub-slot 0 has come, and while the hub states another version, every output is the sentinel and the
+//!   inputs are not measured, as wl-sync's board will do; such a frame is still a good frame.
 //!
 //! Host-only: it allocates, and its clock is the simulation's.
 
@@ -88,8 +88,6 @@ pub enum BadReason {
     /// `n_ch` outside 8-16, or a bad layout flag, handled like a CRC failure (§8.3).
     Nch,
     FrameLo,
-    /// The hub speaks a version this board does not read (§8.8).
-    Version,
     NoFrame,
 }
 
@@ -102,12 +100,13 @@ pub struct BoardCounters {
     pub good_frames: u64,
     /// Periods whose answering frame did not (§8.7: at most one a tick).
     pub bad_frames: u64,
-    /// `bad_frames` by reason: CRC, n_ch or layout, frame_lo, version, no frame.
+    /// `bad_frames` by reason: CRC, n_ch or layout, frame_lo, no frame.
     pub bad_crc: u64,
     pub bad_nch: u64,
     pub bad_frame_lo: u64,
-    pub bad_version: u64,
     pub no_frame: u64,
+    /// Good frames not used: the hub's version is not one this board reads, or not yet stated (§8.8).
+    pub not_read: u64,
     /// Periods that showed the last good frame again (the hold).
     pub held: u64,
     /// Periods whose answering frame had a reserved digital bit set (§8.8).
@@ -194,7 +193,7 @@ pub struct SimBoard {
     digital: Option<(u16, u64)>,
     last_byte_ns: Option<u64>,
     /// The last good frame's period.
-    /// The last version stated is one this board reads (§8.8); true until one is.
+    /// The last version stated is one this board reads (§8.8); false until one is.
     version_ok: bool,
     last_good: Option<u64>,
     words: [u16; 64],
@@ -224,7 +223,7 @@ impl SimBoard {
             shown: Shown::Sentinel,
             digital: None,
             last_byte_ns: None,
-            version_ok: true,
+            version_ok: false,
             last_good: None,
             words: [0; 64],
             word_period: [None; 64],
@@ -395,7 +394,7 @@ impl SimBoard {
                     view.digital = Some((f.digital, open));
                 }
             }
-            view.shown = next_shown(view.shown, frame);
+            view.shown = if self.version_ok { next_shown(view.shown, frame) } else { Shown::Sentinel };
             // Period k closes at tick_ns(k + 1) = (k + 2) frame periods.
             let last = now_ns / FRAME_NS - 2;
             if last > open {
@@ -417,11 +416,7 @@ impl SimBoard {
                 if f.layout.has_slow() && f.counter == 0 {
                     self.version_ok = version_accepted((f.slow >> 8) as u8);
                 }
-                if self.version_ok {
-                    self.period_frame = Some(f);
-                } else {
-                    self.period_fail = Some(BadReason::Version);
-                }
+                self.period_frame = Some(f);
             }
             Ok(_) => self.period_fail = Some(BadReason::FrameLo),
             Err(FrameError::BadCrc { .. }) => self.period_fail = Some(BadReason::Crc),
@@ -442,10 +437,11 @@ impl SimBoard {
                 if unknown_bits(f.digital) != 0 {
                     self.counters.unknown_inputs += 1;
                 }
+                self.counters.not_read += !self.version_ok as u64;
                 if f.layout.has_digital() {
                     self.digital = Some((f.digital, k));
                 }
-                if f.layout.has_slow() {
+                if f.layout.has_slow() && self.version_ok {
                     let sub = f.counter as usize & 63;
                     self.words[sub] = f.slow;
                     self.word_period[sub] = Some(k);
@@ -458,12 +454,11 @@ impl SimBoard {
                     BadReason::Crc => self.counters.bad_crc += 1,
                     BadReason::Nch => self.counters.bad_nch += 1,
                     BadReason::FrameLo => self.counters.bad_frame_lo += 1,
-                    BadReason::Version => self.counters.bad_version += 1,
                     BadReason::NoFrame => self.counters.no_frame += 1,
                 }
             }
         }
-        self.shown = next_shown(self.shown, frame);
+        self.shown = if self.version_ok { next_shown(self.shown, frame) } else { Shown::Sentinel };
         if matches!(self.shown, Shown::Held(_)) {
             self.counters.held += 1;
         }

@@ -21,6 +21,8 @@
 //!   new `Hub`. A SLOW_BUS is core 1's to carry out ([`Hub::slow_bus`]).
 //! - **The booth's climate** (sub-slots 18 and 29-35): one snapshot of core 1's, taken when sub-slot 18
 //!   goes out, so a value, its reason and its count never come from two.
+//! - **After a link drop** the climate's snapshot and the light's pair (14, 15) are taken anew in the first
+//!   frame: `seq` runs on, and what was read before the drop is not sent as if it were now.
 //! - **Channels 0-7** come from the caller's samples; channel 2, Tilt, goes through the unit
 //!   block's calibration first, so its clip flag is judged after it (Call 7, Task 5). **Channel 8**
 //!   is the lever's code from the booth readings, or `0x8000` with reason 1, 2 or 4 in exactly the
@@ -123,6 +125,8 @@ pub struct Hub {
     amb_pair: (u8, u32),
     /// The climate as it was when sub-slot 18 last went out, for 29-35 to carry the rest of.
     climate: Climate,
+    /// No frame since the link was last not `Up`: the next takes both of the above anew.
+    rejoined: bool,
     slow_bus: SlowBus,
 }
 
@@ -151,6 +155,7 @@ impl Hub {
             refused: false,
             amb_pair: (0, 0),
             climate: Climate::NONE,
+            rejoined: true,
             slow_bus: SlowBus { count: 0, mode: bus::NORMAL, seconds: 0 },
         }
     }
@@ -224,6 +229,7 @@ impl Hub {
         self.refused = true;
         match self.link.on_tick(now_ns, tick.frame_lo) {
             TickEvent::NotUp { restart } => {
+                self.rejoined = true;
                 if restart {
                     self.parser.on_break();
                 }
@@ -312,11 +318,12 @@ impl Hub {
         self.clip_latch |= clip;
 
         let sub = self.seq;
-        if sub == 14 {
+        let rejoined = core::mem::take(&mut self.rejoined);
+        if sub == 14 || rejoined {
             // Sub-slots 14 and 15 are one reading's two parts, whatever arrives between them.
             self.amb_pair = (hk.ambient.0, hk.ambient.1);
         }
-        if sub == 18 {
+        if sub == 18 || rejoined {
             self.climate = hk.climate;
         }
         let slow = slow_word(&self.slow_state(hk), sub);

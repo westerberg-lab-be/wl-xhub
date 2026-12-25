@@ -18,7 +18,7 @@ the I²C bus, the threshold DAC or the clock fails (§5.5, §7, §8.5, §11). Th
 watched for its own cable's faults, so a fault of one no longer voids the other (§8.8, §11). The firmware holds the rule. The link's format is
 unchanged.
 **Amended 2026-12-25 (XH-120): link format v1.3.** The booth's air, door and spare switch in the slow word (§5.5, §8.4, §8.7), the command
-SLOW_BUS for the noise test (§8.5), and the rule for later versions agreed with wl-sync (§8.8). wl-sync has not yet read v1.3's cases (XH-124).
+SLOW_BUS for the noise test (§8.5), and the rule for later versions agreed with wl-sync (§8.8). wl-sync's decoder is not written yet (XH-124).
 **Sources:** the PI's decisions in the 2026-12-19 brainstorm, the link format v0 as checked by
 wl-sync's designer that day, the input requirements collected since 2026-12-14, Earthworks' M23 G2
 data sheet, TI's OPT4001 data sheet, and the booth-fiber survey of 2026-12-14.
@@ -640,7 +640,7 @@ every 1.28 ms (2.56 ms in the 12.5 MBd fallback, §8.3). **[call]** layout:
 - **v1.3 opcode:** `4 SLOW_BUS`, for the noise test (§13): payload 2 chunks = 10 bits, no pad: the mode, 2 bits (1 running, 2 the light sensor
   only, 3 stopped), then the seconds it lasts, 8 bits (4 flagged chunks, 80 µs at 50 kHz frames, ARITH). `SLOW_BUS{3, 90}`, stopped for 90 s,
   is sent as `24 3a 3a 38` (ARITH). Mode 0 is a bad check. **It ends by itself** when its time is over, at a restart of the hub, or at
-  `SLOW_BUS{1, 0}`; 0 seconds is "run now", and a repeat starts the time again. While it lasts sub-slot 18 says so, the values the bus no
+  a mode 1, whose seconds are ignored; 0 seconds is "run now" in any mode, and a repeat of mode 2 or 3 starts the time again. While it lasts sub-slot 18 says so, the values the bus no
   longer reads are not measured with reason 7 (the light, when stopped, turns stale: reason 3), the thresholds the DAC holds stay in force
   unchecked, and a PD_THRESH reaches the DAC only when the bus runs. The board does not keep it in force: it is never resent for having ended.
 - **Acceptance:** a command takes effect at the frame boundary after its last chunk and is
@@ -735,8 +735,11 @@ where they are more exact than the text above, they govern.
   | 35 | **v1.3:** 7..0 good readings of the door, 15..8 of the spare switch, 0 to 254 and round again; **`0xFF` = none since the hub started** |
   | 36–63 (and 18, 29–35 before v1.3) | `0x0000` |
 
-  In v1.3 sub-slots 18 and 29–35 of one round are of one moment, the one 18 goes out at. A count that has not moved for longer than its
-  reading takes (door 50 ms, spare 100 ms, air 1 s) marks a stale value.
+  In v1.3 sub-slots 18 and 29–35 of one round are of one moment, the one 18 goes out at. A count that has not moved for
+  **three of its periods** (door 150 ms, spare 300 ms, air 3 s) marks a stale value; a healthy hub's readings come a little over one period apart. **After
+  a link drop** the hub takes the climate, and the light's pair 14 and 15, anew in its first frame, though the sub-slots run on from where they
+  stopped; so a reader drops the words it held and uses a pair or this group once all of it has come since. The flags and reasons of 19–21 and
+  26–28 are what their row says, everything since they were last sent, a drop included.
 - **The threshold read-back is the board's job.** The board compares sub-slots 11–12 with the
   PD_THRESH it last sent, **bit 15 included**, and watches the accepted-command count in sub-slot
   13; on a mismatch, or a count that did not advance, it resends. The mod-32 check passes some
@@ -863,7 +866,8 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
     changed or reused.
   - **A reader uses a word only from the version that defined it**, and each new word has a "not measured" value that is not 0, so the 0 an
     older hub sends there is never a reading.
-  - What the board does with a hub it refuses, and before the first sub-slot 0 has come, is wl-sync's.
+  - **A hub it refuses, or one that has stated no version yet:** the board holds every output at −5.0 V and the inputs at "not measured", and gives the
+    CM5 the reason and the version byte (wl-sync, 2026-12-25). Sub-slot 0 comes within 1.28 ms of the link's coming up.
 
   The frames of v1.1 differ in length too (27 bytes with 9 channels, 25 with 8, against v1.1's
   23 with 8), so a v1.1 frame read as v1.2 fails the CRC except by chance.
@@ -955,7 +959,7 @@ the power being the fills (Task 15d).
 | Hub dead or data fiber pulled | nothing | all 9 −5.0 V (board hardware, ≤ 5 ms); PD edge fibers dark = no light |
 | Ambient sensor absent, failing, or stale | `0x8000` on ch 7, reason code | AMB ≤ −4.90 V |
 | Ambient board absent or of revision A, or one of its converters silent, or the air sensor unplugged | the booth words it feeds not measured, reason 1; the light and the link go on | slow words 29–35 |
-| A converter holding the slow bus, the bus stuck, the ambient cable's supply tripped, the air sensor's humidity wire cut or its supply out of band | the same, reason 2; a converter that sticks the bus is tried once a second | slow words 29–35 |
+| A converter holding the slow bus, the bus stuck, the ambient cable's supply tripped, the air sensor's humidity wire cut or its supply out of band | the same, reason 2; a converter that sticks the bus is tried again after 1, 2, 4 … 32 s, then once a minute, and from 1 s again after a good reading. **Each such try can cost the light channel 13 to 25 ms of "not measured"** (in simulation, the line held for 3 ms) | slow words 29–35 |
 | Air sensor's ground or temperature wire cut, or any temperature outside 0 to 50 °C | temperature and humidity not measured, reason 8 (§5.5) | slow words 29–32 |
 | Door's lead cut or shorted | the door's word says so: neither open nor closed | slow word 33 |
 | Slow bus quieted by SLOW_BUS (§8.5) | the booth words not measured, reason 7; stopped, the light goes stale (reason 3); it ends by itself | slow word 18 |

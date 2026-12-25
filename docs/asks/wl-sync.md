@@ -117,12 +117,11 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
      of a `debounce` case's flags is now called "held down" where it said "contact closed": the same bit, the same meaning. The debounce of the 12.5 MBd fallback is not in the set yet (the hub's Task 8/9).
 
 7. **Format v1.3** (2026-12-25, XH-120): the booth's temperature, humidity, door and spare switch in sub-slots 29–35, the slow bus's mode in 18, and
-   the command SLOW_BUS (opcode 4, 2 payload chunks). `golden/link-v1.3/` holds 452 cases and a README.md that stands alone. **Asked:**
-   - that your own decoder reproduces the cases, as it did v1.2's (XH-124);
-   - that the board passes sub-slots 18 and 29–35 to the CM5 unchanged, and relays SLOW_BUS **without keeping it in force**: it ends by itself,
-     so sub-slot 18 at "running" is never a reason to resend;
-   - what the board shows of a hub whose version it refuses, and before the first sub-slot 0 has come: §8.8 leaves both to you. The simulated board
-     here uses no frame of a refused hub, and takes frames as good until one states a version.
+   the command SLOW_BUS (opcode 4, 2 payload chunks). `golden/link-v1.3/` holds 453 cases and a README.md that stands alone.
+   **wl-sync's answers, 2026-12-25:** a hub whose version it refuses, or that has not stated one yet, shows as all outputs at −5.0 V and "not
+   measured", with the reason and the version byte for the CM5 (§8.8; the simulated board here does the same); SLOW_BUS is on its list as a service
+   command. **Open (XH-124):** its decoder does not exist yet; it will be tested on both golden sets, v1.2's and v1.3's. **To build in:** sub-slots 18 and
+   29–35 go to the CM5 unchanged, and SLOW_BUS is **not kept in force**: it ends by itself, so sub-slot 18 at "running" is never a reason to resend.
 
    **The version rule is §8.8's, as agreed:** major 1 with a minor of 2 or more is accepted, `0x01` and every other major refused. The
    `version` cases hold a v1.3 frame accepted, major 2 refused and `0x01` refused. A v1.2 frame's bytes do not change but for the slow words and

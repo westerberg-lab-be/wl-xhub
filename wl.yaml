@@ -214,7 +214,7 @@ publishes:
       v1.3 (2026-12-25) gives reserved slow words to the booth's temperature,
       humidity, door and spare switch and to the slow bus's mode, and adds
       SLOW_BUS; a receiver takes any hub of major 1 from minor 2 on (§8.8, the
-      rule agreed with wl-sync). wl-sync has not yet read v1.3's cases.
+      rule agreed with wl-sync). wl-sync's decoder is not written yet.
       The hub's side is in firmware/link, which speaks v1.3 only; wl-sync's
       board has none yet.
   - name: hub-link-golden

@@ -26,7 +26,7 @@ The design and the plan are approved (2026-12-19), and the build (`build-1`, wit
 - **Firmware:** `firmware/link` (the link's format), `core` (the hub's logic), `pio`, `sim`, `hub` and `standin`. It builds for
   the RP2354A and is tested on the host. Both cores' loops are in the library and run against a simulated chip and I²C parts
   (`firmware/hub/tests/cores.rs`); `main.rs` keeps the register writes, which only the build and the bench cover (XH-110 to XH-114); its pin set-up is held as text by `tests/test_pin_setup.py`.
-- **Link:** format v1.3 only (design §8; `golden/link-v1.3/`, not yet read by wl-sync, XH-124). wl-sync confirmed v1.2 on 2026-12-23; its board reads 1.3 by the version rule of §8.8. wl-sync's board
+- **Link:** format v1.3 only (design §8; `golden/link-v1.3/`, wl-sync's decoder is not written yet, XH-124). wl-sync confirmed v1.2 on 2026-12-23; its board reads 1.3 by the version rule of §8.8. wl-sync's board
   firmware is not written, and its rev B board is still being laid out.
 - **Case:** Takachi AUPE66-36-16, with a circuit-board front panel. Cut nothing before XH-084's figures are checked on the case.
 - **Bench:** `tools/` has one script per bench test. [bring-up.md](bring-up.md) is the runbook for Tasks 18 to 23. P1, P2 and L1 read

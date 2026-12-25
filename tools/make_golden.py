@@ -920,6 +920,7 @@ def command_cases_v1_3() -> list[dict]:
         ("command_slow_bus_stopped_255_s", slow_bus(3, 255)),
         ("command_slow_bus_stopped_0_s", slow_bus(3, 0)),
         ("command_slow_bus_normal", slow_bus(1, 0)),
+        ("command_slow_bus_normal_its_seconds_ignored", slow_bus(1, 200)),
         ("command_slow_bus_mode_0", flagged(4, 0, 5, 9)),
         ("command_slow_bus_wrong_check", slow_bus(3, 90)[:-1] + flagged(0)),
         ("command_slow_bus_1_payload_chunk", flagged(4, 24, 28)),
@@ -932,8 +933,9 @@ def command_cases_v1_3() -> list[dict]:
     e = {c["name"]: c for c in cases}
     # Worked out by hand: 3 << 8 | 90 = 858 = 26 * 32 + 26; the check (4 + 26 + 26) mod 32 = 24.
     assert e["command_slow_bus_stopped_90_s"]["hex"] == "243a3a38"
+    assert e["command_slow_bus_normal_its_seconds_ignored"]["hex"] == "242e283a"  # 456 = 14 * 32 + 8; 26
     assert e["command_slow_bus_light_only_90_s"]["hex"] == "24323a30"  # 602 = 18 * 32 + 26; 48 mod 32 = 16
-    assert [e[n]["expect"].get("why") for n, _ in new] == [None] * 5 + ["bad_check"] * 2 + ["bad_length"] * 3 + [
+    assert [e[n]["expect"].get("why") for n, _ in new] == [None] * 6 + ["bad_check"] * 2 + ["bad_length"] * 3 + [
         "unknown_opcode"] * 2
     return cases
 
