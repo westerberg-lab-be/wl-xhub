@@ -3,6 +3,7 @@
 //! - [`sample`]: a channel's sample and its wire value: the clamp, the clip flag, and "not
 //!   measured" with its reason, the only way `0x8000` is sent (§8.3, §11; the plan's Call 7);
 //! - [`ambient`]: the OPT4001's lux, its scale on the link, and when it goes stale (§5.5);
+//! - [`climate`]: the booth's air, door and spare switch, and when each is not measured (§5.5);
 //! - [`battery`]: each NP-F bay's voltage, charge and low/critical warnings (§9, Calls 6 and 10);
 //! - [`tilt`]: the Tilt channel's two-point calibration (§5.2);
 //! - [`fir`]: the mic decimator, R × 50 kS/s to 50 kS/s through a linear-phase FIR (§6), its
@@ -22,6 +23,7 @@
 
 pub mod ambient;
 pub mod battery;
+pub mod climate;
 pub mod fir;
 mod fir_coeffs;
 pub mod hub;

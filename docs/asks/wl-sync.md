@@ -1,7 +1,7 @@
 # What wl-xmultitap needs of wl-sync
 
 wl-sync's breakout rev B board decodes the hub's link and relays its commands. The link format is the
-design's §8 (format v1.2; v1.1 is frozen as its golden set), its one source; this file lists work and
+design's §8 (format v1.3; v1.1 and v1.2 are frozen as their golden sets), its one source; this file lists work and
 agreements, not format. Nothing
 here changes wl-sync: it records what we need, for wl-sync's own planning. Each item is marked
 **Agreed** (with its date), **Asked** (for wl-sync's answer) or **For information**.
@@ -11,7 +11,7 @@ Calls are numbered there); format v1.2 added at Task 5b, the same day.
 
 ## The work (design §14)
 
-1. Implement format v1.2 as §8 writes it in the board's firmware, including the CRC-16/IBM-3740
+1. Implement format v1.3 as §8 writes it in the board's firmware, including the CRC-16/IBM-3740
    check, the 8 ≤ `n_ch` ≤ 16 rule and the layout flag in byte 2 (bits 7..6 `00` both words, `10`
    slow word only, `11` digital word only; `01`, or bit 5 set, is a bad frame; any other `n_ch` is a
    bad frame too, counted and handled as a CRC failure, §8.3). The hub sends 9 channels, 27 bytes a
@@ -43,7 +43,7 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
   is an alias of CRC-16/KERMIT in the standard catalogue, a different CRC.)
 - **The command check** (Call 4): (opcode + the 5-bit data value of every payload chunk) mod 32.
 - **A command is judged on the idle chunk that closes its run** (Call 5) and takes effect at the next
-  frame boundary; rejections, first match wins: opcode not 1 or 2 (in v1.2, not 1, 2 or 3) → 2; wrong run length → 3; wrong
+  frame boundary; rejections, first match wins: opcode not 1 or 2 (in v1.2, not 1 to 3; in v1.3, not 1 to 4) → 2; wrong run length → 3; wrong
   check or a nonzero PD_THRESH pad bit → 1. **Any chunk with bit 5 clear is idle**, whatever its data
   bits.
 - **The slow word, bit by bit, as the plan's Call 6 lists it** (§8.7's table). Sub-slot 22's high
@@ -115,6 +115,18 @@ Recorded here so the record and the requests stay apart. The design's §8.7 hold
      case has both causes in one frame. A copy of the hub's debounce made from §8.8 or the README (rule 6) needs the two swapped; a decoder needs nothing.
      **The button's contact is normally closed since 2026-12-23** (the PI's choice): inside the hub only. Bit 1 set is still "pressed"; no byte, code or case changed. In the README, bit 0
      of a `debounce` case's flags is now called "held down" where it said "contact closed": the same bit, the same meaning. The debounce of the 12.5 MBd fallback is not in the set yet (the hub's Task 8/9).
+
+7. **Format v1.3** (2026-12-25, XH-120): the booth's temperature, humidity, door and spare switch in sub-slots 29–35, the slow bus's mode in 18, and
+   the command SLOW_BUS (opcode 4, 2 payload chunks). `golden/link-v1.3/` holds 452 cases and a README.md that stands alone. **Asked:**
+   - that your own decoder reproduces the cases, as it did v1.2's (XH-124);
+   - that the board passes sub-slots 18 and 29–35 to the CM5 unchanged, and relays SLOW_BUS **without keeping it in force**: it ends by itself,
+     so sub-slot 18 at "running" is never a reason to resend;
+   - what the board shows of a hub whose version it refuses, and before the first sub-slot 0 has come: §8.8 leaves both to you. The simulated board
+     here uses no frame of a refused hub, and takes frames as good until one states a version.
+
+   **The version rule is §8.8's, as agreed:** major 1 with a minor of 2 or more is accepted, `0x01` and every other major refused. The
+   `version` cases hold a v1.3 frame accepted, major 2 refused and `0x01` refused. A v1.2 frame's bytes do not change but for the slow words and
+   the CRC, so a decoder written for v1.2 needs only the rule to read this hub.
 
 ## For information
 

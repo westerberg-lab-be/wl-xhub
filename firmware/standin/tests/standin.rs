@@ -106,11 +106,13 @@ fn test_ticks_count_frame_lo_and_frame_each_command_with_idle_chunks() {
     assert!(t.queue(&chunks(pd)));
     assert!(t.queue(&chunks(Command::Ping)));
     assert!(t.queue(&chunks(lever)));
+    let quiet = Command::SlowBus { mode: 3, seconds: 90 };
+    assert!(t.queue(&chunks(quiet)));
     let mut records = Vec::new();
     let bytes = run_ticks(&mut t, 40, &mut records);
     // frame_lo counts 0, 1, 2, 3, 0, ...
     assert!(bytes.iter().enumerate().all(|(k, b)| b >> 6 == (k % 4) as u8));
-    // The hub's own parser reads the three commands, in order, from the chunks.
+    // The hub's own parser reads the four commands, in order, from the chunks.
     let mut parser = CommandParser::new();
     let verdicts: Vec<Verdict> = bytes.iter().filter_map(|b| parser.on_chunk(b & 0x3F)).collect();
     let accepted: Vec<Command> = verdicts
@@ -120,7 +122,7 @@ fn test_ticks_count_frame_lo_and_frame_each_command_with_idle_chunks() {
             other => panic!("{other:?}"),
         })
         .collect();
-    assert_eq!(accepted, [pd, Command::Ping, lever]);
+    assert_eq!(accepted, [pd, Command::Ping, lever, quiet]);
     // Each command is announced once, at the tick that carried its first chunk.
     let first: Vec<usize> = bytes
         .iter()
@@ -128,11 +130,11 @@ fn test_ticks_count_frame_lo_and_frame_each_command_with_idle_chunks() {
         .filter(|(k, b)| *b & 0x20 != 0 && (*k == 0 || bytes[k - 1] & 0x20 == 0))
         .map(|(k, _)| k)
         .collect();
-    assert_eq!(first.len(), 3);
+    assert_eq!(first.len(), 4);
     assert_eq!(bytes[0] & 0x20, 0, "a command is never the first tick: an idle chunk comes first");
     let want: Vec<Record> = first
         .iter()
-        .zip([pd, Command::Ping, lever])
+        .zip([pd, Command::Ping, lever, quiet])
         .map(|(&k, c)| Record::command(tick_start_cycle(1, k as u64), &chunks(c)).unwrap())
         .collect();
     assert_eq!(records, want);
@@ -314,7 +316,7 @@ fn frame(counter: u8, frame_lo: u8) -> Vec<u8> {
     let mut channels = [0i16; 16];
     channels[0] = counter as i16 * 100;
     channels[5] = NOT_MEASURED;
-    let f = DataFrame { counter, frame_lo, layout: Layout::Full, n_ch: 9, channels, slow: 0x1200, digital: 0x0001 };
+    let f = DataFrame { counter, frame_lo, layout: Layout::Full, n_ch: 9, channels, slow: 0x1300, digital: 0x0001 };
     let mut out = [0u8; FRAME_MAX];
     let n = encode_frame(&f, &mut out);
     out[..n].to_vec()

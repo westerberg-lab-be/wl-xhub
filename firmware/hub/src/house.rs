@@ -1,5 +1,5 @@
 //! Core 1's housekeeping, as numbers: the RP2354A's own ADC readings turned into the slow word's
-//! units, and the two I²C parts' registers (`dac` and `light` take their turns at the bus).
+//! units, and the I²C parts' registers (`dac`, `light` and `climate` take their turns at the bus).
 //!
 //! The chip's ADC is 12 bits against ADC_AVDD, which the hub ties to +3V3 (`pinmap.toml`); the
 //! conversions below take that rail as exactly 3.300 V (ARITH: its regulator's tolerance is not
@@ -95,6 +95,33 @@ pub mod opt4001 {
             return Err(SensorError::Fault);
         }
         Ok((e, m, c))
+    }
+}
+
+/// The TLA2024 (TI SBAS846), the ambient board's two converters: ±4.096 V, 2 mV a code, 128 a second.
+pub mod tla2024 {
+    /// The door's, on input 0: ADDR to GND (`hardware/gen/sheet_ambient.py`).
+    pub const DOOR: u8 = 0x48;
+    /// The air sensor's temperature, humidity and supply on inputs 0 to 2, the spare switch on 3: ADDR to VDD.
+    pub const OTHER: u8 = 0x49;
+    /// The result register: the code in bits 15 to 4, the rest 0 (Table 6).
+    pub const RESULT: u8 = 0;
+    pub const CONFIG: u8 = 1;
+
+    /// Input `ain` against ground, converting for ever: OS 0, MUX 100 + `ain`, PGA 001, MODE 0, DR 000, 03h in
+    /// the reserved bits (Table 7).
+    pub const fn continuous(ain: u8) -> u16 {
+        (4 + ain as u16) << 12 | 1 << 9 | 0x03
+    }
+
+    /// The same, one conversion, begun by the write: OS 1, MODE 1.
+    pub const fn single(ain: u8) -> u16 {
+        continuous(ain) | 1 << 15 | 1 << 8
+    }
+
+    /// Whether a configuration read back is the one written. Bit 15 says only whether it is converting.
+    pub const fn holds(read: u16, written: u16) -> bool {
+        (read ^ written) & 0x7FFF == 0
     }
 }
 

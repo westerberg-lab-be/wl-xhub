@@ -334,6 +334,8 @@ pub struct Light {
     got: Vec<u8>,
     given: usize,
     result: [u8; 4],
+    /// When each reading of its result began.
+    pub read_at: Vec<u64>,
 }
 
 impl Light {
@@ -347,6 +349,7 @@ impl Light {
             got: vec![],
             given: 0,
             result: [0; 4],
+            read_at: vec![],
         }
     }
 
@@ -378,6 +381,7 @@ impl Part for Light {
     fn give(&mut self, t: u64) -> u8 {
         assert_eq!(self.pointer, 0);
         if self.given == 0 {
+            self.read_at.push(t);
             let done = self.since.and_then(|s| (t - s).checked_sub(self.first_after)).map(|x| x / 6_500_000 + 1);
             self.result = done.map_or([0; 4], |n| {
                 let ((e, m), c) = (self.lit, (n & 0xF) as u8);
@@ -392,10 +396,130 @@ impl Part for Light {
     }
 }
 
+/// A TLA2024 (SBAS846): its configuration and result registers, single conversions and continuous ones.
+pub struct Converter {
+    addr: u8,
+    pub absent: bool,
+    /// The code at each input.
+    pub inputs: [i16; 4],
+    /// One conversion: 128 a second, within 10 % (SBAS846 p. 5).
+    pub conversion_ns: u64,
+    /// It lets go of SDA while it is read: every byte is ones.
+    pub mute: bool,
+    /// After its address it holds SDA low so long.
+    pub jams_ns: u64,
+    jammed_until: u64,
+    config: u16,
+    result: u16,
+    /// A single conversion under way: when it ends.
+    single: Option<u64>,
+    /// Converting continuously since.
+    since: Option<u64>,
+    pointer: u8,
+    got: Vec<u8>,
+    given: usize,
+    sent: u16,
+    /// Results read while the conversion asked for was still under way.
+    pub too_early: u32,
+    /// When it was addressed, answered or not.
+    pub addressed_at: Vec<u64>,
+    t: u64,
+}
+
+impl Converter {
+    fn new(addr: u8, inputs: [i16; 4]) -> Self {
+        Converter {
+            addr,
+            absent: false,
+            inputs,
+            conversion_ns: 7_812_500 * 10 / 9,
+            mute: false,
+            jams_ns: 0,
+            jammed_until: 0,
+            config: 0x8583,
+            result: 0,
+            single: None,
+            since: None,
+            pointer: 0,
+            got: vec![],
+            given: 0,
+            sent: 0,
+            too_early: 0,
+            addressed_at: vec![],
+            t: 0,
+        }
+    }
+
+    /// Its supply gone and back: every register at its reset value, asleep (SBAS846 §8.4.1).
+    pub fn power_cycle(&mut self) {
+        (self.config, self.result, self.single, self.since) = (0x8583, 0, None, None);
+    }
+
+    fn converted(&mut self) {
+        let mux = (self.config >> 12 & 0b111) as usize;
+        // Against ground from 100 on; the pairs below are not used by the hub.
+        self.result = if mux >= 4 { (self.inputs[mux - 4] << 4) as u16 } else { 0x7FF0 };
+    }
+
+    fn update(&mut self, t: u64) {
+        if self.single.is_some_and(|end| t >= end) {
+            self.single = None;
+            self.converted();
+        }
+        if self.since.is_some_and(|s| t >= s + self.conversion_ns) {
+            self.converted();
+        }
+    }
+}
+
+impl Part for Converter {
+    fn address(&self) -> u8 {
+        self.addr
+    }
+    fn addressed(&mut self, _read: bool) -> bool {
+        self.got.clear();
+        self.given = 0;
+        self.addressed_at.push(self.t);
+        if !self.absent && self.jams_ns > 0 {
+            self.jammed_until = self.t + self.jams_ns;
+        }
+        !self.absent
+    }
+    fn take(&mut self, b: u8, t: u64) -> bool {
+        self.update(t);
+        self.got.push(b);
+        self.pointer = self.got[0];
+        assert!(self.pointer <= 1, "it has two registers");
+        if self.got.len() == 3 {
+            assert_eq!((self.pointer, self.got[2] & 0x1F), (1, 0x03), "the reserved bits: always write 03h");
+            self.config = u16::from_be_bytes([self.got[1], self.got[2]]);
+            assert_eq!(self.config >> 9 & 0b111, 0b001, "the 4.096 V range");
+            let (start, single) = (self.config >> 15 == 1, self.config >> 8 & 1 == 1);
+            self.since = (!single).then_some(t);
+            self.single = (single && start).then_some(t + self.conversion_ns);
+        }
+        true
+    }
+    fn give(&mut self, t: u64) -> u8 {
+        self.update(t);
+        if self.given == 0 {
+            self.too_early += (self.pointer == 0 && self.single.is_some()) as u32;
+            // The OS bit reads 1 when it is not converting, and 0 in continuous mode.
+            let os = (self.single.is_none() && self.since.is_none()) as u16;
+            self.sent = if self.pointer == 0 { self.result } else { self.config & 0x7FFF | os << 15 };
+        }
+        self.given += 1;
+        if self.mute { 0xFF } else { self.sent.to_be_bytes()[self.given - 1] }
+    }
+}
+
 pub struct Parts {
     pub dac: Dac,
     pub light: Light,
-    ports: [Port; 2],
+    /// 0x48, the door's; 0x49, the air's and the spare switch's.
+    pub door: Converter,
+    pub air: Converter,
+    ports: [Port; 4],
 }
 
 pub struct Chip1 {
@@ -408,6 +532,8 @@ pub struct Chip1 {
     pub held: (bool, bool),
     /// SCL is held low from this time on, too.
     pub scl_held_from: u64,
+    /// Changes of either line.
+    pub edges: u64,
     /// Stops seen on the bus.
     pub stops: u32,
     pub parts: Parts,
@@ -426,17 +552,22 @@ impl Chip1 {
 
     fn settle(&mut self) {
         loop {
-            let pulled = self.parts.ports.iter().any(|p| p.pulls);
+            let t = self.t.get();
+            let jammed = t < self.parts.door.jammed_until.max(self.parts.air.jammed_until);
+            let pulled = jammed || self.parts.ports.iter().any(|p| p.pulls);
             let now = (self.master.0 && !self.held.0 && !pulled, self.master.1 && !self.held.1 && self.t.get() < self.scl_held_from);
             if now == self.level {
                 return;
             }
             let was = core::mem::replace(&mut self.level, now);
             self.stops += (was == (false, true) && now == (true, true)) as u32;
-            let t = self.t.get();
-            let Parts { dac, light, ports: [a, b] } = &mut self.parts;
+            self.edges += 1;
+            let Parts { dac, light, door, air, ports: [a, b, c, d] } = &mut self.parts;
+            (door.t, air.t) = (t, t);
             a.edge(was, now, t, dac);
             b.edge(was, now, t, light);
+            c.edge(was, now, t, door);
+            d.edge(was, now, t, air);
         }
     }
 }
@@ -539,8 +670,16 @@ impl Sim {
                 level: (true, true),
                 held: (false, false),
                 scl_held_from: u64::MAX,
+                edges: 0,
                 stops: 0,
-                parts: Parts { dac: Dac::default(), light: Light::new(), ports: [Port::default(); 2] },
+                parts: Parts {
+                    dac: Dac::default(),
+                    light: Light::new(),
+                    // The door closed; the spare switch open; 22.1 degC, 44.8 %RH at a supply of 3.24 V.
+                    door: Converter::new(0x48, [528, 0, 0, 0]),
+                    air: Converter::new(0x49, [659, 743, 1620, 1200]),
+                    ports: [Port::default(); 4],
+                },
                 ambient_fault: false,
                 idles: vec![],
                 fed: fed.clone(),

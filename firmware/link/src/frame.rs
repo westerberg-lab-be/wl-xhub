@@ -1,7 +1,7 @@
-//! The board's tick byte (§8.2) and the hub's data frame (§8.3), format v1.2: byte 2 carries the
+//! The board's tick byte (§8.2) and the hub's data frame (§8.3), as they are since format v1.2: byte 2 carries the
 //! layout flag with n_ch, and the digital word (§8.8) follows the slow word.
 //!
-//! The golden files `golden/link-v1.2/cases.json`, made by the independent Python reference
+//! The golden files `golden/link-v1.3/cases.json`, made by the independent Python reference
 //! `tools/linkref.py`, pin every byte here; `tests/frame.rs` reproduces each case.
 //!
 //! Hot path: nothing here allocates, logs, or loops past a frame's length.
@@ -82,7 +82,7 @@ pub struct DataFrame {
     pub frame_lo: u8,
     /// Which words follow the channels (byte 2's bits 7..6).
     pub layout: Layout,
-    /// Channel words in the frame, 8-16 (9 in v1.2; byte 2's bits 4..0).
+    /// Channel words in the frame, 8-16 (9 since v1.2; byte 2's bits 4..0).
     pub n_ch: u8,
     /// Channel values, 16-bit two's complement, `NOT_MEASURED` (`0x8000`) for "not measured".
     /// Only the first `n_ch` are sent; a decoded frame has zeros after them.
@@ -120,7 +120,7 @@ const fn n_ch_ok(n_ch: u8) -> bool {
     n_ch as usize >= N_CH_MIN && n_ch as usize <= N_CH_MAX
 }
 
-/// Byte 2's bit 5, which v1.2 sends as zero.
+/// Byte 2's bit 5, which every version sends as zero.
 const BYTE_2_BIT_5: u8 = 0x20;
 /// Byte 2's n_ch, bits 4..0.
 const BYTE_2_N_CH: u8 = 0x1F;
@@ -232,7 +232,7 @@ pub fn decode_frame(bytes: &[u8]) -> Result<DataFrame, FrameError> {
 const WINDOW: usize = FRAME_MAX;
 
 /// The board side's byte-stream parser, used by the simulated board and the stand-in. Its rule
-/// is the reference receiver's, written out in `golden/link-v1.2/README.md`:
+/// is the reference receiver's, written out in `golden/link-v1.3/README.md`:
 ///
 /// - Hunting, it skips every byte other than `0xA5` (the hub's idle `0x55` among them).
 /// - A `0xA5` begins a candidate frame. Its third byte is judged at once: a layout flag `01` or

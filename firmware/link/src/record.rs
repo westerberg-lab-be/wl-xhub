@@ -62,7 +62,7 @@ use crate::frame::FrameError;
 /// A record's first byte.
 pub const RECORD_SYNC: u8 = 0x5A;
 
-/// The most chunks a COMMAND or SEND carries: twice v1.2's longest command, so that a bench test
+/// The most chunks a COMMAND or SEND carries: twice the longest command, so that a bench test
 /// can send a run too long on purpose (a bad length, §8.5).
 pub const CHUNKS_MAX: usize = 16;
 

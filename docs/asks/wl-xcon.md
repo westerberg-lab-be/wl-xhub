@@ -31,6 +31,11 @@ at Task 5b, the same day.
    level not as released.
 6. Dead photodiode edge fibers are caught by the session-start flash check (wl-xcon's XC-644).
 
+7. **The booth's climate and door (format v1.3, 2026-12-25), from sub-slots 18 and 29–35** (§8.7): temperature, humidity, the door and one spare
+   switch. Show "cut", "shorted", "not known" and "not measured" as themselves, never as open or closed; a count (31, 35) that stops moving is a
+   stale value. Reason 7 is the slow bus quieted for the noise test, reason 8 a temperature no booth has (a cut wire). While sub-slot 18 says
+   the bus is quieted, say so: the door is not watched then. Whether a session shows, records or warns on any of them is wl-xcon's.
+
 ## What the console shows (design §12)
 
 - **Per pack:** charge estimate and voltage, which bay supplies, low and critical warnings.

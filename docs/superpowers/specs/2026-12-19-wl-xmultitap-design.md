@@ -17,6 +17,8 @@ the I²C bus, the threshold DAC or the clock fails (§5.5, §7, §8.5, §11). Th
 **Amended 2026-12-23 (the final review's finding 1):** the lever's and button's circuit (§5.6): each input is
 watched for its own cable's faults, so a fault of one no longer voids the other (§8.8, §11). The firmware holds the rule. The link's format is
 unchanged.
+**Amended 2026-12-25 (XH-120): link format v1.3.** The booth's air, door and spare switch in the slow word (§5.5, §8.4, §8.7), the command
+SLOW_BUS for the noise test (§8.5), and the rule for later versions agreed with wl-sync (§8.8). wl-sync has not yet read v1.3's cases (XH-124).
 **Sources:** the PI's decisions in the 2026-12-19 brainstorm, the link format v0 as checked by
 wl-sync's designer that day, the input requirements collected since 2026-12-14, Earthworks' M23 G2
 data sheet, TI's OPT4001 data sheet, and the booth-fiber survey of 2026-12-14.
@@ -286,8 +288,18 @@ phantom feed and its sense").
   revision A still works with it. The air sensor (HDC3120, analog) sits on a third small board, `hardware/air/`, on a short lead,
   away from the ambient board's warmth. A switch has four readings: closed, open, lead cut, lead shorted; the last two are "not
   known", never open or closed. The spare bus connector's two signal links stay unfitted until something uses it. No light source on
-  either board. Circuit, addresses and bands: [parts.md](../../hardware/parts.md), "The booth's switches and air". The link's words
-  for these readings and the firmware are a later format's (XH-120); format 1.2 does not carry them.
+  either board. Circuit, addresses and bands: [parts.md](../../hardware/parts.md), "The booth's switches and air".
+- **What the firmware makes of them (v1.3).** The door is read 20 times a second, the spare switch 10, the air once **[call]**. A switch's
+  state stands once two readings in a row give it; four in a row with no two alike are "not known", as is a voltage between the bands. Each
+  change from closed to open is counted, so an opening the record's reader did not catch is still seen; one shorter than two readings is not. A value older than three of its
+  periods, or whose converter does not answer, is not measured (§11, reasons 1 to 3). Nor are temperature and humidity when either share is
+  outside 5 to 95 %, when the sensor's supply is outside 3.00 to 3.40 V (3.13 to 3.36 V is what its parts can give, ARITH) **[call]**, or
+  when the temperature comes out below 0 or above 50 °C **[call]** (a share outside 0.306 to 0.534, ARITH), which has a reason of its own (8): with only
+  the sensor's ground wire cut, both outputs may float to 0.45 to 0.8 of the supply (ARITH), inside the 5 to 95 % band.
+- **What the firmware cannot see:** a poor contact in the air sensor's supply wire shifts its readings with no sign of it (100 Ω: about
+  0.7 °C, ARITH); a cut door lead that is wet can read as "open" at 2 to 4 kΩ and as "closed" at about 350 to 610 Ω (ARITH); and with the air
+  sensor's ground wire cut, a temperature output that floats to 0.45 to 0.534 of the supply still reads as air of 32 to 50 °C (ARITH). The
+  board's next revision of one resistor is to bring that output to about 0.9, outside the range; this rule stays as it is.
 
 ### 5.6 Lever and button (booth connectors)
 - **Decided (PI, 2026-12-19, via wl-sync):** the monkey's lever and button enter at the hub, on a
@@ -466,7 +478,7 @@ phantom feed and its sense").
 - **Sim first:** the frame builder, command parser, slow-word multiplexer and battery logic are plain
   Rust modules tested on the host against a simulated link, before any hardware exists.
 
-## 8. The link, format v1.2 (agreed with wl-sync, 2026-12-19)
+## 8. The link, format v1.3 (v1.2 agreed with wl-sync, 2026-12-19)
 
 **This section is the one source of the link format.** v0 went to wl-sync and was checked on
 2026-12-19; v1 folded in those corrections; v1.1 adds wl-sync's three review changes of the same day
@@ -480,7 +492,9 @@ layout flag were added before any v1.2 frame was built, so they are v1.2 too. On
 confirmed v1.2 against the golden cases at `ebb8856`: its own decoder, written from this section and the
 golden README, matched 394 of 394. That confirms the format only; no board firmware exists yet. **v1.1 stays frozen**
 as its golden set, `golden/link-v1.1/` (`hub-link-golden`, stable); v1.2's golden set is
-`golden/link-v1.2/`. The hub speaks v1.2 only.
+`golden/link-v1.2/`, frozen too. **v1.3** (2026-12-25) gives a meaning to eight reserved sub-slots, 18 and 29–35 (§8.4, §8.7: the slow bus's
+mode, the booth's air, door and spare switch) and to opcode 4 (SLOW_BUS, §8.5), and changes nothing else: a v1.2 frame's bytes are the same but
+for the slow words and the CRC. Its golden set is `golden/link-v1.3/`. The hub speaks v1.3 only; a receiver of v1.2 or later reads it (§8.8).
 
 Physical (Sync, 2026-12-19): AFBR-1624Z transmitter on the board → AFBR-2624Z receiver in the hub
 (ticks and commands); AFBR-1624Z in the hub → AFBR-2624Z on the board (data). 1 mm plastic fiber,
@@ -570,7 +584,7 @@ every 1.28 ms (2.56 ms in the 12.5 MBd fallback, §8.3). **[call]** layout:
 
 | Sub-slot | Content |
 |---|---|
-| 0 | format version (high byte: `0x12` = 1.2 in v1.2, §8.8; `1` in v1.1), firmware major (low byte) |
+| 0 | format version (high byte: `0x13` = 1.3 in v1.3, `0x12` in v1.2, §8.8; `1` in v1.1), firmware major (low byte) |
 | 1 | firmware minor, patch |
 | 2–3 | unit ID (32 bits) |
 | 4 | tick-to-sample delay of this unit, ns (`0xFFFF` = not yet measured) |
@@ -584,7 +598,7 @@ every 1.28 ms (2.56 ms in the 12.5 MBd fallback, §8.3). **[call]** layout:
 | 14–15 | ambient raw result: exponent (4 bits) and mantissa (20 bits) |
 | 16 | ambient conversion-time setting |
 | 17 | **v1.2:** booth-input lockout in force, units of 0.1 ms (§8.8) |
-| 18 | reserved, sent as `0x0000` |
+| 18 | **v1.3:** the slow bus: running, light sensor only or stopped, and the seconds until it runs again (§8.5) |
 | 19 | channels 0–7: not-measured flags (low byte), clip flags (high byte) |
 | 20, 21 | channels 0–7: not-measured reason, 4 bits each (§11) |
 | 22 | counts: lost or doubled ticks, command check failures (one byte each, wrapping); the second counts rejected commands of any reason (§8.7) |
@@ -592,7 +606,12 @@ every 1.28 ms (2.56 ms in the 12.5 MBd fallback, §8.3). **[call]** layout:
 | 24, 25 | **v1.2:** the lever's threshold in force (15 bits) + bit 15: 1 = hub default, 0 = set by command; the lever's hysteresis in force (15 bits) (§5.6, §8.5) |
 | 26 | **v1.2:** channels 8–15: not-measured flags (low byte), clip flags (high byte), as sub-slot 19 |
 | 27, 28 | **v1.2:** channels 8–15: not-measured reason, 4 bits each, as sub-slots 20, 21 |
-| 29–63 | reserved, sent as `0x0000` (for later channels' metadata) |
+| 29, 30 | **v1.3:** booth temperature, 0.01 °C, signed; relative humidity, 0.01 %, signed |
+| 31, 32 | **v1.3:** the air's count of readings and the age of the last; its not-measured reasons (§11) |
+| 33, 34 | **v1.3:** the door, the spare switch: state, reason, times seen to open |
+| 35 | **v1.3:** the door's and the spare switch's counts of readings |
+| 36–44 | reserved, sent as `0x0000`: kept for later sensors on the slow bus |
+| 45–63 | reserved, sent as `0x0000` (for later channels' metadata) |
 
 ### 8.5 Commands
 - **[call] Framing by flag, replacing v0's.** v0 used chunk `0x3F` as "start" and `0x00` as "no
@@ -614,6 +633,12 @@ every 1.28 ms (2.56 ms in the 12.5 MBd fallback, §8.3). **[call]** layout:
   threshold puts the clearing level below 0 V, which only a negative reading reaches, and a
   hysteresis of 0 lets the comparator chatter at the threshold, held off by the lockout. wl-xcon warns
   on both (§14); the hub does not refuse them.
+- **v1.3 opcode:** `4 SLOW_BUS`, for the noise test (§13): payload 2 chunks = 10 bits, no pad: the mode, 2 bits (1 running, 2 the light sensor
+  only, 3 stopped), then the seconds it lasts, 8 bits (4 flagged chunks, 80 µs at 50 kHz frames, ARITH). `SLOW_BUS{3, 90}`, stopped for 90 s,
+  is sent as `24 3a 3a 38` (ARITH). Mode 0 is a bad check. **It ends by itself** when its time is over, at a restart of the hub, or at
+  `SLOW_BUS{1, 0}`; 0 seconds is "run now", and a repeat starts the time again. While it lasts sub-slot 18 says so, the values the bus no
+  longer reads are not measured with reason 7 (the light, when stopped, turns stale: reason 3), the thresholds the DAC holds stay in force
+  unchecked, and a PD_THRESH reaches the DAC only when the bus runs. The board does not keep it in force: it is never resent for having ended.
 - **Acceptance:** a command takes effect at the frame boundary after its last chunk and is
   acknowledged in sub-slot 13, with one accepted-commands count for all opcodes. A bad check, an
   unknown opcode or a wrong length is rejected, counted, and acked with its reason; nothing changes.
@@ -666,15 +691,15 @@ where they are more exact than the text above, they govern.
   payload chunk) mod 32.
 - **A command is judged when the idle chunk that closes its run arrives**, the first point at which
   its length is known, and takes effect at the next frame boundary. Rejections, first match wins:
-  an opcode other than 1 or 2 (0 included; in v1.2, other than 1, 2 or 3) → result 2, unknown
+  an opcode other than 1 or 2 (0 included; in v1.2, other than 1 to 3; in v1.3, 1 to 4) → result 2, unknown
   opcode; a run length other than 2 + the opcode's payload chunks → 3, bad length; a wrong check, or
-  a PD_THRESH pad bit not zero → 1, bad check. (LEVER_THRESH has no pad bit.)
+  a PD_THRESH pad bit not zero, or a SLOW_BUS mode of 0 → 1, bad check. (LEVER_THRESH has no pad bit.)
 - **Any chunk with bit 5 clear is idle**, whatever its data bits.
 - **The slow word, bit by bit.** Multi-byte values low part first.
 
   | Sub | Bits |
   |---|---|
-  | 0 | 15..8 format version: `0x12` in v1.2 (bits 15..12 major 1, 11..8 minor 2, §8.8), `1` in v1.1; 7..0 firmware major |
+  | 0 | 15..8 format version: bits 15..12 major, 11..8 minor (§8.8): `0x13` in v1.3, `0x12` in v1.2; `1` in v1.1; 7..0 firmware major |
   | 1 | 15..8 firmware minor; 7..0 patch |
   | 2, 3 | unit ID bits 15..0, 31..16; `0xFFFF_FFFF` = no valid unit block |
   | 4 | tick-to-sample delay, ns; `0xFFFF` = not yet measured |
@@ -697,7 +722,17 @@ where they are more exact than the text above, they govern.
   | 25 | **v1.2:** 14..0 the lever's hysteresis in force; 15 zero; `0x0000` in v1.1 |
   | 26 | **v1.2:** as 19 for channels 8–15: 7..0 not-measured flags, 15..8 clip flags, bit k = channel 8 + k; latched since sub-slot 26 last went out; `0x0000` in v1.1 |
   | 27, 28 | **v1.2:** as 20, 21 for channels 8–11 and 12–15: channel 8 + k (mod 4) in bits 4k+3..4k; `0x0000` in v1.1 |
-  | 18, 29–63 | `0x0000` |
+  | 18 | **v1.3:** 9..8 the slow bus's mode: 1 running, 2 the light sensor only, 3 stopped; 7..0 seconds until it runs again, rounded up, 0 when running; 14..10 zero; **`0x8000` = not known** |
+  | 29 | **v1.3:** booth temperature, 0.01 °C, two's complement; **`0x8000` = not measured** |
+  | 30 | **v1.3:** relative humidity, 0.01 %, two's complement, as calculated (a little below 0 or above 100 % is not clipped); **`0x8000` = not measured** |
+  | 31 | **v1.3:** 7..0 good air readings, 0 to 254 and round again; 15..8 seconds since the last, stopping at 254; **`0xFF` in both = none since the hub started** |
+  | 32 | **v1.3:** 3..0 why temperature is not measured, 7..4 humidity (§11), 0 = measured; 15..8 zero |
+  | 33, 34 | **v1.3:** the door, the spare switch. 3..0 state: 1 closed, 2 open, 3 lead cut, 4 lead shorted, 5 not known, **15 = not measured**; 7..4 why not (§11), 0 = measured; 15..8 times seen to open since the hub started, wrapping |
+  | 35 | **v1.3:** 7..0 good readings of the door, 15..8 of the spare switch, 0 to 254 and round again; **`0xFF` = none since the hub started** |
+  | 36–63 (and 18, 29–35 before v1.3) | `0x0000` |
+
+  In v1.3 sub-slots 18 and 29–35 of one round are of one moment, the one 18 goes out at. A count that has not moved for longer than its
+  reading takes (door 50 ms, spare 100 ms, air 1 s) marks a stale value.
 - **The threshold read-back is the board's job.** The board compares sub-slots 11–12 with the
   PD_THRESH it last sent, **bit 15 included**, and watches the accepted-command count in sub-slot
   13; on a mismatch, or a count that did not advance, it resends. The mod-32 check passes some
@@ -815,10 +850,18 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
   frame**. The receiver counts it in **`unknown_inputs`**, a per-tick diagnostic: at most one count per
   tick, for a valid answering frame with any reserved bit set. This is forward compatibility, as
   `n_ch` gives for channels: a later hub can add an input without breaking a v1.2 board.
-- **Strict versioning:** the format version is sub-slot 0's high byte, **`0x12`** for 1.2 **[call]**
-  (the major version in bits 15..12, the minor in 11..8; v1.1 sent `1` there, before this split). A
-  v1.2 receiver accepts a hub only when it states 1.2 there; what the board does on another version
-  is wl-sync's. The frames differ in length too (27 bytes with 9 channels, 25 with 8, against v1.1's
+- **Versions** (the rule agreed with wl-sync, written here 2026-12-25; until then a receiver took 1.2 alone). The format version is sub-slot 0's high byte: the
+  major version in bits 15..12, the minor in 11..8, **`0x13`** for 1.3. **A receiver accepts a frame of its own major version, 1, with a minor
+  of 2 or more**; `0x01`, v1.1's old form, is refused, and so is another major.
+  - **Fixed for good within major 1:** the frame's layout and length rule, the CRC, the layout flag, channels 0 to 8 with their scale and
+    sentinel, digital bits 0, 1, 8 and 9, slow words 0 to 28 except 18, opcodes 1 to 3 and their acknowledgment.
+  - **A new minor may only** give a meaning to reserved words, bits or opcodes, or append channels (§8.3). A meaning once given is never
+    changed or reused.
+  - **A reader uses a word only from the version that defined it**, and each new word has a "not measured" value that is not 0, so the 0 an
+    older hub sends there is never a reading.
+  - What the board does with a hub it refuses, and before the first sub-slot 0 has come, is wl-sync's.
+
+  The frames of v1.1 differ in length too (27 bytes with 9 channels, 25 with 8, against v1.1's
   23 with 8), so a v1.1 frame read as v1.2 fails the CRC except by chance.
 - **Downstream** (wl-sync's, 2026-12-19, recorded here, not specified): the board wires the lever's
   position (channel 8) to the task PC NI's AI6, and the button's three-level signal (pressed,
@@ -907,6 +950,11 @@ the power being the fills (Task 15d).
 | Clock fiber dark, board off | stops sampling, idles (§8.6) | all 9 channels −5.0 V, timed on the NI |
 | Hub dead or data fiber pulled | nothing | all 9 −5.0 V (board hardware, ≤ 5 ms); PD edge fibers dark = no light |
 | Ambient sensor absent, failing, or stale | `0x8000` on ch 7, reason code | AMB ≤ −4.90 V |
+| Ambient board absent or of revision A, or one of its converters silent, or the air sensor unplugged | the booth words it feeds not measured, reason 1; the light and the link go on | slow words 29–35 |
+| A converter holding the slow bus, the bus stuck, the ambient cable's supply tripped, or the air sensor's leads faulty | the same, reason 2; a converter that sticks the bus is tried once a second | slow words 29–35 |
+| Air sensor's ground wire cut, or any temperature outside 0 to 50 °C | temperature and humidity not measured, reason 8 (§5.5) | slow words 29–32 |
+| Door's lead cut or shorted | the door's word says so: neither open nor closed | slow word 33 |
+| Slow bus quieted by SLOW_BUS (§8.5) | the booth words not measured, reason 7; stopped, the light goes stale (reason 3); it ends by itself | slow word 18 |
 | Mic absent (phantom current low) | `0x8000` on that mic, reason code | that mic ≤ −4.90 V |
 | ADC fault, stopped converter or self-check failure | `0x8000` on the ADC's channels (all but ch 7), reason 4 or 5; bit 8 set. The button is read from its pin at each tick, both fault lines with it (§5.6), and stays measured, up to two ticks late | those channels ≤ −4.90 V; the button as it is |
 | I²C line held low, or a part on it stuck | `0x8000` on ch 7, reason 2; the bus is freed when the line lets go. Thresholds already set stay; from power-up they are never set, and read `0x8000` in sub-slots 11–12 | AMB ≤ −4.90 V; no restart |
@@ -931,7 +979,7 @@ only live sign is the console's "not measured" warning (§12; wl-xcon tracks its
 wl-xtilt's interface note at `431b0ed`).
 
 Reason codes **[call]**: 1 sensor absent, 2 sensor fault, 3 stale reading, 4 ADC fault, 5 self-check,
-6 phantom fault; others reserved.
+6 phantom fault, 7 slow bus quieted by command (v1.3), 8 implausible value (v1.3); others reserved.
 
 ## 12. What wl-xcon's console shows
 
@@ -949,7 +997,7 @@ Results go under the repository's `docs/measurements/`, each from a script in `t
 
 1. **Host simulation** (before hardware): frame builder, CRC, commands, slow word, the digital word
    and its debounce, the lever's pressed bit from channel 8 with LEVER_THRESH, link states and
-   battery logic in Rust tests against a simulated board.
+   battery logic in Rust tests against a simulated board; the slow bus with its three parts and their failures, and SLOW_BUS.
 2. **Front ends on the bench**, read over the link from a stand-in board (an RP2350 dev board running
    the board's decode):
    - **A1 Mic noise (the PI's acceptance test).** Input terminated in 150 Ω **[call]**, A-weighted,
@@ -1003,7 +1051,7 @@ Results go under the repository's `docs/measurements/`, each from a script in `t
 
 ## 14. What other repositories must do
 
-- **wl-sync:** implement format v1.2 as written in §8 (its one source) in the board firmware,
+- **wl-sync:** implement format v1.3 as written in §8 (its one source) in the board firmware,
   including the CRC-16/IBM-3740 check (§8.7), the 8 ≤ n_ch ≤ 16 rule and the layout flag (anything else a bad
   frame), and relay `PD_THRESH`, `LEVER_THRESH` and `PING` from the CM5's I²C, comparing the
   read-back of both thresholds and resending on a mismatch (§8.7), and exposing the slow word

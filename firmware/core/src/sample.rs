@@ -15,7 +15,8 @@
 use xmultitap_link::consts::{CLAMP_MIN, NOT_MEASURED};
 
 /// Why a channel is not measured, §11's codes; sent 4 bits each in the slow word's sub-slots 20
-/// and 21, where 0 means no reason. 7-15 are reserved.
+/// and 21, where 0 means no reason. 7 and 8 are format v1.3's, sent in sub-slots 32-34 alone, never for a
+/// channel. 9-15 are reserved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Reason {
@@ -31,6 +32,10 @@ pub enum Reason {
     SelfCheck = 5,
     /// A mic's phantom current is outside what a working mic draws (Call 14).
     Phantom = 6,
+    /// The slow bus was quieted by SLOW_BUS, and the value not read since (§5.5, §8.5).
+    BusStopped = 7,
+    /// Read, and no booth's air: the sensor's lead is broken (§5.5).
+    Implausible = 8,
 }
 
 impl Reason {

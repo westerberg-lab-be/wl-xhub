@@ -1,17 +1,17 @@
 //! The tick byte and the data frame (§8.2, §8.3), held to the golden files that the Python
-//! reference (`tools/linkref.py`, written from §8 alone) made: `golden/link-v1.2/cases.json`.
+//! reference (`tools/linkref.py`, written from §8 alone) made: `golden/link-v1.3/cases.json`.
 //! The golden test here also holds the command chunks (§8.5), the slow word (§8.4) and the booth
 //! inputs' debounce (§8.8) to their cases; their other tests are in `tests/command.rs`,
-//! `tests/slow.rs` and `tests/digital.rs`. The hub speaks v1.2 only; v1.1's golden set,
+//! `tests/slow.rs` and `tests/digital.rs`. The hub speaks v1.3 only; v1.1's golden set,
 //! `golden/link-v1.1/`, is frozen and held by the Python tests.
 
 use serde_json::{Value, json};
 use xmultitap_link::command::{Command, CommandParser, Reject, Verdict, encode_command};
-use xmultitap_link::consts::{FRAME_MAX, N_CH, N_CH_MAX, NOT_MEASURED, SYNC};
+use xmultitap_link::consts::{FRAME_MAX, N_CH, N_CH_MAX, NOT_MEASURED, SYNC, version_accepted};
 use xmultitap_link::crc::crc16;
 use xmultitap_link::digital::{BoothRaw, DEFINED, Debounce, Input, LeverNm, LeverThresh, read_inputs, unknown_bits};
 use xmultitap_link::frame::{DataFrame, FrameError, FrameReceiver, Layout, Tick, decode_frame, encode_frame};
-use xmultitap_link::slow::{Ack, LeverThreshold, SlowState, Threshold, read_slow, slow_word};
+use xmultitap_link::slow::{Ack, Climate, LeverThreshold, SlowState, Switch, Threshold, read_slow, slow_word};
 
 /// A small deterministic generator (SplitMix64), as in `tests/crc.rs`.
 struct SplitMix(u64);
@@ -31,8 +31,8 @@ impl SplitMix {
 }
 
 fn golden() -> Vec<Value> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/link-v1.2/cases.json");
-    let text = std::fs::read_to_string(path).expect("golden/link-v1.2/cases.json");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/link-v1.3/cases.json");
+    let text = std::fs::read_to_string(path).expect("golden/link-v1.3/cases.json");
     serde_json::from_str::<Value>(&text).expect("cases.json is JSON").as_array().expect("a list").clone()
 }
 
@@ -65,7 +65,7 @@ fn input_name(i: Input) -> &'static str {
     }
 }
 
-/// A decode result in the golden files' shape (golden/link-v1.2/README.md).
+/// A decode result in the golden files' shape (golden/link-v1.3/README.md).
 fn as_expect(r: &Result<DataFrame, FrameError>) -> Value {
     match r {
         Ok(f) => {
@@ -125,7 +125,7 @@ fn frame_from_expect(e: &Value) -> DataFrame {
     }
 }
 
-/// A verdict in the golden files' shape (golden/link-v1.2/README.md).
+/// A verdict in the golden files' shape (golden/link-v1.3/README.md).
 fn verdict_as_expect(v: &Verdict) -> Value {
     match *v {
         Verdict::Accepted { cmd: Command::PdThresh { pd1, pd2 }, check } => json!({"verdict": "accepted",
@@ -136,6 +136,8 @@ fn verdict_as_expect(v: &Verdict) -> Value {
         Verdict::Accepted { cmd: Command::LeverThresh { threshold, hysteresis }, check } => json!({"verdict":
             "accepted", "op": "LEVER_THRESH", "threshold": threshold, "hysteresis": hysteresis, "opcode": 3,
             "check": check, "result": 0}),
+        Verdict::Accepted { cmd: Command::SlowBus { mode, seconds }, check } => json!({"verdict": "accepted",
+            "op": "SLOW_BUS", "mode": mode, "seconds": seconds, "opcode": 4, "check": check, "result": 0}),
         Verdict::Rejected { opcode, check, why } => {
             let name = match why {
                 Reject::BadCheck => "bad_check",
@@ -164,11 +166,37 @@ fn command_from_expect(e: &Value) -> Command {
             threshold: e["threshold"].as_u64().unwrap() as u16,
             hysteresis: e["hysteresis"].as_u64().unwrap() as u16,
         },
+        "SLOW_BUS" => Command::SlowBus {
+            mode: e["mode"].as_u64().unwrap() as u8,
+            seconds: e["seconds"].as_u64().unwrap() as u8,
+        },
         op => panic!("no command {op:?}"),
     }
 }
 
-/// A slow-word state in the golden files' shape (golden/link-v1.2/README.md).
+fn climate_as_expect(c: &Climate) -> Value {
+    let w = |s: &Switch| json!({"state": s.state, "reason": s.reason, "openings": s.openings, "count": s.count});
+    json!({"bus_mode": c.bus_mode, "bus_seconds": c.bus_seconds, "temp_centic": c.temp_centic,
+        "rh_centipct": c.rh_centipct, "air_count": c.air_count, "air_age_s": c.air_age_s,
+        "air_reasons": c.air_reasons, "switches": [w(&c.switches[0]), w(&c.switches[1])]})
+}
+
+fn climate_from_expect(e: &Value) -> Climate {
+    let w = |s: &Value| Switch { state: int(&s["state"]), reason: int(&s["reason"]), openings: int(&s["openings"]),
+        count: int(&s["count"]) };
+    Climate {
+        bus_mode: int(&e["bus_mode"]),
+        bus_seconds: int(&e["bus_seconds"]),
+        temp_centic: int(&e["temp_centic"]),
+        rh_centipct: int(&e["rh_centipct"]),
+        air_count: int(&e["air_count"]),
+        air_age_s: int(&e["air_age_s"]),
+        air_reasons: ints(&e["air_reasons"]),
+        switches: [w(&e["switches"][0]), w(&e["switches"][1])],
+    }
+}
+
+/// A slow-word state in the golden files' shape (golden/link-v1.3/README.md).
 fn slow_as_expect(s: &SlowState) -> Value {
     let t = |t: &Threshold| json!({"code": t.code, "default": t.default});
     json!({
@@ -182,6 +210,7 @@ fn slow_as_expect(s: &SlowState) -> Value {
         "nm_flags": s.nm_flags, "clip_flags": s.clip_flags, "reasons": s.reasons,
         "lost_ticks": s.lost_ticks, "rejected": s.rejected, "phantom_100ua": s.phantom_100ua,
         "lever": {"threshold": s.lever.threshold, "hysteresis": s.lever.hysteresis, "default": s.lever.default},
+        "climate": climate_as_expect(&s.climate),
     })
 }
 
@@ -224,6 +253,7 @@ fn slow_from_expect(e: &Value) -> SlowState {
         phantom_100ua: ints(&e["phantom_100ua"]),
         lever: LeverThreshold { threshold: int(&l["threshold"]), hysteresis: int(&l["hysteresis"]),
             default: l["default"].as_bool().unwrap() },
+        climate: climate_from_expect(&e["climate"]),
     }
 }
 
@@ -311,6 +341,13 @@ fn check_case(case: &Value) {
             }
             assert_eq!(slow_as_expect(&read_slow(&words)), *e);
         }
+        "version" => {
+            // A good frame carrying sub-slot 0: the version alone decides.
+            let f = as_expect(&decode_frame(&data));
+            assert_eq!((&f["ok"], &f["counter"]), (&json!(true), &json!(0)));
+            let v = (f["slow"].as_u64().unwrap() >> 8) as u8;
+            assert_eq!(json!({"major": v >> 4, "minor": v & 0xF, "accepted": version_accepted(v)}), *e);
+        }
         "debounce" => {
             // Frame by frame from a hub just started: the word and channel 8's cause in each,
             // with each LEVER_THRESH taking effect at the boundary before its frame.
@@ -341,7 +378,7 @@ fn test_rust_reproduces_every_golden_case() {
     let cases = golden();
     assert!(cases.len() > 256, "the golden file holds every tick byte and more");
     let kinds: std::collections::BTreeSet<&str> = cases.iter().map(|c| c["kind"].as_str().unwrap()).collect();
-    assert!(kinds.contains("debounce") && kinds.contains("slow") && kinds.contains("stream"), "{kinds:?}");
+    assert!(kinds.contains("version") && kinds.contains("debounce") && kinds.contains("slow") && kinds.contains("stream"), "{kinds:?}");
     for case in &cases {
         let name = case["name"].as_str().unwrap().to_string();
         if let Err(e) = std::panic::catch_unwind(|| check_case(case)) {

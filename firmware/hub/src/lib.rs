@@ -15,9 +15,10 @@
 //! - [`mailbox`]: what the cores hand each other, without a lock;
 //! - [`bus`]: the I²C bus, each transfer within a time limit, a stuck bus freed;
 //! - [`dac`]: the photodiodes' thresholds, in force once read back; [`light`]: the ambient sensor;
+//! - [`climate`]: the booth's air, door and spare switch, and the quiet bus of the noise test;
 //! - [`busy`]: the pin that is high while core 0 works, for the frame budget;
-//! - [`house`]: housekeeping: the bays, the phantom currents, the temperature, the OPT4001 and the
-//!   MCP4728.
+//! - [`house`]: housekeeping: the bays, the phantom currents, the temperature, the registers of the OPT4001,
+//!   the MCP4728 and the TLA2024.
 //!
 //! Nothing here has run on a hub: no board has been built (Task 16 builds the image; the bench
 //! stages of design §13 run it).
@@ -26,6 +27,7 @@
 
 pub mod bus;
 pub mod busy;
+pub mod climate;
 pub mod core0;
 pub mod core1;
 pub mod dac;

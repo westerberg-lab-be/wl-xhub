@@ -21,11 +21,12 @@ The design and the plan are approved (2026-12-19), and the build (`build-1`, wit
 - **Boards:** the hub (258 × 115 mm, six layers), the ambient sensor's board, the air sensor's and the stand-in's adapter are routed and
   DRC-clean. Their files for PCBWay are in `hardware/{hub,amb,air,standin}/fab/`.
 - **Booth climate and door (2026-12-25, boards only):** the ambient board's revision B (34 × 50 mm) also reads the door, a spare switch and, on a
-  short lead, the air sensor's own small board (12 × 26 mm). The hub's board is unchanged. No firmware reads them yet (XH-120).
+  short lead, the air sensor's own small board (12 × 26 mm). The hub's board is unchanged. **The firmware reads them since 2026-12-25**
+  (`core/src/climate.rs`, `hub/src/climate.rs`), in simulation only (XH-125); SLOW_BUS quiets the slow bus for the noise test (XH-121).
 - **Firmware:** `firmware/link` (the link's format), `core` (the hub's logic), `pio`, `sim`, `hub` and `standin`. It builds for
   the RP2354A and is tested on the host. Both cores' loops are in the library and run against a simulated chip and I²C parts
   (`firmware/hub/tests/cores.rs`); `main.rs` keeps the register writes, which only the build and the bench cover (XH-110 to XH-114); its pin set-up is held as text by `tests/test_pin_setup.py`.
-- **Link:** format v1.2 only (design §8), confirmed by wl-sync on 2026-12-23 against `golden/link-v1.2/`. wl-sync's board
+- **Link:** format v1.3 only (design §8; `golden/link-v1.3/`, not yet read by wl-sync, XH-124). wl-sync confirmed v1.2 on 2026-12-23; its board reads 1.3 by the version rule of §8.8. wl-sync's board
   firmware is not written, and its rev B board is still being laid out.
 - **Case:** Takachi AUPE66-36-16, with a circuit-board front panel. Cut nothing before XH-084's figures are checked on the case.
 - **Bench:** `tools/` has one script per bench test. [bring-up.md](bring-up.md) is the runbook for Tasks 18 to 23. P1, P2 and L1 read
@@ -65,5 +66,5 @@ After any change of a board or a part, run `gen_fab.py` and `assembly_drawing.py
   the order.
 - **Freerouting is GPL-3.0.** May it route a committed board? Asked with Task 15b; a trial only until he answers.
 - **To tell before the order:** the joystick budget, about 73 µs of 100 (XH-021); the microphones' noise budget, 2.78 µV of 2.8
-  at the worst, both calculated; the hub speaks v1.2, and design §8.7 holds the details agreed with wl-sync.
+  at the worst, both calculated; the hub speaks v1.3, and design §8.7 holds the details agreed with wl-sync.
 - **Later:** the ground strap, after test B2. The 12.5 MBd fallback, with wl-sync, after test L1 (XH-008).

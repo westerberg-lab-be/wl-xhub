@@ -250,7 +250,7 @@ Still on the bench supply, 8.4 V and 0.5 A.
 
   | Sub-slot | Reading |
   |---|---|
-  | 0 | high byte `0x12`, the link format 1.2 |
+  | 0 | high byte `0x13`, the link format 1.3 |
   | 2, 3 | `0xFFFF`: no unit block yet |
   | 6 | bay A in mV, within 3 % of the supply less its lead (the 3 % is parts.md's allowance [calc]) |
   | 8 | `0x0003`: bay A present and supplying; no USB. Low and critical clear at 8.4 V |
@@ -258,8 +258,10 @@ Still on the bench supply, 8.4 V and 0.5 A.
   | 11, 12 | `0x8333`: threshold 819, the hub's default, as the DAC read it back. `0x8000`: the DAC has not confirmed one (XH-112) |
   | 14, 15 | the ambient sensor's reading; changes when you shade it (XH-046) |
   | 17 | `0x0032`: lockout 5.0 ms |
+  | 18 | `0x0100`: the slow bus runs |
   | 22 | steady: no lost tick, no refused command |
   | 23 | 0: no microphone |
+  | 29 to 35 | the booth's air and switches (5.16). With no small board: 29 and 30 `0x8000`, 31 and 35 `0xFFFF`, 32 `0x0011`, 33 and 34 `0x001F` |
 
 - *If not:* 0 frames: scope TP401. Ticks there but no frames: the MCU. No ticks: the fiber is swapped or the
   receiver has no light. Bad frames: go to 2.8.
@@ -608,16 +610,21 @@ wl-sync's budget waits on it.
   breath. With the plug out pins 2 and 4 of J102 fall to 0 V, and the light reading does not stop.
 - *If not:* humidity off after soldering: rehydrate it first (parts.md, "Handling the air sensor"). Both off: the board is too near something warm.
 
-**5.16 The new parts on the bus** (XH-120, XH-121). **Wait for the firmware that reads them.**
+**5.16 The new parts on the bus** (XH-121, XH-125).
 - *Do:* scope SDA and SCL at R107 and R108 of the ambient board. Each state of 5.14 and 5.15 again, read in the record. Pull the air
   lead, the door's and the whole cable, one at a time.
-- *Good:* edges under 300 ns [sheet]; about 0.12 µs [calc]. Low levels at the converters under 0.3 of the supply. The record names each state, and a
-  pulled lead is "not known" or "not measured", never open, closed or a temperature. The light goes on but for the whole cable.
+- *Good:* edges under 300 ns [sheet]; about 0.12 µs [calc]. Low levels at the converters under 0.3 of the supply. The record (`slow.py`, sub-slots 29 to 35;
+  design §8.7 gives the bits) names each state: the low byte of 33 (door) and 34 (spare) is `0x01` closed, `0x02` open, `0x03` pulled, `0x04` joined;
+  29 and 30 are 0.01 °C and 0.01 %RH and agree with 5.15's meter within 0.3 °C and 0.3 %RH [calc]. The air lead pulled: 29 and 30 `0x8000`, 32 `0x0011`. The whole cable:
+  33 and 34 `0x..1F` as well. A pulled lead is never open, closed or a temperature. The light goes on but for the whole cable.
 - *If not:* slow edges: more capacitance than assumed (parts.md, "The bus").
 
-**5.17 A1 again, for the slow bus's noise** (XH-121). **Wait for the same firmware**, with its setting that stops the bus.
+**5.17 A1 again, for the slow bus's noise** (XH-121).
 - *Do:* 4.4's set-up, the ambient board on its cable beside the microphones' cables as it will lie in the booth. Three runs of 60 s, twice round:
-  the bus idle; the light sensor alone; everything on. Then the same three for the lever, Tilt and both photodiode inputs, held at a steady level.
+  the bus idle; the light sensor alone; everything on.
+  Stopped is `python3 tools/standin.py send <port> SLOW_BUS 3 90`, sent just before the recording; the light alone is `... SLOW_BUS 2 90`. It ends by
+  itself after the 90 s, or at `... SLOW_BUS 1 0`. Sub-slot 18's high byte must read `0x03` (or `0x02`) in every frame that carries it, `0x01` with everything on: `slow.py` shows it.
+  Then the same three for the lever, Tilt and both photodiode inputs, held at a steady level.
 - *Good:* each run inside its own test's limit (A1: 2.8 µV). The three agree within the spread between the two rounds. No line in the spectrum at the light's
   about 154 readings a second, the door's 20, or their multiples, that the idle run lacks.
 - *If not:* write down which run and which line. Slower door and air readings, or readings moved away from the ADC's samples, are firmware changes.
@@ -626,7 +633,7 @@ wl-sync's budget waits on it.
 
 ## Stage 6: with wl-sync's rev B board, L1 to L4 (Task 22)
 
-*Need:* that board, with link format 1.2 in its firmware and `golden/link-v1.2/` passing there. The fibers and the wall
+*Need:* that board, with link format 1.3 in its firmware and `golden/link-v1.3/` passing there (XH-124). The fibers and the wall
 crossing **as installed** (XH-006).
 
 **6.1 L1: the link's margin, and 8 hours** (XH-008).
@@ -769,7 +776,7 @@ import bench
 
 run = bench.load_run(sys.argv[1], slow=True)
 print(run.frames, "frames:", "; ".join(run.problems) or "unbroken")
-for sub in range(29):
+for sub in range(36):
     words = sorted({int(w) for w in run.slow_series(sub)[1]})
     print(f"{sub:2d}", len(words), "values:", " ".join(f"0x{w:04X}" for w in words[:8]))
 ```

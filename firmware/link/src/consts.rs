@@ -1,4 +1,4 @@
-//! The link's constants, each from the design's §8 (format v1.2) or §5.6 (the lever and button).
+//! The link's constants, each from the design's §8 (format v1.3) or §5.6 (the lever and button).
 
 /// Line rate both ways, in baud (§8, the PI's choice of 2026-12-19). The 12.5 MBd fallback is a
 /// change to this one line at each end (§4, the plan's Call 11), never a second format.
@@ -17,7 +17,7 @@ pub const IDLE: u8 = 0x55;
 /// data bits (§8.7); every chunk of a command has it set.
 pub const CHUNK_FLAG: u8 = 0x20;
 
-/// Channels the hub sends in v1.2 (§8.3): v1.1's eight and the lever's position, channel 8 (§5.6).
+/// Channels the hub sends since v1.2 (§8.3): v1.1's eight and the lever's position, channel 8 (§5.6).
 pub const N_CH: usize = 9;
 
 /// The fewest channels a frame may carry: the board accepts 8 ≤ n_ch ≤ 16 (§8.3). It stays 8
@@ -35,8 +35,14 @@ pub const NOT_MEASURED: i16 = i16::MIN;
 pub const CLAMP_MIN: i16 = -31129;
 
 /// The format version sent in the slow word's sub-slot 0's high byte (§8.4, §8.8): the major
-/// version in bits 7..4, the minor in 3..0, so `0x12` is 1.2. (v1.1 sent `1` there.)
-pub const FORMAT_VERSION: u8 = 0x12;
+/// version in bits 7..4, the minor in 3..0, so `0x13` is 1.3. (v1.1 sent `1` there.)
+pub const FORMAT_VERSION: u8 = 0x13;
+
+/// The rule for versions (§8.8), agreed with wl-sync: a receiver takes a frame whose sub-slot 0 high
+/// byte `v` states major 1 and a minor of 2 or more. `0x01`, v1.1's form, reads as major 0: refused.
+pub const fn version_accepted(v: u8) -> bool {
+    v >> 4 == FORMAT_VERSION >> 4 && v & 0xF >= 2
+}
 
 /// The longest data frame in bytes: 9 + 2 · `N_CH_MAX`, with both the slow and the digital word
 /// (§8.3).

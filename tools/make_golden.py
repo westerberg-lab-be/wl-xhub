@@ -1,7 +1,7 @@
-"""Write the link's golden files, golden/link-v1.1/ and golden/link-v1.2/, from the Python reference.
+"""Write the link's golden files, golden/link-v1.1/, link-v1.2/ and link-v1.3/, from the Python reference.
 
-    python3 tools/make_golden.py           # write both cases.json files (says whether a byte changed)
-    python3 tools/make_golden.py --check   # change nothing; exit 1 if either is not current
+    python3 tools/make_golden.py           # write the cases.json files (says whether a byte changed)
+    python3 tools/make_golden.py --check   # change nothing; exit 1 if any is not current
 
 Every case is computed by `tools/linkref.py` (written from the design's §8 alone) from the fixed
 inputs below: no randomness, no clock, no file but this one and the reference, so a rerun writes
@@ -11,7 +11,8 @@ what each kind means and how a decoder is held to it.
 v1.1's set is final and frozen: its builders below are kept as they were when it was made, each
 calling the reference with `version="1.1"`, and `--check` proves its bytes unchanged. v1.2's set
 stands alone: it remakes every v1.1 kind for v1.2 and adds the digital word's cases and the
-`debounce` kind. A set changes only with a new format version, in a new folder.
+`debounce` kind, and is frozen too. v1.3's set stands alone in the same way: v1.2's inputs judged as
+v1.3, and the cases of its new words, SLOW_BUS and the rule for versions. A set changes only with a new format version, in a new folder.
 """
 
 from __future__ import annotations
@@ -27,9 +28,11 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTS = {
     "1.1": ROOT / "golden" / "link-v1.1" / "cases.json",
     "1.2": ROOT / "golden" / "link-v1.2" / "cases.json",
+    "1.3": ROOT / "golden" / "link-v1.3" / "cases.json",
 }
 V11 = "1.1"
 V12 = "1.2"
+V13 = "1.3"
 
 # The plan's Task 1 frame, written out there by hand; the reference must give the same bytes.
 TASK_1_HEX = "a5170800000100ffffff7f6786008064009cff0001a99f"
@@ -864,7 +867,163 @@ def all_cases_v1_2() -> list[dict]:
             + command_stream_cases_v1_2() + slow_cases_v1_2() + debounce_cases())
 
 
-ALL_CASES = {"1.1": all_cases_v1_1, "1.2": all_cases_v1_2}
+# ==================================================================================================
+# Format v1.3: v1.2 with new slow words, SLOW_BUS and the rule for versions (§8.8).
+# ==================================================================================================
+def unchanged_cases_v1_3() -> list[dict]:
+    """v1.2's cases of the kinds v1.3 does not touch: the same bytes, judged as v1.3, mean the same."""
+    cases = crc_cases_v1_2() + tick_cases() + frame_cases_v1_2() + stream_cases_v1_2() + debounce_cases()
+    for c in cases:
+        data = bytes.fromhex(c["hex"])
+        if c["kind"] == "frame":
+            assert ref.decode_frame(data, version=V13) == c["expect"], c["name"]
+        elif c["kind"] == "stream":
+            assert ref.receive(data, version=V13) == c["expect"], c["name"]
+    return cases
+
+
+def version_case(name: str, byte: int) -> dict:
+    """A frame of counter 0, so its slow word is sub-slot 0: the version, and firmware major 1."""
+    frame = frame12(0, 0, TASK_1_CHANNELS + [0], byte << 8 | 1)
+    assert ref.decode_frame(frame, version=V13)["ok"], name  # a good frame, whatever version it states
+    return case(name, "version", frame, ref.version_accepted(byte))
+
+
+def version_cases() -> list[dict]:
+    cases = [
+        version_case("version_1_2_accepted", 0x12), version_case("version_1_3_accepted", 0x13),
+        version_case("version_1_4_a_later_minor_accepted", 0x14), version_case("version_1_15_accepted", 0x1F),
+        version_case("version_0x01_the_old_form_refused", 0x01), version_case("version_0x00_refused", 0x00),
+        version_case("version_0x03_major_0_refused", 0x03), version_case("version_1_0_refused", 0x10),
+        version_case("version_1_1_refused", 0x11), version_case("version_2_0_refused", 0x20),
+        version_case("version_2_2_refused", 0x22), version_case("version_2_3_refused", 0x23),
+        version_case("version_15_15_refused", 0xFF),
+    ]
+    assert [c["expect"]["accepted"] for c in cases] == [True] * 4 + [False] * 9
+    return cases
+
+
+def slow_bus(mode: int, seconds: int) -> bytes:
+    return ref.encode_command({"op": "SLOW_BUS", "mode": mode, "seconds": seconds}, version=V13)
+
+
+def command_cases_v1_3() -> list[dict]:
+    cases = []
+    for c in command_cases_v1_2():
+        data = bytes.fromhex(c["hex"])
+        if data[0] & 0x1F != 4:  # opcode 4 has a meaning now: its own cases follow
+            assert ref.judge_command(data, version=V13) == c["expect"], c["name"]
+            cases.append(c)
+    new = [
+        ("command_slow_bus_light_only_90_s", slow_bus(2, 90)),
+        ("command_slow_bus_stopped_90_s", slow_bus(3, 90)),
+        ("command_slow_bus_stopped_255_s", slow_bus(3, 255)),
+        ("command_slow_bus_stopped_0_s", slow_bus(3, 0)),
+        ("command_slow_bus_normal", slow_bus(1, 0)),
+        ("command_slow_bus_mode_0", flagged(4, 0, 5, 9)),
+        ("command_slow_bus_wrong_check", slow_bus(3, 90)[:-1] + flagged(0)),
+        ("command_slow_bus_1_payload_chunk", flagged(4, 24, 28)),
+        ("command_slow_bus_3_payload_chunks", flagged(4, 0, 26, 26, 24)),
+        ("command_slow_bus_alone", flagged(4)),
+        ("command_opcode_5", flagged(5, 5)),
+        ("command_opcode_5_slow_bus_length", flagged(5, 26, 26, 25)),
+    ]
+    cases += [case(n, "command", run, ref.judge_command(run, version=V13)) for n, run in new]
+    e = {c["name"]: c for c in cases}
+    # Worked out by hand: 3 << 8 | 90 = 858 = 26 * 32 + 26; the check (4 + 26 + 26) mod 32 = 24.
+    assert e["command_slow_bus_stopped_90_s"]["hex"] == "243a3a38"
+    assert e["command_slow_bus_light_only_90_s"]["hex"] == "24323a30"  # 602 = 18 * 32 + 26; 48 mod 32 = 16
+    assert [e[n]["expect"].get("why") for n, _ in new] == [None] * 5 + ["bad_check"] * 2 + ["bad_length"] * 3 + [
+        "unknown_opcode"] * 2
+    return cases
+
+
+def command_stream_cases_v1_3() -> list[dict]:
+    cases = []
+    for c in command_stream_cases_v1_2():
+        if c["name"] == "command_stream_rejection_then_command":  # its rejected opcode was 4
+            c = {**c, "hex": (b"\x00" + flagged(5, 5) + b"\x00\x22\x22\x00").hex()}
+        chunks = bytes.fromhex(c["hex"])
+        cases.append(case(c["name"], "command_stream", chunks, {"verdicts": ref.read_commands(chunks, version=V13)}))
+    ping = ref.encode_command({"op": "PING"}, version=V13)
+    chunks = b"\x00" + slow_bus(3, 90) + b"\x00" + ping + b"\x00" + slow_bus(1, 0) + b"\x00"
+    cases.append(case("command_stream_slow_bus_among_others", "command_stream", chunks,
+                      {"verdicts": ref.read_commands(chunks, version=V13)}))
+    assert [len(c["expect"]["verdicts"]) for c in cases] == [1, 1, 3, 2, 1, 0, 3, 1, 3]
+    return cases
+
+
+def slow13_case(name: str, s: ref.SlowState) -> dict:
+    words = [ref.slow_word(s, sub, version=V13) for sub in range(64)]
+    assert ref.read_slow(words, version=V13) == s, f"{name}: a field does not fit its sub-slot"
+    return case(name, "slow", b"".join(w.to_bytes(2, "little") for w in words), ref.slow_state_expect(s, version=V13))
+
+
+def climate(**fields) -> ref.Climate:
+    """A running hub's climate words, everything measured, but for the fields given."""
+    return ref.Climate(**{**dict(
+        bus_mode=1, bus_seconds=0, temp_centic=2215, rh_centipct=4480, air_count=17, air_age_s=0, air_reasons=(0, 0),
+        switches=(ref.Switch(1, 0, 3, 200), ref.Switch(2, 0, 0, 100))), **fields})
+
+
+def slow_cases_v1_3() -> list[dict]:
+    """v1.2's states with no climate, then each new word measured and not measured."""
+    cases = []
+    for c in slow_cases_v1_2():
+        s = ref.slow_state_from_expect(c["expect"], version=V12)
+        cases.append(slow13_case(c["name"], s))
+    s = lambda **f: slow_state_v1_2(fw=(1, 0, 0), climate=climate(**f))  # noqa: E731
+    air_nm = lambda reason, **f: s(temp_centic=NM, rh_centipct=NM, air_reasons=(reason, reason), **f)  # noqa: E731
+    door = lambda state, reason=0, openings=3, count=200: s(  # noqa: E731
+        switches=(ref.Switch(state, reason, openings, count), ref.Switch(2, 0, 0, 100)))
+    spare = lambda state, reason=0, openings=9, count=254: s(  # noqa: E731
+        switches=(ref.Switch(1, 0, 3, 200), ref.Switch(state, reason, openings, count)))
+    never = ref.Switch(15, 1, 0, 0xFF)
+    reasons = {1: "absent", 2: "fault", 3: "stale", 7: "bus_stopped"}
+    states = {1: "closed", 2: "open", 3: "cut", 4: "shorted", 5: "not_known"}
+    new = [
+        ("slow_climate_measured", s()),
+        ("slow_climate_every_field_full", s(
+            bus_mode=3, bus_seconds=255, temp_centic=-1, rh_centipct=-1, air_count=255, air_age_s=255,
+            air_reasons=(15, 15), switches=(ref.Switch(15, 15, 255, 255),) * 2)),
+        ("slow_climate_none_since_start", s(
+            temp_centic=NM, rh_centipct=NM, air_count=0xFF, air_age_s=0xFF, air_reasons=(1, 1),
+            switches=(never, never))),
+        ("slow_temperature_0", s(temp_centic=0)),
+        ("slow_temperature_50", s(temp_centic=5000)),
+        ("slow_humidity_below_0", s(rh_centipct=-120)),
+        ("slow_humidity_above_100", s(rh_centipct=10110)),
+        ("slow_air_age_254", air_nm(3, air_age_s=254)),
+        *((f"slow_air_not_measured_{why}", air_nm(k, air_age_s=5)) for k, why in {**reasons, 8: "implausible"}.items()),
+        *((f"slow_door_{name}", door(k)) for k, name in states.items()),
+        *((f"slow_door_not_measured_{why}", door(15, k)) for k, why in reasons.items()),
+        *((f"slow_spare_{name}", spare(k)) for k, name in states.items()),
+        *((f"slow_spare_not_measured_{why}", spare(15, k)) for k, why in reasons.items()),
+        ("slow_bus_light_only_90_s", s(bus_mode=2, bus_seconds=90)),
+        ("slow_bus_stopped_90_s", s(bus_mode=3, bus_seconds=90)),
+        ("slow_bus_not_known", s(bus_mode=0)),
+    ]
+    cases += [slow13_case(n, x) for n, x in new]
+    w = {c["name"]: [int.from_bytes(bytes.fromhex(c["hex"])[2 * k : 2 * k + 2], "little") for k in range(64)]
+         for c in cases}
+    words = lambda name: [w[name][k] for k in ref.CLIMATE_SUBS]  # noqa: E731
+    # Worked out by hand from §8.7's table.
+    assert words("slow_climate_measured") == [0x0100, 2215, 4480, 0x0011, 0x0000, 0x0301, 0x0002, 0x64C8]
+    assert words("slow_climate_none_since_start") == [0x0100, 0x8000, 0x8000, 0xFFFF, 0x0011, 0x001F, 0x001F, 0xFFFF]
+    assert words("slow_climate_every_field_full") == [0x03FF, 0xFFFF, 0xFFFF, 0xFFFF, 0x00FF, 0xFFFF, 0xFFFF, 0xFFFF]
+    assert words("slow_bus_stopped_90_s")[0] == 0x035A and words("slow_bus_not_known")[0] == 0x8000
+    assert w["slow_air_not_measured_implausible"][32] == 0x0088
+    for name, x in w.items():
+        assert x[0] >> 8 == 0x13 and x[36:] == [0] * 28, name
+    return cases
+
+
+def all_cases_v1_3() -> list[dict]:
+    return (unchanged_cases_v1_3() + version_cases() + command_cases_v1_3() + command_stream_cases_v1_3()
+            + slow_cases_v1_3())
+
+
+ALL_CASES = {"1.1": all_cases_v1_1, "1.2": all_cases_v1_2, "1.3": all_cases_v1_3}
 
 
 def all_cases(version: str) -> list[dict]:

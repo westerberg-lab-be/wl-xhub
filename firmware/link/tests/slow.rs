@@ -1,9 +1,12 @@
-//! The slow word (§8.4, bit by bit in §8.7's table, the plan's Call 6), format v1.2. The golden
+//! The slow word (§8.4, bit by bit in §8.7's table, the plan's Call 6), format v1.3. The golden
 //! `slow` cases, made by the independent Python reference, are checked in `tests/frame.rs` with
 //! every other kind.
 
 use xmultitap_link::command::{Command, Reject, Verdict};
-use xmultitap_link::slow::{Ack, LeverThreshold, SlowState, Threshold, read_slow, slow_word};
+use xmultitap_link::slow::{
+    Ack, CLIMATE_SUBS, Climate, LeverThreshold, SlowState, Switch, Threshold, climate_from_words, climate_words, read_slow,
+    slow_word,
+};
 
 /// A small deterministic generator (SplitMix64), as in `tests/crc.rs`.
 struct SplitMix(u64);
@@ -25,6 +28,8 @@ impl SplitMix {
         self.next() as u16
     }
 }
+
+const NO_SWITCH: Switch = Switch { state: 0, reason: 0, openings: 0, count: 0 };
 
 const ZERO: SlowState = SlowState {
     fw: [0; 3],
@@ -48,6 +53,16 @@ const ZERO: SlowState = SlowState {
     rejected: 0,
     phantom_100ua: [0; 2],
     lever: LeverThreshold { threshold: 0, hysteresis: 0, default: false },
+    climate: Climate {
+        bus_mode: 0,
+        bus_seconds: 0,
+        temp_centic: 0,
+        rh_centipct: 0,
+        air_count: 0,
+        air_age_s: 0,
+        air_reasons: [0; 2],
+        switches: [NO_SWITCH; 2],
+    },
 };
 
 fn words(s: &SlowState) -> [u16; 64] {
@@ -60,7 +75,7 @@ fn words(s: &SlowState) -> [u16; 64] {
 
 /// A state whose every field fits its sub-slot's width (preflight F4d): exponent 4 bits,
 /// mantissa 20, reasons 4, thresholds 12, the ack 5/5/2/4, the conversion field 4, power bits 9,
-/// the lever's threshold and hysteresis 15.
+/// the lever's threshold and hysteresis 15, the bus's mode 2, a switch's state and reasons 4.
 fn random_state(r: &mut SplitMix) -> SlowState {
     let mut s = random_wide_state(r);
     s.power_bits &= 0x1FF;
@@ -77,6 +92,12 @@ fn random_state(r: &mut SplitMix) -> SlowState {
     }
     s.lever.threshold &= 0x7FFF;
     s.lever.hysteresis &= 0x7FFF;
+    s.climate.bus_mode &= 3;
+    for k in 0..2 {
+        s.climate.air_reasons[k] &= 0xF;
+        s.climate.switches[k].state &= 0xF;
+        s.climate.switches[k].reason &= 0xF;
+    }
     s
 }
 
@@ -105,6 +126,16 @@ fn random_wide_state(r: &mut SplitMix) -> SlowState {
         rejected: r.u8(),
         phantom_100ua: [r.u8(), r.u8()],
         lever: LeverThreshold { threshold: r.u16(), hysteresis: r.u16(), default: r.u8() & 1 == 1 },
+        climate: Climate {
+            bus_mode: r.u8(),
+            bus_seconds: r.u8(),
+            temp_centic: r.u16() as i16,
+            rh_centipct: r.u16() as i16,
+            air_count: r.u8(),
+            air_age_s: r.u8(),
+            air_reasons: [r.u8(), r.u8()],
+            switches: core::array::from_fn(|_| Switch { state: r.u8(), reason: r.u8(), openings: r.u8(), count: r.u8() }),
+        },
     }
 }
 
@@ -133,10 +164,23 @@ fn test_layout_pinned() {
         rejected: 200,
         phantom_100ua: [48, 201],
         lever: LeverThreshold { threshold: 12345, hysteresis: 999, default: true },
+        climate: Climate {
+            bus_mode: 2,
+            bus_seconds: 90,
+            temp_centic: 2215,
+            rh_centipct: -120,
+            air_count: 17,
+            air_age_s: 4,
+            air_reasons: [3, 8],
+            switches: [
+                Switch { state: 1, reason: 0, openings: 3, count: 200 },
+                Switch { state: 15, reason: 7, openings: 9, count: 100 },
+            ],
+        },
     };
     let mut want = [0u16; 64];
-    want[..29].copy_from_slice(&[
-        0x1202, // 0: format version 0x12 (1.2); firmware major 2
+    want[..36].copy_from_slice(&[
+        0x1302, // 0: format version 0x13 (1.3); firmware major 2
         0x0304, // 1: minor 3; patch 4
         0xCDEF, // 2: unit ID bits 15..0
         0x89AB, // 3: unit ID bits 31..16
@@ -154,7 +198,7 @@ fn test_layout_pinned() {
         0x00BC, // 15: mantissa bits 19..16 (0xC), exponent 0xB
         0x0007, // 16: conversion-time field
         0x0025, // 17: booth-input lockout, 3.7 ms
-        0x0000, // 18: reserved
+        0x025A, // 18: the light sensor only, 90 s left
         0x8021, // 19: channels 0-7: not-measured flags 0x21, clip flags 0x80
         0x2601, // 20: reasons of channels 0-3
         0x5430, // 21: reasons of channels 4-7
@@ -165,6 +209,13 @@ fn test_layout_pinned() {
         0x8201, // 26: channels 8-15: not-measured flags 0x01, clip flags 0x82
         0x2104, // 27: reasons of channels 8-11
         0x3060, // 28: reasons of channels 12-15
+        0x08A7, // 29: 22.15 degC
+        0xFF88, // 30: -1.20 %RH, two's complement
+        0x0411, // 31: 17 good air readings, the last 4 s ago
+        0x0083, // 32: temperature's reason 3, humidity's 8
+        0x0301, // 33: the door closed, opened 3 times
+        0x097F, // 34: the spare switch not measured, reason 7, opened 9 times
+        0x64C8, // 35: 200 door readings, 100 of the spare switch
     ]);
     assert_eq!(words(&s), want);
     assert_eq!(read_slow(&want), s);
@@ -185,10 +236,10 @@ fn test_reserved_slots_are_zero() {
     for k in 0..1000 {
         let s = if k % 2 == 0 { random_state(&mut r) } else { random_wide_state(&mut r) };
         let w = words(&s);
-        for sub in [18].into_iter().chain(29..64) {
+        for sub in 36..64 {
             assert_eq!(w[sub], 0x0000, "sub-slot {sub}");
         }
-        assert_eq!(w[0] >> 8, 0x12, "the format version");
+        assert_eq!(w[0] >> 8, 0x13, "the format version");
         assert_eq!(w[25] & 0x8000, 0, "sub-slot 25's bit 15");
     }
 }
@@ -198,7 +249,7 @@ fn test_wider_values_are_masked() {
     // Each field alone at its type's largest value: only its own bits are sent, so a value too
     // wide for its sub-slot never spills into a neighbour's bits (preflight F4d).
     type Set = fn(&mut SlowState);
-    let cases: [(&str, Set, &[(usize, u16)]); 18] = [
+    let cases: [(&str, Set, &[(usize, u16)]); 23] = [
         ("power bits", |s| s.power_bits = 0xFFFF, &[(8, 0x01FF)]),
         ("PD1 code", |s| s.thresholds[0].code = 0xFFFF, &[(11, 0x0FFF)]),
         ("PD2 code, default", |s| s.thresholds[1] = Threshold { code: 0xFFFF, default: true }, &[(12, 0x8FFF)]),
@@ -216,6 +267,11 @@ fn test_wider_values_are_masked() {
         ("reason 15", |s| s.reasons[15] = 0xFF, &[(28, 0xF000)]),
         ("lever threshold", |s| s.lever.threshold = 0xFFFF, &[(24, 0x7FFF)]),
         ("lever hysteresis", |s| s.lever.hysteresis = 0xFFFF, &[(25, 0x7FFF)]),
+        ("bus mode", |s| s.climate.bus_mode = 0xFF, &[(18, 0x0300)]),
+        ("temperature's reason", |s| s.climate.air_reasons[0] = 0xFF, &[(32, 0x000F)]),
+        ("humidity's reason", |s| s.climate.air_reasons[1] = 0xFF, &[(32, 0x00F0)]),
+        ("door state", |s| s.climate.switches[0].state = 0xFF, &[(33, 0x000F)]),
+        ("spare reason", |s| s.climate.switches[1].reason = 0xFF, &[(34, 0x00F0)]),
         ("lever default", |s| s.lever.default = true, &[(24, 0x8000)]),
     ];
     for (what, set, changed) in cases {
@@ -237,10 +293,13 @@ fn test_wider_values_are_masked() {
 }
 
 #[test]
-fn test_the_zero_state_sends_only_the_format_version() {
-    let w = words(&ZERO);
-    assert_eq!(w[0], 0x1200);
-    assert!(w[1..].iter().all(|&x| x == 0));
+fn test_the_zero_state_sends_only_the_format_version_and_a_bus_not_known() {
+    let mut w = words(&ZERO);
+    assert_eq!((w[0], w[18]), (0x1300, 0x8000));
+    assert!(w[1..].iter().enumerate().all(|(k, &x)| x == 0 || k + 1 == 18));
+    assert_eq!(read_slow(&w), ZERO);
+    // A v1.2 frame's sub-slot 18 is 0: the bus is not known there either.
+    w[18] = 0;
     assert_eq!(read_slow(&w), ZERO);
 }
 
@@ -256,16 +315,15 @@ fn test_sub_slot_is_the_counters_6_bits() {
 }
 
 #[test]
-fn test_slow_sub0_is_0x12_and_sub17_the_lockout() {
+fn test_slow_sub0_is_0x13_and_sub17_the_lockout() {
     for major in [0u8, 1, 0xFF] {
         let s = SlowState { fw: [major, 0, 0], ..ZERO };
-        assert_eq!(slow_word(&s, 0), 0x1200 | major as u16);
+        assert_eq!(slow_word(&s, 0), 0x1300 | major as u16);
     }
     for lockout in [50u16, 1, 1000, 0xFFFF] {
         let s = SlowState { booth_lockout_100us: lockout, ..ZERO };
         assert_eq!(slow_word(&s, 17), lockout, "the lockout in force, in 0.1 ms");
         assert_eq!(read_slow(&words(&s)).booth_lockout_100us, lockout);
-        assert_eq!(slow_word(&s, 18), 0);
     }
 }
 
@@ -308,6 +366,27 @@ fn test_slow_sub26_to_28_carry_channels_8_to_15_as_19_to_21_carry_0_to_7() {
 }
 
 #[test]
+fn test_climate_words_are_sub_slots_18_and_29_to_35() {
+    assert_eq!(CLIMATE_SUBS, [18, 29, 30, 31, 32, 33, 34, 35]);
+    let mut r = SplitMix(0xC11);
+    for _ in 0..1000 {
+        let s = random_state(&mut r);
+        let w = climate_words(&s.climate);
+        for (k, &sub) in CLIMATE_SUBS.iter().enumerate() {
+            assert_eq!(slow_word(&s, sub), w[k], "sub-slot {sub}");
+        }
+        assert_eq!(climate_from_words(&w), s.climate);
+    }
+}
+
+#[test]
+fn test_no_climate_word_of_a_hub_that_has_read_nothing_is_0() {
+    // Each new word's "not measured" value isn't 0 (§8.8).
+    let w = climate_words(&Climate::NONE);
+    assert_eq!(w, [0x8000, 0x8000, 0x8000, 0xFFFF, 0x0011, 0x001F, 0x001F, 0xFFFF]);
+}
+
+#[test]
 fn test_ack_counts_accepted_mod_16() {
     let mut a = Ack::default();
     assert_eq!(a, Ack { opcode: 0, check: 0, result: 0, accepted: 0 }, "all zero before the first command");
@@ -318,7 +397,7 @@ fn test_ack_counts_accepted_mod_16() {
     assert_eq!(a, Ack { opcode: 2, check: 2, result: 0, accepted: 1 });
 
     for (opcode, check, why, result) in
-        [(4, 4, Reject::UnknownOpcode, 2), (2, 7, Reject::BadCheck, 1), (1, 9, Reject::BadLength, 3)]
+        [(5, 5, Reject::UnknownOpcode, 2), (2, 7, Reject::BadCheck, 1), (1, 9, Reject::BadLength, 3)]
     {
         a.record(&Verdict::Rejected { opcode, check, why });
         assert_eq!(a, Ack { opcode, check, result, accepted: 1 }, "{why:?} leaves the count");

@@ -9,7 +9,7 @@
 //! not-measured bit is set its state bit is sent as 0, and a board reads the state as not
 //! measured whatever the state bit says.
 //!
-//! The golden `debounce` cases (`golden/link-v1.2/cases.json`, made by the independent Python
+//! The golden `debounce` cases (`golden/link-v1.3/cases.json`, made by the independent Python
 //! reference `tools/linkref.py`) pin [`Debounce`] frame by frame; `tests/frame.rs` reproduces
 //! each, and `tests/digital.rs` tests the rest.
 //!
@@ -26,7 +26,7 @@ pub const BUTTON: u16 = 1 << 1;
 pub const LEVER_NM: u16 = 1 << 8;
 /// Bit 9: the button is not measured.
 pub const BUTTON_NM: u16 = 1 << 9;
-/// The bits v1.2 defines; every other bit is reserved.
+/// The bits defined since v1.2; every other bit is reserved.
 pub const DEFINED: u16 = LEVER | BUTTON | LEVER_NM | BUTTON_NM;
 
 /// Frames per 0.1 ms of lockout: 100 µs / 20 µs (§8.1, §8.8).

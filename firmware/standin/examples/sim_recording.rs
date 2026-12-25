@@ -96,6 +96,7 @@ fn command(v: &Value) -> Command {
     match a[1].as_str().expect("an opcode name") {
         "PD_THRESH" => Command::PdThresh { pd1: n(2), pd2: n(3) },
         "LEVER_THRESH" => Command::LeverThresh { threshold: n(2), hysteresis: n(3) },
+        "SLOW_BUS" => Command::SlowBus { mode: n(2) as u8, seconds: n(3) as u8 },
         "PING" => Command::Ping,
         other => panic!("opcode {other}"),
     }

@@ -17,7 +17,7 @@ use xmultitap_fw::record::{self, MISSING, Record};
 use xmultitap_fw::ring::{self, Count};
 use xmultitap_fw::selfcheck::{self, Fail, Seen};
 use xmultitap_link::digital::{BUTTON, BUTTON_NM, Debounce, LeverThresh};
-use xmultitap_link::slow::Threshold;
+use xmultitap_link::slow::{Climate, Switch, Threshold};
 use xmultitap_pio::{ADC_BUSY_INDEX, ADC_READ_CYCLES, ADC_RECORD_WORDS, SYS_CLK_HZ};
 
 /// A data word as `adc.pio` shifts it in: DOUTA's code on the even bits, DOUTB's on the odd, MSB
@@ -564,6 +564,19 @@ fn the_start_up_check_gives_up_on_an_adc_that_never_answers() {
 
 fn shared() -> Shared {
     Shared {
+        climate: Climate {
+            bus_mode: 2,
+            bus_seconds: 90,
+            temp_centic: 2215,
+            rh_centipct: -120,
+            air_count: 17,
+            air_age_s: 4,
+            air_reasons: [3, 8],
+            switches: [
+                Switch { state: 1, reason: 0, openings: 3, count: 200 },
+                Switch { state: 15, reason: 7, openings: 9, count: 100 },
+            ],
+        },
         battery: BatteryReport { bay_mv: [7400, 8100], charge_pct: [55, 0xFF], bits: 0x0103 },
         temp_decic: -125,
         phantom_100ua: [48, 255],

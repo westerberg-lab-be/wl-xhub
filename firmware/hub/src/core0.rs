@@ -159,9 +159,11 @@ impl<F: FnMut(bool)> Core0<F> {
                 pd_in_force: shared.pd_in_force,
                 phantom_100ua: shared.phantom_100ua,
                 usb: shared.usb,
+                climate: shared.climate,
             };
             let n = hub.on_tick(now, word as u8, &ts.samples, ts.clip_in, &ts.booth, &hk, &mut frames[*which]);
             cross.set_thresholds(hub.thresholds());
+            cross.set_slow_bus(hub.slow_bus());
             if hub.refused() {
                 cross.tick_answered();
             }

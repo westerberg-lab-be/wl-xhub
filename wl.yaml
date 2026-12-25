@@ -53,7 +53,7 @@ third_party:
     why: >-
       Tests only (a dev-dependency of firmware/link, firmware/core and
       firmware/standin, never in a firmware image): the Rust tests read
-      golden/link-v1.2/cases.json to hold the link's codec to the Python
+      golden/link-v1.3/cases.json to hold the link's codec to the Python
       reference's cases, and tests/fixtures/unit-block.json to hold the unit
       block to the writer tools/unit_block.py; the stand-in's example
       sim_recording reads the scenario the bench tools' tests write. With it come itoa, memchr, serde_core and zmij
@@ -201,18 +201,22 @@ publishes:
     at: docs/superpowers/specs/2026-12-19-wl-xmultitap-design.md
     stability: provisional
     what: >-
-      The fiber link between the hub and wl-sync's board, format v1.2, in the
+      The fiber link between the hub and wl-sync's board, format v1.3, in the
       design's §8 and nowhere else: the board's tick byte (frame_lo and one
       command chunk), the hub's data frame (sync byte, seq, n_ch with the
       fallback's layout flag, 16-bit channels where 0x8000 means not
       measured, the slow word, the digital word of the lever and button,
       CRC-16/IBM-3740), the 64 slow-word sub-slots, the flagged command
-      chunks (PD_THRESH, PING, LEVER_THRESH) and the hub's link states. v1.1
+      chunks (PD_THRESH, PING, LEVER_THRESH, SLOW_BUS) and the hub's link states. v1.1
       was accepted by wl-sync on 2026-12-19; v1.2, which adds the digital
       word (§8.8), the lever's position as channel 8 and LEVER_THRESH, was
       agreed with wl-sync the same day.
-      The hub's side is in firmware/link, at v1.2 since the plan's Task 5b,
-      which speaks v1.2 only; wl-sync's board has none yet.
+      v1.3 (2026-12-25) gives reserved slow words to the booth's temperature,
+      humidity, door and spare switch and to the slow bus's mode, and adds
+      SLOW_BUS; a receiver takes any hub of major 1 from minor 2 on (§8.8, the
+      rule agreed with wl-sync). wl-sync has not yet read v1.3's cases.
+      The hub's side is in firmware/link, which speaks v1.3 only; wl-sync's
+      board has none yet.
   - name: hub-link-golden
     kind: test-fixture
     at: golden/link-v1.1/
@@ -233,7 +237,7 @@ publishes:
       design's §8 made without the Rust, never by hand; README.md there
       gives the format and the receiver's resync rule, agreed with wl-sync
       on 2026-12-19. wl-sync's board copies the folder at a named commit.
-      Final and frozen: the hub now speaks v1.2 (hub-link-golden-v1.2).
+      Final and frozen: the hub now speaks v1.3 (hub-link-golden-v1.3).
   - name: hub-link-golden-v1.2
     kind: test-fixture
     at: golden/link-v1.2/
@@ -254,6 +258,21 @@ publishes:
       there gives the format and every rule the cases pin. wl-sync
       confirmed the format against the cases on 2026-12-23 at ebb8856 (its
       own decoder, 394 of 394; no board firmware yet; docs/asks/wl-sync.md).
+      Final and frozen since v1.3 (hub-link-golden-v1.3).
+  - name: hub-link-golden-v1.3
+    kind: test-fixture
+    at: golden/link-v1.3/
+    stability: provisional
+    what: >-
+      Byte-exact cases of the link, format v1.3, for both firmwares to
+      reproduce: everything v1.2's set holds, with the slow word's sub-slots
+      18 and 29-35 (the slow bus's mode; booth temperature, humidity, door
+      and spare switch, each measured and not measured with every reason),
+      SLOW_BUS (opcode 4, its encodings and rejections), and which versions a
+      receiver takes: 1.2 and later minors accepted; 0x01, 1.1 and major 2
+      refused. Written by tools/make_golden.py from tools/linkref.py, never by
+      hand; README.md there stands alone. Provisional until wl-sync's own
+      decoder has matched it (XH-124).
 
 tools:
   - name: piosim

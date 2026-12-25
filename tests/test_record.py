@@ -250,6 +250,16 @@ def test_send_writes_a_send_record():
     assert port.closed
 
 
+def test_the_noise_tests_command_from_the_shell(monkeypatch, capsys):
+    port = FakePort([], Clock())
+    monkeypatch.setattr(standin, "open_standin", lambda _: standin.Standin(port, clock=Clock()))
+    assert standin.main(["send", "port", "SLOW_BUS", "3", "90"]) == 0
+    assert "243a3a38" in capsys.readouterr().out
+    assert standin.decode_record(bytes(port.written))[0] == {"kind": "send", "chunks": bytes.fromhex("243a3a38")}
+    with pytest.raises(ValueError):
+        standin.main(["send", "port", "SLOW_BUS", "0", "90"])
+
+
 def test_a_recording_reads_back_and_says_when_it_is_not_whole(tmp_path):
     recs, data = session_bytes()
     clock = Clock()

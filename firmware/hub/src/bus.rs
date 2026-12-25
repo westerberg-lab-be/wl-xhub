@@ -1,4 +1,4 @@
-//! The I²C bus of the threshold DAC and the ambient sensor, driven by core 1 as two open-drain
+//! The I²C bus of the threshold DAC, the ambient sensor and the ambient board's two converters, driven by core 1 as two open-drain
 //! pins: every transfer has a time limit, and a stuck bus is freed.
 //!
 //! The RP2350's I²C block is not used: rp235x-hal 0.4's transfers wait on it with no time limit
@@ -59,6 +59,11 @@ impl Bus {
     /// After a start: freed before its first transfer.
     pub const fn new() -> Self {
         Bus { dirty: true }
+    }
+
+    /// The last transfer left it stuck (or there was none yet): the next will free it first.
+    pub const fn stuck(&self) -> bool {
+        self.dirty
     }
 
     /// Writes `bytes` to the part at `addr` (7 bits).
