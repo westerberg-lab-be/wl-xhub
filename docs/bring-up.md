@@ -602,25 +602,31 @@ wl-sync's budget waits on it.
 - *Good* [calc]: **1.06 V closed, 2.40 V open, 3.30 V pulled, 0 V joined**, closed and open within 6 %, the supply within 2 %. The light reading (5.9) goes on through all four.
 - *If not:* 3.30 V at "open" is a missing 2.2 kΩ (it reads as a cut lead); 0 V when closed, a missing 470 Ω (it reads as a short).
 
-**5.15 The air sensor, with a meter.**
+**5.15 The air sensor, with a meter. A gate: its cut test must pass before the board is used.** TI does not specify the outputs of a sensor
+without its supply, so only this step shows what that cut reads.
 - *Do:* its board on the lead, in still air for 30 minutes beside a hygrometer and thermometer you trust. At J102 read pins 1, 2 and 4 against pin 3.
   Divide 2 and 4 by 1. %RH = -12.5 + 125 × (pin 2 / pin 1); °C = -66.875 + 218.75 × (pin 4 / pin 1). Breathe on the sensor from 10 cm.
-  Then pull the plug.
+  Then pull the plug. **Then cut each wire of a spare lead singly**, joining it again before the next: supply, humidity, ground, temperature. Write
+  down pins 1, 2 and 4 for each after a minute.
 - *Good:* within 2.5 %RH and 0.3 °C of the instruments, beyond their own error [sheet]. Pin 1 between 3.1 and 3.4 V [calc]. Humidity rises with the
-  breath. With the plug out pins 2 and 4 of J102 fall to 0 V, and the light reading does not stop.
-- *If not:* humidity off after soldering: rehydrate it first (parts.md, "Handling the air sensor"). Both off: the board is too near something warm.
+  breath. With the plug out pin 2 of J102 falls to 0 V and pin 4 rises to pin 1, and the light reading does not stop.
+  As shares of pin 1 [calc]: **ground cut, pin 4 at 0.69 or more; supply cut, pin 2 under 0.09 or pin 4 outside 0.306 to 0.534** (likely pin 2 near 0.05, not proven); temperature cut, pin 4 at 0.94; humidity cut, pin 2 under 0.03.
+  A meter of 10 MΩ lowers these by 0.03 at the most.
+- *If not:* **any cut that leaves pin 4 between 0.306 and 0.534 and pin 2 between 0.09 and 0.91 of pin 1 passes for air: stop**, the board needs its pull resistors changed. The supply wire is the likeliest. Two faults still look like air and no band finds them: humidity joined to temperature, and a poor contact in the supply or ground wire; so wiggle each contact and see that nothing moves. Humidity off after soldering: rehydrate it first (parts.md, "Handling the air sensor"). Both off: the board is too near something warm.
 
 **5.16 The new parts on the bus** (XH-121, XH-125).
 - *Do:* scope SDA and SCL at R107 and R108 of the ambient board. Each state of 5.14 and 5.15 again, read in the record. Pull the air
   lead, the door's and the whole cable, one at a time.
 - *Good:* edges under 300 ns [sheet]; about 0.12 µs [calc]. Low levels at the converters under 0.3 of the supply. The record (`slow.py`, sub-slots 29 to 35;
   design §8.7 gives the bits) names each state: the low byte of 33 (door) and 34 (spare) is `0x01` closed, `0x02` open, `0x03` pulled, `0x04` joined;
-  29 and 30 are 0.01 °C and 0.01 %RH and agree with 5.15's meter within 0.3 °C and 0.3 %RH [calc]. The air lead pulled: 29 and 30 `0x8000`, 32 `0x0011`. The whole cable:
+  29 and 30 are 0.01 °C and 0.01 %RH and agree with 5.15's meter within 0.3 °C and 0.3 %RH [calc]. The air lead pulled: 29 and 30 `0x8000`, 32 `0x0011` (reason 1).
+  With 5.15's spare lead, one wire cut at a time: 32 `0x0088` for the ground and the temperature, `0x0022` for the humidity; the supply must give one of the two; 29 and 30 `0x8000` each time. The whole cable:
   33 and 34 `0x..1F` as well. A pulled lead is never open, closed or a temperature. The light goes on but for the whole cable.
 - *If not:* slow edges: more capacitance than assumed (parts.md, "The bus").
 
 **5.17 A1 again, for the slow bus's noise** (XH-121).
-- *Do:* 4.4's set-up, the ambient board on its cable beside the microphones' cables as it will lie in the booth. Three runs of 60 s, twice round:
+- *Do:* 4.4's set-up, but **each 150 Ω plug at the far end of a real microphone cable**, not at the hub, where it would miss what the cables pick up. The ambient
+  board on its cable, with the door's, the spare switch's and the air sensor's leads attached, all beside the microphone cables as they will lie in the booth. Three runs of 60 s, twice round:
   the bus idle; the light sensor alone; everything on.
   Stopped is `python3 tools/standin.py send <port> SLOW_BUS 3 90`, sent just before the recording; the light alone is `... SLOW_BUS 2 90`. It ends by
   itself after the 90 s, or at `... SLOW_BUS 1 0`. Sub-slot 18's high byte must read `0x03` (or `0x02`) in every frame that carries it, `0x01` with everything on: `slow.py` shows it.

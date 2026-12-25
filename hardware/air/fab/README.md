@@ -31,13 +31,19 @@ The lab's standard order. On PCBWay's quote form:
 | Unique parts; SMD, through-hole | 3 lines; 3 SMD parts (3 lines), 0 through-hole (0 lines) |
 
 An order line of its own, not a panel with the ambient board: a plain rectangle, so nothing has to be broken off beside the
-sensor. PCBWay may add rails, on the two long edges only.
+sensor.
+
+**The panel is PCBWay's to make**; no panel file is sent. Its pages, read 2026-12-25: "Min panel for assembly can be 50*50mm", "usually there are 3
+fiducial marks in each panel", 1.0 mm with a 1.7 mm mask opening "in the middle of edge rails" ("Panel Requirements for Assembly"); rails "at the
+two longer paralleled edges" ("PCB assembly capabilities", which also gives 50 x 100 mm as the least board that needs no panel). In the notes: *"Please make the panel: at least 50 x 50 mm, break-away rails along the
+panel's two longer edges, three fiducials on the rails: the board has none of its own. Place no tab at the sensor's end or at the
+socket's mouth. Send us the panel drawing before making it."*
 
 **Assembly notes for the order:**
 
 - U101 (HDC3120) has an **open humidity sensor** in its top. *"No-clean solder paste only. Do not wash this board, no ultrasonic
   cleaning, no conformal coating, nothing on the sensor's opening. One reflow. Pack in a metallic anti-static bag, not polyethylene."*
-- No fiducials: the board has three parts, the finest at 0.5 mm pitch. If the line needs marks, put them on the rails.
+- **U101's nozzle: inside diameter 0.915 to 1.875 mm** (TI SNAS758A p.36), so it does not touch the sensor in the open cavity.
 - DigiKey had 406 of the HDC3120DEFR on 2026-12-25, and the factory takes 39 weeks. There is no substitute.
 - One of these goes with each ambient board of revision B.
 

@@ -81,8 +81,13 @@ def build(s: Sheet) -> None:
 SWITCH_PULLUP, SWITCH_FILTER, SWITCH_SERIES, SWITCH_ACROSS = "1k", "10k", "470", "2.2k"
 # In the air sensor's supply: a shorted lead draws 15 mA, not the cable's limit; and before the converter's inputs, low
 # enough that their 6 MOhm (SBAS846 p.5) takes 0.02 % (10 kOhm would take 0.17 %, 0.2 C).
-AIR_SUPPLY, AIR_FILTER, AIR_PULLDOWN = "220", "1k", "1M"
-BUS_SUPPLY, BUS_PULLUP = "68", "3.3k"
+AIR_SUPPLY, AIR_FILTER = "220", "1k"
+# With one wire of its lead cut, one output must read as no air does: humidity pulled down, temperature up to the sensor's
+# supply, three times harder: a sensor without its ground cannot draw the temperature down into its band, and one without
+# its supply gets 10 uA through its output (parts.md's table).
+AIR_PULLDOWN, AIR_PULLUP = "1M", "330k"
+# In the spare bus's supply: 0.09 W for as long as its lead is shorted, of the 0603's 0.1 (68 ohm took 0.16).
+BUS_SUPPLY, BUS_PULLUP = "120", "3.3k"
 GH4 = "Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal"
 
 
@@ -141,7 +146,7 @@ def build_board(s: Sheet) -> None:
     s.r(AIR_SUPPLY, "+3V3", "AIR_VDD")
     for net in ("AIR_T", "AIR_RH", "AIR_VDD"):
         _filtered(s, AIR_FILTER, net)
-    s.r(AIR_PULLDOWN, "AIR_T", "GND")
+    s.r(AIR_PULLUP, "AIR_T", "AIR_VDD")
     s.r(AIR_PULLDOWN, "AIR_RH", "GND")
     _clamp(s, "AIR_RH", "AIR_T")
     _clamp(s, "AIR_VDD", None)

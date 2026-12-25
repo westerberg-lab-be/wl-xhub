@@ -48,7 +48,8 @@ SMALL = {
     "air": Small("wl-xmultitap air sensor board", 8.0, (
         "Every part is on the top side, seen from above.",
         "Filled pad: pin 1.",
-        "U101 (HDC3120) has an open humidity sensor in its top.",
+        "U101 (HDC3120) has an open humidity sensor in its top:",
+        "nozzle of 0.915 to 1.875 mm inside diameter only.",
         "No-clean flux only. No board wash, no ultrasonic cleaning,",
         "no coating, no solvent near it, nothing over its opening.",
         "Leave the opening uncovered and unpainted.",

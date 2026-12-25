@@ -296,11 +296,13 @@ phantom feed and its sense").
   any of three is off: the sensor's supply outside 3.00 to 3.40 V **[call]** (3.13 to 3.36 V is what its parts can give, ARITH); the humidity's share
   of that supply outside **9 to 91 %**, because the sensor's own scale puts 0 %RH at 10 % and 100 %RH at 90 %, so real air never leaves
   that band; or the temperature outside **0 to 50 °C [call]**, a share outside 0.306 to 0.534 (ARITH), which has a reason of its own (8). The bands
-  are what tells a cut wire from air (ARITH, [parts.md](../../hardware/parts.md)): with the ground wire cut the temperature reads 0.87 of the supply or more;
-  with the supply wire cut the temperature can look normal, and only the humidity, at 4.5 % at the most, gives it away. That 4.5 % comes from
-  a typical value of the sensor's reset, with no maximum given, so its limit stands as far off as real air allows.
-- **What the firmware cannot see:** a poor contact in the air sensor's supply wire shifts its readings with no sign of it (100 Ω: about
-  0.7 °C, ARITH); its humidity and temperature wires joined read as air; a cut door lead that is wet can read as "open" at 2 to 4 kΩ and as
+  are what tells a cut wire from air (ARITH, [parts.md](../../hardware/parts.md)): with the ground wire cut the temperature reads 0.69 of the supply or
+  more, and with its own wire cut 0.94; both are reason 8. The humidity's wire cut, or the supply out of its band, is reason 2. The plug out, the
+  temperature near the supply (over 85 % **[call]**) and the humidity near ground (under 5 %) at once, is reason 1. **With the supply wire cut the temperature can look normal**,
+  and only the humidity can give it away: about 4.5 % by TI's typical figures, which nothing guarantees, so the limit stands as far off as real
+  air allows and bring-up 5.15, which cuts that wire, must pass before the board is used.
+- **What the firmware cannot see:** a poor contact in the air sensor's supply or ground wire shifts its readings with no sign of it (100 Ω: about
+  0.7 °C low, or 1 °C high, ARITH); its humidity and temperature wires joined read as air; a cut door lead that is wet can read as "open" at 2 to 4 kΩ and as
   "closed" at about 350 to 610 Ω (ARITH).
 
 ### 5.6 Lever and button (booth connectors)
@@ -953,7 +955,7 @@ the power being the fills (Task 15d).
 | Hub dead or data fiber pulled | nothing | all 9 −5.0 V (board hardware, ≤ 5 ms); PD edge fibers dark = no light |
 | Ambient sensor absent, failing, or stale | `0x8000` on ch 7, reason code | AMB ≤ −4.90 V |
 | Ambient board absent or of revision A, or one of its converters silent, or the air sensor unplugged | the booth words it feeds not measured, reason 1; the light and the link go on | slow words 29–35 |
-| A converter holding the slow bus, the bus stuck, the ambient cable's supply tripped, or the air sensor's leads faulty | the same, reason 2; a converter that sticks the bus is tried once a second | slow words 29–35 |
+| A converter holding the slow bus, the bus stuck, the ambient cable's supply tripped, the air sensor's humidity wire cut or its supply out of band | the same, reason 2; a converter that sticks the bus is tried once a second | slow words 29–35 |
 | Air sensor's ground or temperature wire cut, or any temperature outside 0 to 50 °C | temperature and humidity not measured, reason 8 (§5.5) | slow words 29–32 |
 | Door's lead cut or shorted | the door's word says so: neither open nor closed | slow word 33 |
 | Slow bus quieted by SLOW_BUS (§8.5) | the booth words not measured, reason 7; stopped, the light goes stale (reason 3); it ends by itself | slow word 18 |

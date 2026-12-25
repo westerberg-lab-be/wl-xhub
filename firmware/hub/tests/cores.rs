@@ -668,13 +668,13 @@ fn a_board_pulled_out_is_absent_at_once_and_comes_back() {
 #[test]
 fn the_air_sensors_faults_are_told_apart_and_leave_the_spare_switch() {
     for (codes, reason) in [
-        ([1588, 10, 1620], 1),   // its plug out
+        ([1523, 40, 1620], 1),   // its plug out
         ([659, 40, 1620], 2),    // its humidity wire cut
         ([659, 73, 1620], 2),    // its supply wire cut: the temperature looks sound
-        ([1588, 743, 1620], 8),  // its temperature wire cut
+        ([1523, 743, 1620], 8),  // its temperature wire cut
         ([659, 743, 0], 2),      // its supply shorted
         ([659, 743, 1720], 2),   // or no such supply
-        ([1430, 1000, 1640], 8), // its ground wire cut
+        ([1132, 1000, 1640], 8), // its ground wire cut
     ] {
         let mut s = climate_sim(450);
         s.chip1.parts.air.inputs[..3].copy_from_slice(&codes);

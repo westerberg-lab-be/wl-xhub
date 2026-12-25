@@ -71,15 +71,15 @@ fn test_the_temperatures_range_is_0_to_50_and_its_ends_are_measured() {
 
 #[test]
 fn test_a_lead_with_one_wire_cut_is_not_air() {
-    // The shares are parts.md's (calculated). Ground cut: the temperature at 87 % or more, the humidity anywhere
-    // likely. Its own wire cut, the temperature reads 98 %.
-    for t in 87..=100 {
+    // The shares are parts.md's (calculated). Ground cut: the temperature at 69 % or more, the humidity anywhere
+    // likely. Its own wire cut, the temperature reads 94 %.
+    for t in 69..=100 {
         for h in 45..=80 {
             let at = |p: i32| (V as i32 * p / 100) as i16;
             assert_eq!(air([at(t), at(h), V]), Err(Reason::Implausible), "{t} {h}");
         }
     }
-    // Supply cut: the temperature can look like a booth's, and only the humidity, at 4.5 % at the most, tells.
+    // Supply cut: the temperature can look like a booth's, and only the humidity, 4.5 % by typical figures, tells.
     for t in [560, 650, 720, 854] {
         for h in [0, 40, 72] {
             assert_eq!(air([t, h, 1_600]), Err(Reason::Fault), "{t} {h}");
@@ -108,10 +108,10 @@ fn test_humidity_and_supply_out_of_band_are_a_fault_and_an_unplugged_sensor_abse
         assert_eq!(air([650, h, 1600]), Err(Reason::Fault), "{h}");
     }
     // The plug out: the humidity pulled to ground and the temperature to the supply. Neither alone is that.
-    for (t, h) in [(1_568, 0), (1_600, 48), (1_605, -1)] {
+    for (t, h) in [(1_504, 0), (1_504, 48), (1_600, 48), (1_605, -1)] {
         assert_eq!(air([t, h, 1600]), Err(Reason::Absent), "{t} {h}");
     }
-    assert_eq!(air([1_568, 800, 1600]), Err(Reason::Implausible));
+    assert_eq!(air([1_504, 800, 1600]), Err(Reason::Implausible));
     assert_eq!(air([0, 0, 1600]), Err(Reason::Fault));
     // The sensor's own 10 % before its first measurement is no booth's temperature.
     assert_eq!(air([160, 160, 1600]), Err(Reason::Implausible));

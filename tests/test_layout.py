@@ -305,6 +305,8 @@ def test_retext_carries_a_text_and_nothing_else():
     stamp = {"placed_sha256": hashlib.sha256(routed_from.encode()).hexdigest()}
     board = routed_from + "(segment)"
     assert route_pcb.retext(board, '(descr "(new lib)")(at 1 2)', stamp, old, new) == '(descr "(new lib)")(at 1 2)(segment)'
+    two = {"placed_sha256": hashlib.sha256(b"(v a)(m b)(at 1)").hexdigest()}
+    assert route_pcb.retext("(v a)(m b)(at 1)(via)", "(v c)(m d)(at 1)", two, "v a", "v c", "m b", "m d") == "(v c)(m d)(at 1)(via)"
     with pytest.raises(ValueError, match="route again"):  # a part moved too
         route_pcb.retext(board, '(descr "(new lib)")(at 1 3)', stamp, old, new)
     with pytest.raises(ValueError, match="as often"):  # the routed board holds it twice

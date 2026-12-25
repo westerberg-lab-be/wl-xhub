@@ -78,7 +78,8 @@ def test_the_door_and_the_spare_switch(netlists):
 
 def test_the_air_sensor(netlists):
     """The two boards' connectors carry the same nets pin for pin; the sensor's supply comes through 220 ohm and
-    is measured after it; each output has 1 MOhm to ground at the board's connector, so a cut lead reads 0, and
+    is measured after it; at the board's connector the humidity has 1 MOhm to ground and the temperature 330 kOhm to that
+    supply, so a cut wire reads as one end of the range, and
     every pair of neighboring pins, joined, gives a share no air gives."""
     net, air = netlists["amb"], netlists["air"]
     j, ja = _by_function(net, "air sensor"), _by_function(air, "air sensor")
@@ -95,8 +96,9 @@ def test_the_air_sensor(netlists):
     supply = next(n for n, r in at_amb.items() if r == "supply")
     assert [(v, far) for _, v, far in _resistors(net, supply) if far == "+3V3"] == [(bi.AIR_SUPPLY, "+3V3")]
     for n, r in at_amb.items():
+        pulls = [(v, far) for _, v, far in _resistors(net, n) if not far.endswith("_F")]
         if r in ("humidity", "temperature"):
-            assert [v for _, v, far in _resistors(net, n) if far == "GND"] == [1e6], r
+            assert pulls == [{"humidity": (1e6, "GND"), "temperature": (3.3e5, supply)}[r]], r
         if r != "ground":
             assert _on(net, n, "ESD2CAN24"), r
     # HEAT_EN to ground: the heater would warm the air it reads (SNAS758A p.5)
@@ -108,7 +110,7 @@ def test_the_air_sensor(netlists):
 
 def test_the_spare_bus_connector_is_off_the_bus(netlists):
     """Its two links are drawn and not fitted, each the only way from the connector to the bus; its supply has
-    68 ohm in it; its lines are clamped on the connector's side of the links."""
+    120 ohm in it; its lines are clamped on the connector's side of the links."""
     net = netlists["amb"]
     j = _by_function(net, "spare bus")
     assert net.parts[j]["value"] == "spare bus" and net.net_of(j, "1") == "GND"
@@ -164,10 +166,69 @@ def test_a_wet_or_worn_contact_is_not_a_wrong_door():
 def test_shorts_and_faults_stay_within_the_parts():
     assert 3.3 * 1.015 / bi.PULLUP < 4e-3                              # a shorted switch lead
     assert 3.3 * 1.015 / bi.AIR_SUPPLY < 16e-3                         # a shorted sensor supply
-    assert 3.3 * 1.015 / bi.BUS_SUPPLY < 50e-3                         # a shorted spare-bus supply
+    assert 3.3 * 1.015 / bi.BUS_SUPPLY < 30e-3                         # a shorted spare-bus supply
     assert (24 - 3.3) / bi.SWITCH_FILTER < 10e-3                       # 24 V on a switch lead: SBAS846's 10 mA
-    for r in (bi.AIR_SUPPLY, bi.BUS_SUPPLY):
-        assert (3.3 * 1.015) ** 2 / (r * 0.99) < {bi.AIR_SUPPLY: 0.1, bi.BUS_SUPPLY: 0.25}[r]
+
+
+# What each drawn resistor may dissipate for as long as it likes, by its part number (YAGEO RC series; Susumu's 1 W HRG in the
+# microphones' feed has its own test, test_schematic.test_phantom_feed_matches_parts_md), and each supply at its most.
+RATED = {"RC0402": 0.063, "RC0603": 0.1, "RC1206": 0.25, "RC2010FK": 0.75}
+SUPPLY = {"+3V3": 3.35, "AMB_5V": 5.25, "SENS_5V": 5.25, "+12V_A": 12.4, "BOOTH_5V": 5.45, "BOOTH_5V_SENSE": 5.45,
+          "AIR_VDD": 3.35, "BUS_3V3": 3.35}
+
+
+def _power(net, ref: str, volts: float) -> tuple[float, float]:
+    """(watts across the drawn resistor at `volts`, 1 % low; what its part may take)"""
+    mpn = net.parts[ref]["fields"]["MPN"]
+    return volts ** 2 / (ohms(net.parts[ref]["value"]) * 0.99), next(w for k, w in RATED.items() if mpn.startswith(k))
+
+
+@pytest.mark.parametrize("name", ["amb", "air", "hub"])
+def test_a_shorted_lead_overheats_no_resistor(name, netlists):
+    """Every wire of every lead, joined to ground, and to the highest supply of the same connector, for good: each resistor
+    between that wire and a supply or ground stays within its rating. A lead's own supply behind a regulator (the lever's)
+    puts the whole input across the resistor before it."""
+    net, seen, bad = netlists[name], set(), []
+    grounds = {"GND", "AGND"}
+    for j in (r for r in net.parts if r.startswith("J")):
+        wires = {n for n, nodes in net.nets.items() if any(r == j for r, *_ in nodes)}
+        if {"+12V_A", "+3V3"} <= wires:
+            continue  # the expansion header inside the hub: the rails themselves, no lead
+        most = max((SUPPLY.get(w, 0.0) for w in wires), default=0.0)
+        for w in wires - grounds:
+            for ref, _, far in _resistors(net, w):
+                volts = SUPPLY.get(far, most if far in grounds else 0.0)
+                if not volts:
+                    continue
+                seen.add(ref)
+                p, rated = _power(net, ref, volts)
+                if p > rated:
+                    bad.append(f"{ref} on {j} ({w}): {p:.3f} W of {rated}")
+    if name == "hub":
+        (feed, _, _), = [r for r in _resistors(net, "BOOTH_VIN") if r[2] == "+12V_A"]
+        p, rated = _power(net, feed, SUPPLY["+12V_A"])
+        seen.add(feed)
+        assert p <= rated, (feed, p)
+    assert not bad, bad
+    assert len(seen) >= {"amb": 10, "air": 0, "hub": 8}[name], sorted(seen)
+
+
+def test_an_air_wire_cut_alone_is_not_air():
+    """parts.md's table (ARITH): the bands hold 0 to 50 C and no more, and with the ground's or a signal's wire cut one of
+    the two shares is outside its own. The supply's wire is not proven here: TI specifies no output below reset, so bring-up
+    5.15 is its gate. Cut ground: all current the sensor takes, from either wire, can leave only through the humidity's pull-down, so the
+    temperature's pull-up drops little, whatever the unpowered sensor does."""
+    assert bi.T_VALID == (0.306, 0.534) and bi.VALID == (0.09, 0.91)  # the firmware's
+    assert bi.t_share(0) == pytest.approx(bi.T_VALID[0], abs=5e-4) and bi.t_share(50) == pytest.approx(bi.T_VALID[1], abs=5e-4)
+    cut = bi.cut_wires()
+    assert cut["ground"] > 0.68 > bi.T_VALID[1] + 0.1  # temperature, at the least
+    assert cut["temperature"] > 0.9
+    assert cut["humidity"] < 0.03 < bi.VALID[0]
+    assert 3.3 * 1.015 / bi.AIR_PULLUP < 11e-6          # into the temperature's output with the supply cut
+    gate = (ROOT / "docs" / "bring-up.md").read_text(encoding="utf-8").split("**5.15 ")[1].split("**5.16 ")[0]
+    assert "must pass before the board is used" in gate and "between 0.306 and 0.534" in gate and "between 0.09 and 0.91" in gate
+    assert bi.pullup_error_c() < 0.03                   # over 0 to 50 C, a tenth of the sensor's own 0.3 C
+    assert bi.AIR_PULLUP >= 50e3                        # the least load, SNAS758A p.8
 
 
 def test_the_bus_rises_in_time():
@@ -306,6 +367,30 @@ def test_each_ic_has_its_capacitor(name):
                 and "GND" in {p["net"] for p in c["pads"]} for q in c["pads"] if q["net"] == pad["net"]]
         assert min(near) <= 3.0, f"{ref} {fp['value']}: {min(near):.1f} mm"
     assert seen == {"amb": 5, "air": 1}[name]
+
+
+# About 1 nH a millimeter for a track of this width (rule of thumb): an 8 kV contact strike's first peak, 30 A in about 1 ns
+# (IEC 61000-4-2's waveform, UNVERIFIED here), lifts a part's ground by some 30 V a millimeter. 3 mm is 3 nH, some three times
+# the via's own; a via fits that near every pin of both boards, and the air sensor's, kept off its part, are at 2.8.
+GROUND_PATH = 3.0
+
+
+@pytest.mark.parametrize("name, count", [("amb", 17), ("air", 5)])
+def test_every_ground_pin_has_its_via(name, count):
+    """From every IC's and protection part's ground pin, along its own layer's tracks, to the nearest via to the plane
+    (or plated hole): ground_paths.py. At eddcc03 the switch converter's was 15 mm, its strip shared with a switch's clamp."""
+    import ground_paths
+    lengths = ground_paths.paths(board(name))
+    assert len(lengths) == count
+    far = {k: round(d, 1) for k, d in lengths.items() if d > GROUND_PATH}
+    assert not far, far
+
+
+def test_the_ground_vias_are_in_the_board():
+    """route_pcb.py's GROUND_VIAS are in the committed board: a second pass adds none."""
+    import route_pcb
+    text = (ROOT / "hardware" / "amb" / "amb.kicad_pcb").read_text(encoding="utf-8")
+    assert route_pcb.ground_vias("amb", text) == (text, 0)
 
 
 def test_esd_parts_at_their_connectors(netlists):

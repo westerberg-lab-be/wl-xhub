@@ -139,6 +139,9 @@ None fails. "Covers" means the pad reaches past the part's terminal on every sid
 | Push switch | C&K KMR2, 24 Aug 21, p.B-18, no ground pin | 0.9 x 1.0, 5.0 x 2.6 overall | the same | identical |
 | Versatile Link | Broadcom AV02-4369EN p.3 | pins 2.54 apart, rows 7.7 | the same | good |
 
+The RJHSE5380's drawing was tried again on 2026-12-25: Amphenol's server answers 403, and two distributors' copies did not answer. KiCad's land names
+that drawing as its source; nobody here has compared the two. Lay the part received on the bare board first.
+
 UNVERIFIED (XH-102): the RJHSE5380, the B6252HB-NPP3G-50, the Susumu HRG3216P, the Wurth 61301221121, the electrolytics' drawings, and the
 HFBR's land, whose footprint is drawn from the data sheet's pin positions. No maker's drawing was refetched after a refusal.
 
@@ -1106,7 +1109,10 @@ Nothing here has been built or measured; every figure is a data sheet's or ARITH
     open       72.8 %   70.7 to  74.9 %    67 to  79 %   2.40 V   1200
     cut       100.0 %   98.0 to 102.0 %    88 to 110 %   3.30 V   1650
     switch lead: closed 2.2 mA, open 0.9 mA, shorted 3.3 mA; filter 1.1 ms
-    air sensor: one 2 mV step is 0.078 %RH, 0.14 C; its supply shorted, 15 mA; the spare bus's, 49 mA
+    air sensor: one 2 mV step is 0.078 %RH, 0.14 C; its supply shorted, 15 mA; the spare bus's, 28 mA
+    air lead, one wire cut: ground, temperature 69 % or more; temperature, itself 94 %; humidity, itself 1 to 3 %; supply, not known (about 4.5 % by typical figures)
+    temperature pull-up: 7 uA at 0 C, 0.005 C of error at the most
+    spare bus supply: 94 mW in its resistor while shorted; at 4.2 mA it drops 0.50 V and leaves 2.74 V at the least
     bus: 1.0 mA a line; rise 115 ns at 41 pF, 180 ns with the spare lead (64.5 pF); 300 ns allowed
 
 **What is where on the bus** (7-bit addresses): 0x44 the light sensor, 0x48 U104, 0x49 U105; the hub's own DAC is 0x60.
@@ -1134,6 +1140,7 @@ the lead and 2.2 kOhm across the contact** (1 %, leaded or in the heat-shrink). 
 shorted one are then the four voltages above. A share outside every band is "not known", as are "cut" and "shorted".
 - The converter measures against its own reference, not the supply, so the bands allow 2 % for the regulator and the converter.
 - A bad contact moves "closed" toward "open": up to about 100 ohm still reads closed, then "not known", then open.
+- **A wet, cut door lead can read open (2 to 4 kΩ) or closed (350 to 610 Ω); the firmware cannot tell.**
 - A switch that sticks, or is knocked out of its place, reads as sound. Only a look at the door finds that.
 - The switch's body must insulate its contact from the booth's metal: pin 2 is the hub's floating ground.
 - Bare 470 ohm and 2.2 kOhm: RC0603FR-07470RL and RC0603FR-072K2L will do on a scrap of board; any 1 % part of 0.1 W is as good.
@@ -1147,15 +1154,49 @@ At +-2.048 V the air sensor would clip above 65 %RH and 69 C, so it has the wide
 AIR_VDD_F. Typical +-1 %RH and +-0.1 C, at most +-2.5 %RH and +-0.3 C (p.7). It converts four times a second. HEAT_EN is grounded:
 it can never heat itself.
 - **Its supply passes 220 ohm** (R110), so a shorted lead draws 15 mA and pulls nothing else down.
-- **A cut signal wire must not read as air.** An open TLA2024 input drifts to some 15 to 20 % of the supply, which is a plausible
-  share (ARITH, from its own 6 MOhm). 1 MOhm to ground (R114, R115) brings it under 3 %, outside the share's valid band of 5 to 95 %. A cut ground wire can lift both outputs toward the supply.
-  So the rule for the firmware: **if either share, or the supply, is out of its band, neither value is measured.**
+- **One broken wire must not read as air.** At the socket the humidity has 1 MOhm to ground (R115) and the temperature 330 kOhm to the sensor's
+  supply (R114). The rule for the firmware: **if the humidity's share is outside 9 to 91 %, the temperature's outside 30.6 to 53.4 % (0 to 50 C), or the
+  supply is off, neither value is measured.** What each single fault of the lead reads, as shares of the supply (ARITH, nothing measured):
+
+  | Fault | Temperature | Humidity | Looks like air? | Reason sent |
+  |---|---|---|---|---|
+  | all four: the plug out | 94 % | under 3 % | no | 1 |
+  | ground wire cut | 69 % or more | not fixed, likely 60 to 80 % | no | 8 |
+  | supply wire cut | not fixed | not fixed; about 4.5 % by typical figures | **not proven**: see below | 2 by the humidity, 8 by the temperature alone |
+  | temperature wire cut | 94 % | the air's | no | 8 |
+  | humidity wire cut | the air's | under 3 % | no | 2 |
+  | supply joined to humidity | the air's, or disturbed | 100 % | no | 2 |
+  | humidity joined to ground | the air's, or disturbed | 0 % | no | 2 |
+  | ground joined to temperature | 0 % | the air's, or disturbed | no | 8 |
+  | supply joined to ground (not neighbors) | none | none | no: the supply reads 0 | 2 |
+  | supply joined to temperature (not neighbors) | 100 % | the air's, or disturbed | no | 8 |
+  | **humidity joined to temperature** (not neighbors) | a value between the two | the same | **yes**, if between 30.6 and 53.4 % | none |
+  | **poor contact in the supply or the ground** | low, or high | low, or high | **yes**: see below | none |
+
+  - *Ground cut:* whatever the sensor does, what it takes from R114 can leave only through the humidity's 1 MOhm and the converter's 6, and the humidity
+    then stands no higher than the temperature: R114 against 857 kOhm, the other input's 6 MOhm and two clamps' leakage. Even with the whole supply
+    across the 1 MOhm it is 56 %. (Revision before: 1 MOhm to ground on both outputs, and 45 % was not excluded, 32 C.)
+  - *Supply cut:* the sensor then draws up to 10 uA through R114 and its own output. Under its reset threshold, 1.45 V typical (p.7), its outputs
+    would stand at a tenth of its supply (p.8), and 10 uA is too little for a conversion (250 uA on average). **TI gives no maximum for that threshold and does
+    not specify the outputs below it, so 4.5 % is no maximum and this fault is not proven safe**; and the temperature pin is then above the sensor's supply by a diode, past the 0.3 V of the absolute maximum ratings (p.6), at
+    10 uA. **Bring-up 5.15 cuts this wire, and must pass before the board is used.**
+  - *Faults that can still look like air:* humidity joined to temperature, and a poor contact in the supply or ground wire. The supply is measured
+    on the ambient board, not at the sensor: at 250 uA each 100 ohm in the supply wire reads about 0.7 C low, in the ground wire about
+    1 C high, at 25 C (ARITH). No band finds either; compare with a second thermometer when the numbers look odd.
+  - *What R114 costs:* the output may drive 50 kOhm or more (p.8). At 0 C it sinks 7 uA; its resistance at DC reads under 10 ohm in Figure 6-21 (p.12), so
+    the error is 0.005 C at 0 C and less at 50 C.
+- **The converter adds to the sensor's error**: one step each of offset and nonlinearity (SBAS846 p.5) and one of rounding, 0.14 C a step,
+  come to about 0.3 C on top of the sensor's +-0.3 C at most, and about 0.2 %RH on its +-2.5.
 - Neighbors on the lead are always a signal beside the supply or ground, so any two adjacent wires joined read 0 or 1, never air.
 - The lead: 30 cm or less **[call]**. The outputs drive up to 47 nF (p.8), and each filter's 100 nF is behind 1 kOhm; they are steady voltages, so 30 cm is no limit of the part.
 
 **The spare bus connector.** Its two signal links R121 and R122 are **not fitted**: until they are, a wet or shorted spare lead cannot stop
 the light sensor. To use it, solder 0 ohm there, not more: the PCA9615 takes a line as low only under 0.4 V (Rev. 2 p.17), and a part's
-own low level takes most of that. Lead of 10 cm or less. 68 ohm in its supply (R120) holds a short to 49 mA. No part on it may be at 0x44, 0x48, 0x49 or 0x60.
+own low level takes most of that. Lead of 10 cm or less. 120 ohm in its supply (R120) holds a short to 28 mA and 0.09 W, for as
+long as it lasts. (Until the review of 2026-12-25 it was 68 ohm, 0.16 W in a 0.1 W part.) **It drops 0.5 V at 4.2 mA: check a future part's least supply
+against 2.7 V, at its peak current.** No part on it may be at 0x44, 0x48, 0x49 or 0x60.
+**Every other resistor on a lead**, the hub's too, stays within its rating while its wire is shorted to ground or to its connector's supply
+(`tests/test_small_boards.py`): R110 0.05 W, the cable's 604 ohm 0.05 W, a switch's 1 kOhm 0.01 W, each of 0.1 W.
 
 **The bus.** 3.3 kOhm instead of 10: rise time as quoted, against fast mode's 300 ns; the 8 pF of tracks and 10 pF of each converter
 are assumed (UNVERIFIED: SBAS846 gives none). Each line sinks 1.0 mA, a third of the 3 mA the TLA2024 is specified at (p.5). The TLA2024 stops at 400 kbit/s (p.6).
@@ -1169,7 +1210,7 @@ or washer of 7 mm at most; no copper there. Nothing stands within 8 mm of the li
 0603 part. Air board 12 x 26 mm: two 2.2 mm holes for M2 screws, 6.8 mm apart, 12 mm from the connector's edge; the sensor is at the far end.
 Its cover and its place are not designed (XH-122). No board carries a light source.
 
-**Handling the air sensor** (SNAS758A pp.32 and 33): no-clean paste only, no wash, no ultrasonic bath, no coating, one reflow if it can be had.
+**Handling the air sensor** (SNAS758A pp.32, 33 and 36): a pick-up nozzle of 0.915 to 1.875 mm inside diameter, no-clean paste only, no wash, no ultrasonic bath, no coating, one reflow if it can be had.
 Not in a polyethylene bag. Soldering shifts humidity; five days at 25 C and 40 to 50 %RH, or 48 hours at 80 %RH, bring it back (p.29).
 
 **What a set costs in parts** (DigiKey, one off, 2026-12-25): the ambient board $27.33, the air board $3.48, **$30.81 together**. Not
@@ -1561,6 +1602,7 @@ The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets
 | RC0603FR-072ML | YAGEO | Yes | Active, 66,432 |
 | RC0603FR-0731K6L | YAGEO | Yes | not read: UNVERIFIED |
 | RC0603FR-0732K4L | YAGEO | Yes | Active, 32,430 |
+| RC0603FR-07330KL | YAGEO | Yes | Active, 286,263, read 2026-12-25 |
 | RC0603FR-0733KL | YAGEO | Yes | Active, 253,330 |
 | RC0603FR-07390KL | YAGEO | Yes | Active, 34,443 |
 | RC0603FR-073K3L | YAGEO | Yes | Active, 559,597, read 2026-12-25 |
@@ -1575,7 +1617,6 @@ The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets
 | RC0603FR-0752K3L | YAGEO | Yes | Active, 9,706 |
 | RC0603FR-075K1L | YAGEO | Yes | Active, 1,106,823 |
 | RC0603FR-07604RL | YAGEO | Yes | Active, 219,619 |
-| RC0603FR-0768RL | YAGEO | Yes | Active, 113,479, read 2026-12-25 |
 | RC0603FR-076K8L | YAGEO | Yes | not read: UNVERIFIED |
 | RC0603FR-0786K6L | YAGEO | Yes | Active, no stock figure |
 | RC0603FR-078K66L | YAGEO | Yes | not read: UNVERIFIED |
@@ -1831,6 +1872,9 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
   the opposite one, the air and spare-bus sockets on the left, the door's and the spare switch's on the right, a GND pour on B.Cu,
   four screw holes. Routed, DRC clean. Its placement is one of some thirty tried: with 50 parts on two layers the router leaves one to
   eight connections open in most. A change of a part here means trying again (`gen_pcb.amb_plan`).
+  - **Ground vias.** Every IC's and protection part's ground pin on the two small boards is within 3 mm of track of a via to the pour
+    (`hardware/gen/ground_paths.py`; at the most 2.4 mm here, 2.8 on the air board). The router had left U104 15 mm away, on a strip shared with D106,
+    so a strike on a switch lead could lift the converter's ground. `route_pcb.py` adds eight vias after the router (`GROUND_VIAS`), which move no track.
 - **The air sensor's board** (12 x 26 mm, two layers): the socket at one end, the HDC3120 at the other, 4 mm or more from the GND pour,
   thin tracks between the two screw holes so little heat reaches it. All its copper is drawn by `gen_pcb.air_plan`. DRC clean.
 - **The stand-in's adapter** (64 x 80 mm, two layers): the four fiber ports on the front edge, the
