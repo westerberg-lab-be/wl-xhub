@@ -62,7 +62,7 @@ def threshold_in_force(run: bench.Run, sub: int) -> np.ndarray:
 def round_trips(run: bench.Run, failures: list, lines: list) -> int:
     n = 0
     for c in run.recording.commands:
-        v = linkref.judge_command(bytes(c["chunks"]), version="1.2")
+        v = linkref.judge_command(bytes(c["chunks"]), version="1.3")
         if v.get("op") != "PD_THRESH":
             continue
         n += 1

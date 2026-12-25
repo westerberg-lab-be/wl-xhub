@@ -1,0 +1,4 @@
+Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
+1,1,C101,GCM188R71H104KA57D,Murata Electronics,"0.1 uF +-10 % 50V X7R 0603 (X7R required, not X5R)",C_0603_1608Metric,SMD,Yes
+2,1,J101,SM04B-GHS-TB,JST,"Connector Header Surface Mount, Right Angle 4 position 0.049"" (1.25mm)",JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal,SMD,No
+3,1,U101,HDC3120DEFR,Texas Instruments,"Humidity and temperature sensor, analog ratiometric outputs, WSON-8 2.5 x 2.5 mm, open cavity",DEF0008A,SMD,No

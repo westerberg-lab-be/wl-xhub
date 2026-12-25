@@ -7,16 +7,16 @@
 //! had, so core 0 never waits on core 1. Every access is atomic, so a torn read is seen and
 //! dropped, never undefined.
 //!
-//! [`Shared`] is what crosses from core 1: its housekeeping, its latest ambient reading and the
-//! thresholds the DAC has confirmed, packed into words by [`Shared::to_words`]. [`Cross`] is everything
-//! between the cores: that mailbox, the thresholds core 0 has set, and its count of ticks answered.
+//! [`Shared`] is what crosses from core 1: its housekeeping, its latest ambient reading, the
+//! thresholds the DAC has confirmed and the booth's climate, packed into words by [`Shared::to_words`]. [`Cross`] is everything
+//! between the cores: that mailbox, the thresholds and the slow bus's mode core 0 has set, and its count of ticks answered.
 
 use core::sync::atomic::{AtomicU32, Ordering, fence};
 
 use xmultitap_core::ambient::SensorError;
 use xmultitap_core::battery::BatteryReport;
-use xmultitap_core::hub::{PD_NOT_IN_FORCE, PD_THRESH_DEFAULT};
-use xmultitap_link::slow::Threshold;
+use xmultitap_core::hub::{PD_NOT_IN_FORCE, PD_THRESH_DEFAULT, SlowBus};
+use xmultitap_link::slow::{Climate, Threshold, bus, climate_from_words, climate_words};
 
 /// `W` words, one writer, any readers.
 pub struct Mailbox<const W: usize> {
@@ -78,7 +78,7 @@ impl<const W: usize> Default for Mailbox<W> {
 }
 
 /// Words in [`Shared`].
-pub const SHARED_WORDS: usize = 6;
+pub const SHARED_WORDS: usize = 10;
 
 /// Core 1's side of the slow word, and its latest ambient reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,6 +93,8 @@ pub struct Shared {
     pub ambient_count: u8,
     /// PD1's and PD2's thresholds as the DAC read them back, or `PD_NOT_IN_FORCE`.
     pub pd_in_force: [Threshold; 2],
+    /// The slow bus, and the booth's air, door and spare switch.
+    pub climate: Climate,
 }
 
 impl Shared {
@@ -105,6 +107,7 @@ impl Shared {
         ambient: Err(SensorError::NoAck),
         ambient_count: 0,
         pd_in_force: [PD_NOT_IN_FORCE; 2],
+        climate: Climate::NONE,
     };
 
     pub fn to_words(&self) -> [u32; SHARED_WORDS] {
@@ -114,6 +117,8 @@ impl Shared {
             Err(SensorError::NoAck) => (1, 0, 0),
             Err(SensorError::Fault) => (2, 0, 0),
         };
+        let c = climate_words(&self.climate);
+        let pair = |k: usize| c[2 * k] as u32 | (c[2 * k + 1] as u32) << 16;
         [
             b.bay_mv[0] as u32 | (b.bay_mv[1] as u32) << 16,
             b.charge_pct[0] as u32 | (b.charge_pct[1] as u32) << 8 | (b.bits as u32) << 16,
@@ -121,6 +126,10 @@ impl Shared {
             e as u32 | status << 8 | (self.usb as u32) << 16 | (self.ambient_count as u32) << 24,
             m,
             pack_thresholds(self.pd_in_force),
+            pair(0),
+            pair(1),
+            pair(2),
+            pair(3),
         ]
     }
 
@@ -142,6 +151,7 @@ impl Shared {
             ambient,
             ambient_count: (w[3] >> 24) as u8,
             pd_in_force: unpack_thresholds(w[5]),
+            climate: climate_from_words(&core::array::from_fn(|k| (w[6 + k / 2] >> (16 * (k % 2))) as u16)),
         }
     }
 }
@@ -168,6 +178,8 @@ pub struct Cross {
     pub shared: Mailbox<SHARED_WORDS>,
     /// PD1's and PD2's thresholds as core 0's `Hub` has them set, for core 1's DAC.
     thresholds: AtomicU32,
+    /// The last SLOW_BUS, for core 1: its seconds, mode and count, a byte each from the low end.
+    slow_bus: AtomicU32,
     /// Ticks core 0 has answered, wrapping, for core 1's `Watch`.
     answered: AtomicU32,
 }
@@ -179,6 +191,7 @@ impl Cross {
         Cross {
             shared: Mailbox::new(),
             thresholds: AtomicU32::new(pack_thresholds([default; 2])),
+            slow_bus: AtomicU32::new((bus::NORMAL as u32) << 8),
             answered: AtomicU32::new(0),
         }
     }
@@ -190,6 +203,16 @@ impl Cross {
 
     pub fn thresholds(&self) -> [Threshold; 2] {
         unpack_thresholds(self.thresholds.load(Ordering::Relaxed))
+    }
+
+    /// Core 0's: the last SLOW_BUS.
+    pub fn set_slow_bus(&self, b: SlowBus) {
+        self.slow_bus.store(b.seconds as u32 | (b.mode as u32) << 8 | (b.count as u32) << 16, Ordering::Relaxed);
+    }
+
+    pub fn slow_bus(&self) -> SlowBus {
+        let w = self.slow_bus.load(Ordering::Relaxed);
+        SlowBus { count: (w >> 16) as u8, mode: (w >> 8) as u8, seconds: w as u8 }
     }
 
     /// Core 0's: a tick's frame was queued, or the tick refused by the link's rules.

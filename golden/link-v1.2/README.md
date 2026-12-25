@@ -9,7 +9,8 @@ folder at a named commit of this repository.
 v1.2 adds to v1.1: channel 8, the lever's position; the digital word, the lever's and the button's
 state in every frame; the layout flag in byte 2; LEVER_THRESH, opcode 3; slow-word sub-slots 17
 and 24-28; and the hub's debounce of the two inputs. This file stands alone: nothing here needs
-v1.1's README. v1.1's set (`golden/link-v1.1/`) is final and unchanged; the hub speaks v1.2 only.
+v1.1's README. v1.1's set (`golden/link-v1.1/`) is final and unchanged; this set is final too
+since 2026-12-25: the hub speaks v1.3 (`golden/link-v1.3/`), whose frames a v1.2 receiver reads by the version rule of §8.8.
 
 **Stability: stable** (`wl.yaml`, `hub-link-golden-v1.2`). The format was agreed with wl-sync on
 2026-12-19 (§8), and on 2026-12-23 wl-sync confirmed it against these cases at commit `ebb8856`:

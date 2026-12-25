@@ -181,7 +181,7 @@ def load_run(path, channels=(), slow=False, digital=False) -> Run:
             run.bad_frames.append(r)
             continue
         if r["kind"] == "frame":
-            f = linkref.decode_frame(r["bytes"], version="1.2")
+            f = linkref.decode_frame(r["bytes"], version="1.3")
             if not f["ok"]:
                 raise Refused(f"a FRAME record holds no good frame ({f['error']})")
             have_slow, have_digital = linkref._carries(f["layout"])
@@ -302,7 +302,7 @@ class Stream(Judged):
                 held.append((r["tick_cycle"], r["seq"], r["count"], self._slow_of(r)))
                 n += r["count"]
             elif kind == "frame":
-                f = linkref.decode_frame(r["bytes"], version="1.2")
+                f = linkref.decode_frame(r["bytes"], version="1.3")
                 if not f["ok"]:
                     raise Refused(f"a FRAME record holds no good frame ({f['error']})")
                 if self.want_slow and not linkref._carries(f["layout"])[0]:

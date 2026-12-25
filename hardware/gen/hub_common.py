@@ -184,7 +184,7 @@ class Sheet:
 # (the stand-in too since Task 15j) an MPN field holds an orderable part number and nothing
 # else (a note goes in the symbol's Note field), and every part with one carries its Manufacturer. A bare
 # test pad, a net tie and the case stud are on the board but bought by no one: out of the BOM.
-ORDERED = ("hub", "amb", "standin")
+ORDERED = ("hub", "amb", "air", "standin")
 NOT_BOUGHT = ("TP", "NT", "H")
 # A maker's part number: letters, digits and - / . , and at most one space before a last block (C&K's
 # "KMR211NG LFS" is written so by its maker and by DigiKey). A note ("(UNVERIFIED ...)", "; a harness
@@ -200,7 +200,7 @@ MAKERS = (
     ("ECE-", "Panasonic Electronic Components"), ("HRG3216", "Susumu"),
     ("ADS8588S", "Texas Instruments"), ("TPS", "Texas Instruments"), ("INA181", "Texas Instruments"),
     ("OPA2197", "Texas Instruments"), ("TLV3502", "Texas Instruments"), ("TLV9024", "Texas Instruments"), ("ESD2CAN24", "Texas Instruments"),
-    ("LM74700", "Texas Instruments"), ("OPT4001", "Texas Instruments"), ("1512S08", "THAT Corporation"),
+    ("LM74700", "Texas Instruments"), ("OPT4001", "Texas Instruments"), ("TLA2024", "Texas Instruments"), ("HDC3120", "Texas Instruments"), ("1512S08", "THAT Corporation"),
     ("ABM8-", "Abracon"), ("AOTA-", "Abracon"), ("AFBR-", "Broadcom"), ("HFBR-", "Broadcom"),
     ("APT1608", "Kingbright"), ("B6252HB", "Amphenol RF"), ("RJHSE", "Amphenol ICC"),
     ("B82462", "TDK Electronics"), ("DFLS140", "Diodes Incorporated"), ("MBR0520", "onsemi"),
@@ -209,6 +209,7 @@ MAKERS = (
     ("IRLML0030", "Infineon Technologies"), ("MCP4728", "Microchip Technology"), ("NC3FAAH2", "Neutrik"),
     ("PCA9615", "NXP Semiconductors"), ("RP2354A", "Raspberry Pi"), ("SC1631", "Raspberry Pi"), ("SRP3212A", "Bourns"),
     ("USBLC6", "STMicroelectronics"), ("B4B-XH", "JST"), ("SM03B-SRSS", "JST"), ("BM09B-GHS", "JST"),
+    ("SM02B-GHS", "JST"), ("SM03B-GHS", "JST"), ("SM04B-GHS", "JST"), ("SM04B-SRSS", "JST"),
     ("USB4105", "GCT"), ("61301221121", "Wurth Elektronik"), ("8652505", "Wurth Elektronik"), ("KMR2", "C&K"), ("CHS-01", "Nidec Components"),
 )
 

@@ -7,7 +7,7 @@
 //! frame. Core 1 gives it a [`Housekeeping`] snapshot; `Watch` (in `link_state`) is core 1's guard
 //! on it.
 //!
-//! - **Frames:** format v1.2, layout `00` (the slow word, then the digital word), nine channels,
+//! - **Frames:** format v1.3, layout `00` (the slow word, then the digital word), nine channels,
 //!   27 bytes. The 12.5 MBd fallback's alternating layouts are not built (XH-008 decides first).
 //! - **`seq`:** its 6-bit counter advances by 1 per frame sent, never per tick, so 64 frames carry
 //!   sub-slots 0-63 once each; its `frame_lo` is the tick's.
@@ -18,7 +18,11 @@
 //!   are read only from ticks the hub frames. PD_THRESH starts at 819, flagged as the hub's
 //!   default; LEVER_THRESH starts at the unit block's lever values (16384 and 1638 where it holds
 //!   0), flagged the same way (sub-slot 24's bit 15). Both are kept across `Down` and lost with a
-//!   new `Hub`.
+//!   new `Hub`. A SLOW_BUS is core 1's to carry out ([`Hub::slow_bus`]).
+//! - **The booth's climate** (sub-slots 18 and 29-35): one snapshot of core 1's, taken when sub-slot 18
+//!   goes out, so a value, its reason and its count never come from two.
+//! - **After a link drop** the climate's snapshot and the light's pair (14, 15) are taken anew in the first
+//!   frame: `seq` runs on, and what was read before the drop is not sent as if it were now.
 //! - **Channels 0-7** come from the caller's samples; channel 2, Tilt, goes through the unit
 //!   block's calibration first, so its clip flag is judged after it (Call 7, Task 5). **Channel 8**
 //!   is the lever's code from the booth readings, or `0x8000` with reason 1, 2 or 4 in exactly the
@@ -43,7 +47,7 @@ use xmultitap_link::command::{Command, CommandParser, Verdict};
 use xmultitap_link::consts::{FRAME_MAX, N_CH, N_CH_MAX};
 use xmultitap_link::digital::{BoothRaw, Debounce, LeverNm, LeverThresh};
 use xmultitap_link::frame::{DataFrame, Layout, Tick, encode_frame};
-use xmultitap_link::slow::{Ack, LeverThreshold, SlowState, Threshold, slow_word};
+use xmultitap_link::slow::{Ack, Climate, LeverThreshold, SlowState, Threshold, bus, slow_word};
 
 /// The photodiodes' edge threshold until a PD_THRESH arrives: 819, 1.00 V at the TIA output, half
 /// the nominal 2.0 V peak white (§8.5, [call]).
@@ -59,6 +63,17 @@ const TILT: usize = 2;
 
 /// The channels whose samples the caller gives: 0-7 (channel 8 is the lever's, from `BoothRaw`).
 const N_SAMPLED: usize = 8;
+
+/// The last SLOW_BUS, for core 1 to carry out: the count moves with each one, so the same command
+/// sent twice starts its time again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SlowBus {
+    /// SLOW_BUS commands since the hub started, wrapping.
+    pub count: u8,
+    /// One of [`bus`]'s modes, 1 to 3.
+    pub mode: u8,
+    pub seconds: u8,
+}
 
 /// Core 1's housekeeping snapshot, read by core 0 once per frame for the slow word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,6 +93,8 @@ pub struct Housekeeping {
     /// USB power present, as core 1 gave it to `Battery::update`. The hub sends the battery
     /// report's bit 8 and never reads this (preflight F8: one source for one bit).
     pub usb: bool,
+    /// The slow bus, and the booth's air, door and spare switch (sub-slots 18, 29-35).
+    pub climate: Climate,
 }
 
 /// The hub's frame builder (see the module's description).
@@ -106,6 +123,11 @@ pub struct Hub {
     refused: bool,
     /// The ambient reading sub-slot 14 last carried half of, for sub-slot 15 to carry the rest of.
     amb_pair: (u8, u32),
+    /// The climate as it was when sub-slot 18 last went out, for 29-35 to carry the rest of.
+    climate: Climate,
+    /// No frame since the link was last not `Up`: the next takes both of the above anew.
+    rejoined: bool,
+    slow_bus: SlowBus,
 }
 
 impl Hub {
@@ -132,6 +154,9 @@ impl Hub {
             adc_failed: false,
             refused: false,
             amb_pair: (0, 0),
+            climate: Climate::NONE,
+            rejoined: true,
+            slow_bus: SlowBus { count: 0, mode: bus::NORMAL, seconds: 0 },
         }
     }
 
@@ -144,6 +169,11 @@ impl Hub {
     /// only once the DAC has taken them ([`Housekeeping::pd_in_force`]).
     pub const fn thresholds(&self) -> [Threshold; 2] {
         self.thresholds
+    }
+
+    /// The last SLOW_BUS, for core 1.
+    pub const fn slow_bus(&self) -> SlowBus {
+        self.slow_bus
     }
 
     /// The lever's threshold and hysteresis in force (sub-slots 24, 25).
@@ -199,6 +229,7 @@ impl Hub {
         self.refused = true;
         match self.link.on_tick(now_ns, tick.frame_lo) {
             TickEvent::NotUp { restart } => {
+                self.rejoined = true;
                 if restart {
                     self.parser.on_break();
                 }
@@ -244,6 +275,9 @@ impl Hub {
                 self.debounce.set_lever(LeverThresh { threshold, hysteresis });
                 self.lever_default = false;
             }
+            Verdict::Accepted { cmd: Command::SlowBus { mode, seconds }, .. } => {
+                self.slow_bus = SlowBus { count: self.slow_bus.count.wrapping_add(1), mode, seconds };
+            }
             Verdict::Accepted { cmd: Command::Ping, .. } => {}
             Verdict::Rejected { .. } => self.rejected = self.rejected.wrapping_add(1),
         }
@@ -284,9 +318,13 @@ impl Hub {
         self.clip_latch |= clip;
 
         let sub = self.seq;
-        if sub == 14 {
+        let rejoined = core::mem::take(&mut self.rejoined);
+        if sub == 14 || rejoined {
             // Sub-slots 14 and 15 are one reading's two parts, whatever arrives between them.
             self.amb_pair = (hk.ambient.0, hk.ambient.1);
+        }
+        if sub == 18 || rejoined {
+            self.climate = hk.climate;
         }
         let slow = slow_word(&self.slow_state(hk), sub);
         self.clear_sent_latches(sub);
@@ -331,6 +369,7 @@ impl Hub {
             rejected: self.rejected,
             phantom_100ua: hk.phantom_100ua,
             lever: self.lever(),
+            climate: self.climate,
         }
     }
 

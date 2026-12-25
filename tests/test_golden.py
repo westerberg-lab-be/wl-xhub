@@ -1,10 +1,10 @@
-"""The link's golden files (golden/link-v1.1/, golden/link-v1.2/) and the Python reference that makes them.
+"""The link's golden files (golden/link-v1.1/, link-v1.2/, link-v1.3/) and the Python reference that makes them.
 
 `tools/linkref.py` is written from the design's §8 and the plan's Calls alone, never from the Rust;
 `tools/make_golden.py` writes each folder's `cases.json` from it. The Rust side reproduces every
-v1.2 case in `firmware/link/tests/frame.rs` (the hub speaks v1.2 only). Here: the reference
-reproduces every case of both folders, rerunning the maker changes no byte of either, v1.1's file
-is the one frozen at Task 4, and the reference agrees with facts written down outside it (the
+v1.3 case in `firmware/link/tests/frame.rs` (the hub speaks v1.3 only). Here: the reference
+reproduces every case of the three folders, rerunning the maker changes no byte of any, v1.1's and
+v1.2's files are the ones frozen, and the reference agrees with facts written down outside it (the
 plan's frame of Task 1, its pinned command encodings, §8.5's LEVER_THRESH encodings, §8.7's
 two-bit example, Call 6's slow word, Python's own CRC).
 """
@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = {
     "1.1": ROOT / "golden" / "link-v1.1" / "cases.json",
     "1.2": ROOT / "golden" / "link-v1.2" / "cases.json",
+    "1.3": ROOT / "golden" / "link-v1.3" / "cases.json",
 }
 sys.path.insert(0, str(ROOT / "tools"))
 
@@ -36,8 +37,12 @@ TASK_1_FRAME = bytes.fromhex("a5170800000100ffffff7f6786008064009cff0001a99f")
 # frozen. A change to any byte of it fails here, whatever the maker says.
 V1_1_SHA256 = "1c24432de21a0269cad956205a89680642b583836524c1122cb6b084e5aa4f40"
 
+# golden/link-v1.2/cases.json as wl-sync's decoder matched it (394 of 394): frozen when v1.3 was made.
+V1_2_SHA256 = "5e93fa66c91a6d30a29c7ace7d891d2462b3dc9091aeca064e6914365d947072"
+
 V11 = "1.1"
 V12 = "1.2"
+V13 = "1.3"
 
 
 def golden_cases(version):
@@ -83,7 +88,11 @@ def check_case(case, version):
         state = linkref.slow_state_from_expect(expect, version=version)
         assert [linkref.slow_word(state, sub, version=version) for sub in range(64)] == words
         assert linkref.slow_state_expect(linkref.read_slow(words, version=version), version=version) == expect
-    elif kind == "debounce" and version == V12:
+    elif kind == "version" and version == V13:
+        frame = linkref.decode_frame(data, version=version)
+        assert frame["ok"] and frame["counter"] == 0
+        assert linkref.version_accepted(frame["slow"] >> 8) == expect
+    elif kind == "debounce" and version != V11:
         raws = linkref.decode_booth_raws(data)
         assert b"".join(linkref.encode_booth_raw(*r) for r in raws) == data
         changes = [(c["frame"], c["threshold"], c["hysteresis"]) for c in expect["lever_thresh_at"]]
@@ -95,7 +104,7 @@ def check_case(case, version):
         raise AssertionError(f"unknown kind {kind!r} in format v{version}")
 
 
-@pytest.mark.parametrize("version", [V11, V12])
+@pytest.mark.parametrize("version", [V11, V12, V13])
 def test_reference_reproduces_every_golden_case(version):
     cases = golden_cases(version)
     assert cases, "no golden cases"
@@ -109,14 +118,14 @@ def test_reference_reproduces_every_golden_case(version):
             raise AssertionError(f"golden case {case['name']!r}: {e}") from e
 
 
-@pytest.mark.parametrize("version", [V11, V12])
+@pytest.mark.parametrize("version", [V11, V12, V13])
 def test_golden_files_are_current(version):
-    """Rerunning make_golden.py changes no byte of either cases.json."""
+    """Rerunning make_golden.py changes no byte of any cases.json."""
     assert make_golden.render(version) == GOLDEN[version].read_text(encoding="utf-8")
 
 
-def test_make_golden_check_covers_both_folders():
-    # The script itself, run as the READMEs say, checks both files and reports no change.
+def test_make_golden_check_covers_every_folder():
+    # The script itself, run as the READMEs say, checks each file and reports no change.
     proc = subprocess.run(
         [sys.executable, str(ROOT / "tools" / "make_golden.py"), "--check"],
         capture_output=True,
@@ -126,12 +135,18 @@ def test_make_golden_check_covers_both_folders():
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "golden/link-v1.1/cases.json is current" in proc.stdout
     assert "golden/link-v1.2/cases.json is current" in proc.stdout
+    assert "golden/link-v1.3/cases.json is current" in proc.stdout
 
 
 def test_v1_1_golden_is_frozen():
     """v1.1's set is final (Task 4): its bytes are the ones pinned at Task 5b's start."""
     assert hashlib.sha256(GOLDEN[V11].read_bytes()).hexdigest() == V1_1_SHA256
     assert len(golden_cases(V11)) == 314
+
+
+def test_v1_2_golden_is_frozen():
+    assert hashlib.sha256(GOLDEN[V12].read_bytes()).hexdigest() == V1_2_SHA256
+    assert len(golden_cases(V12)) == 394
 
 
 def test_golden_holds_the_cases_the_plan_names():
@@ -336,6 +351,71 @@ def test_v1_2_golden_holds_the_cases_the_plan_names():
     assert again[15:21] == [2, 2, 2, 2, 2, 0] and again[10:15] == [0x0200] * 5
 
 
+def test_v1_3_golden_holds_a_case_for_the_version_rule_and_every_new_word():
+    """What the rule agreed with wl-sync asks for (§8.8): v1.3 accepted, a major 2 and `0x01` refused,
+    every new word measured and not measured."""
+    cases = {c["name"]: c for c in golden_cases(V13)}
+    assert {c["kind"] for c in cases.values()} == {
+        "crc", "tick", "frame", "stream", "command", "command_stream", "slow", "debounce", "version"}
+    e = {n: c["expect"] for n, c in cases.items()}
+    assert e["version_1_3_accepted"] == {"major": 1, "minor": 3, "accepted": True}
+    assert e["version_2_3_refused"] == {"major": 2, "minor": 3, "accepted": False}
+    assert e["version_0x01_the_old_form_refused"] == {"major": 0, "minor": 1, "accepted": False}
+    # A version case is a good frame in every other way: only the version refuses it.
+    frame = bytes.fromhex(cases["version_2_3_refused"]["hex"])
+    assert len(frame) == 27 and linkref.decode_frame(frame, version=V13)["slow"] == 0x2301
+
+    # v1.2's bytes are v1.3's, but for the slow words: every case of the kinds v1.3 leaves alone.
+    old = {c["name"]: c for c in golden_cases(V12)}
+    for kind in ("crc", "tick", "frame", "stream", "debounce"):
+        assert [c for c in cases.values() if c["kind"] == kind] == [c for c in old.values() if c["kind"] == kind]
+
+    w = {n: slow_words(bytes.fromhex(c["hex"])) for n, c in cases.items() if c["kind"] == "slow"}
+    for name, words in w.items():
+        assert words[0] >> 8 == 0x13 and words[36:] == [0] * 28, name
+        if name in old:  # v1.2's words are as they were; the version alone moves
+            before = slow_words(bytes.fromhex(old[name]["hex"]))
+            assert words[1:18] == before[1:18] and words[19:29] == before[19:29], name
+    measured, none = w["slow_climate_measured"], w["slow_climate_none_since_start"]
+    not_measured = {29: 0x8000, 30: 0x8000, 31: 0xFFFF, 32: 0x0011, 33: 0x001F, 34: 0x001F, 35: 0xFFFF}
+    for sub, word in not_measured.items():
+        assert none[sub] == word != measured[sub], sub
+    assert (measured[18], w["slow_bus_not_known"][18]) == (0x0100, 0x8000)
+    for sub in (33, 34):
+        name = {33: "door", 34: "spare"}[sub]
+        states = {w[f"slow_{name}_{s}"][sub] & 0xFF for s in ("closed", "open", "cut", "shorted", "not_known")}
+        assert states == {1, 2, 3, 4, 5}
+        assert {w[f"slow_{name}_not_measured_{r}"][sub] & 0xFF for r in ("absent", "fault", "stale", "bus_stopped")} == {
+            0x1F, 0x2F, 0x3F, 0x7F}
+    air = {r: w[f"slow_air_not_measured_{r}"] for r in ("absent", "fault", "stale", "bus_stopped", "implausible")}
+    assert [x[32] for x in air.values()] == [0x11, 0x22, 0x33, 0x77, 0x88]
+    assert all(x[29:31] == [0x8000, 0x8000] for x in air.values())
+
+    # SLOW_BUS, opcode 4: worked out by hand in §8.5.
+    assert cases["command_slow_bus_stopped_90_s"]["hex"] == "243a3a38"
+    assert e["command_slow_bus_mode_0"]["why"] == "bad_check"
+    assert e["command_opcode_5"]["why"] == "unknown_opcode"
+
+
+def test_reference_version_rule_for_every_byte():
+    for b in range(256):
+        assert linkref.version_accepted(b)["accepted"] == (0x12 <= b <= 0x1F), hex(b)
+
+
+def test_reference_slow_bus_round_trips_and_is_v1_3s():
+    for mode in (1, 2, 3):
+        for seconds in range(256):
+            cmd = {"op": "SLOW_BUS", "mode": mode, "seconds": seconds}
+            got = linkref.judge_command(linkref.encode_command(cmd, version=V13), version=V13)
+            assert (got["verdict"], got["mode"], got["seconds"]) == ("accepted", mode, seconds)
+    for bad in ((0, 5), (4, 5), (1, 256)):
+        with pytest.raises(ValueError):
+            linkref.encode_command({"op": "SLOW_BUS", "mode": bad[0], "seconds": bad[1]}, version=V13)
+    with pytest.raises(ValueError):
+        linkref.encode_command({"op": "SLOW_BUS", "mode": 3, "seconds": 5}, version=V12)
+    assert linkref.judge_command(bytes.fromhex("243a3a38"), version=V12)["why"] == "unknown_opcode"
+
+
 def test_reference_crc_is_ibm_3740():
     assert linkref.crc16(b"123456789") == 0x29B1
     assert linkref.crc16(b"") == 0xFFFF
@@ -413,7 +493,7 @@ def test_reference_reserved_bits_are_counted_never_bad():
     assert (got["unknown_inputs"], got["resync_candidates"]) == (13, 0)
 
 
-@pytest.mark.parametrize("version", [V11, V12])
+@pytest.mark.parametrize("version", [V11, V12, V13])
 def test_reference_receiver_resyncs_after_garbage(version):
     """1000 random bytes, then a golden stream: the stream's results come out whole, in order."""
     cases = {c["name"]: c for c in golden_cases(version)}
@@ -553,8 +633,8 @@ def test_reference_no_single_bit_error_applies_a_different_lever_setting():
 
 
 def test_reference_agrees():
-    """The reference gives the same 64 words for every golden slow-word state, in both versions."""
-    for version, count in ((V11, 6), (V12, 15)):
+    """The reference gives the same 64 words for every golden slow-word state, in every version."""
+    for version, count in ((V11, 6), (V12, 15), (V13, 49)):
         slow = [c for c in golden_cases(version) if c["kind"] == "slow"]
         assert len(slow) == count
         for c in slow:
@@ -569,6 +649,12 @@ def random_slow_state(rng, version):
     channels = 8 if version == V11 else 16
     extra = {} if version == V11 else {"booth_lockout_100us": bits(16),
                                        "lever": (bits(15), bits(15), bool(bits(1)))}
+    if version == V13:
+        mode = bits(2)
+        extra["climate"] = linkref.Climate(
+            bus_mode=mode, bus_seconds=bits(8), temp_centic=bits(16) - 32768, rh_centipct=bits(16) - 32768,
+            air_count=bits(8), air_age_s=bits(8), air_reasons=(bits(4), bits(4)),
+            switches=tuple(linkref.Switch(bits(4), bits(4), bits(8), bits(8)) for _ in range(2)))
     return linkref.SlowState(
         fw=(bits(8), bits(8), bits(8)),
         unit_id=bits(32),
@@ -593,7 +679,7 @@ def random_slow_state(rng, version):
     )
 
 
-@pytest.mark.parametrize("version", [V11, V12])
+@pytest.mark.parametrize("version", [V11, V12, V13])
 def test_reference_read_slow_inverts_slow_word(version):
     rng = random.Random(0x510D)
     for _ in range(1000):
@@ -601,9 +687,10 @@ def test_reference_read_slow_inverts_slow_word(version):
         words = [linkref.slow_word(s, sub, version=version) for sub in range(64)]
         assert linkref.read_slow(words, version=version) == s
         assert linkref.slow_state_from_expect(linkref.slow_state_expect(s, version=version), version=version) == s
-        reserved = [17, 18, *range(24, 64)] if version == V11 else [18, *range(29, 64)]
+        reserved = [17, 18, *range(24, 64)] if version == V11 else [
+            18, *range(29, 64)] if version == V12 else range(36, 64)
         assert all(words[sub] == 0 for sub in reserved)
-        assert words[0] >> 8 == {V11: 0x01, V12: 0x12}[version]
+        assert words[0] >> 8 == {V11: 0x01, V12: 0x12, V13: 0x13}[version]
 
 
 def test_reference_comparator_edges():

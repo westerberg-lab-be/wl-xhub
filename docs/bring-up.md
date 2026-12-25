@@ -55,7 +55,7 @@ microamperes. Scope, 200 MHz or more, with short ground springs (the bandwidth i
 pulse is 27 ns). An electronic load that sinks up to 20 mA (step 5.12). Signal generator to 100 kHz. Calibrated DC source, 0 to 5 V, good to 0.2 mV (a tenth of A3's limit,
 the builder's call). SWD debug probe. The stand-in: a Pico 2 on its adapter board. Two 1 mm plastic fibers with
 Versatile Link plugs; two 50/125 µm glass fibers with ST plugs. The harness from J901 to the two booth sockets, and two booth plugs: one that carries a lever, one that carries a button. The sockets stay loose on the bench until the front panel is made. The
-ambient sensor's board and its cable. From stage 3: two battery packs and the fused battery cable (XH-073).
+ambient sensor's board and its cable, the air sensor's board and its lead, and the leads of step 5.14. From stage 3: two battery packs and the fused battery cable (XH-073).
 
 ### Where to probe
 
@@ -250,7 +250,7 @@ Still on the bench supply, 8.4 V and 0.5 A.
 
   | Sub-slot | Reading |
   |---|---|
-  | 0 | high byte `0x12`, the link format 1.2 |
+  | 0 | high byte `0x13`, the link format 1.3 |
   | 2, 3 | `0xFFFF`: no unit block yet |
   | 6 | bay A in mV, within 3 % of the supply less its lead (the 3 % is parts.md's allowance [calc]) |
   | 8 | `0x0003`: bay A present and supplying; no USB. Low and critical clear at 8.4 V |
@@ -258,8 +258,10 @@ Still on the bench supply, 8.4 V and 0.5 A.
   | 11, 12 | `0x8333`: threshold 819, the hub's default, as the DAC read it back. `0x8000`: the DAC has not confirmed one (XH-112) |
   | 14, 15 | the ambient sensor's reading; changes when you shade it (XH-046) |
   | 17 | `0x0032`: lockout 5.0 ms |
+  | 18 | `0x0100`: the slow bus runs |
   | 22 | steady: no lost tick, no refused command |
   | 23 | 0: no microphone |
+  | 29 to 35 | the booth's air and switches (5.16). With no small board: 29 and 30 `0x8000`, 31 and 35 `0xFFFF`, 32 `0x0011`, 33 and 34 `0x001F` |
 
 - *If not:* 0 frames: scope TP401. Ticks there but no frames: the MCU. No ticks: the fiber is swapped or the
   receiver has no light. Bad frames: go to 2.8.
@@ -593,11 +595,51 @@ wl-sync's budget waits on it.
     inside the case: still a false press with the lever at 33 to 58 % of its supply.
   - **Cap a booth socket that is not in use.** The button's, open and wet, can read as a press.
 
+**5.14 The door and the spare switch, with a meter.** Needs no firmware: the ambient board, revision B, and its cable from the running hub.
+- *Need:* two plugs for J103 and one for J104, their leads each ending in 470 Ω in series and 2.2 kΩ across a contact (parts.md, "The
+  booth's switches and air"). First, without the cable: a meter across J103's pins, plug out, reads no short.
+- *Do:* the voltage from J103 pin 1 to pin 2 with the contact closed, open, the plug pulled, and the lead's two wires joined. Then J104 the same.
+- *Good* [calc]: **1.06 V closed, 2.40 V open, 3.30 V pulled, 0 V joined**, closed and open within 6 %, the supply within 2 %. The light reading (5.9) goes on through all four.
+- *If not:* 3.30 V at "open" is a missing 2.2 kΩ (it reads as a cut lead); 0 V when closed, a missing 470 Ω (it reads as a short).
+
+**5.15 The air sensor, with a meter. A gate: its cut test must pass before the board is used.** TI does not specify the outputs of a sensor
+without its supply, so only this step shows what that cut reads.
+- *Do:* its board on the lead, in still air for 30 minutes beside a hygrometer and thermometer you trust. At J102 read pins 1, 2 and 4 against pin 3.
+  Divide 2 and 4 by 1. %RH = -12.5 + 125 × (pin 2 / pin 1); °C = -66.875 + 218.75 × (pin 4 / pin 1). Breathe on the sensor from 10 cm.
+  Then pull the plug. **Then cut each wire of a spare lead singly**, joining it again before the next: supply, humidity, ground, temperature. Write
+  down pins 1, 2 and 4 for each after a minute.
+- *Good:* within 2.5 %RH and 0.3 °C of the instruments, beyond their own error [sheet]. Pin 1 between 3.1 and 3.4 V [calc]. Humidity rises with the
+  breath. With the plug out pin 2 of J102 falls to 0 V and pin 4 rises to pin 1, and the light reading does not stop.
+  As shares of pin 1 [calc]: **ground cut, pin 4 at 0.69 or more; supply cut, pin 2 under 0.09 or pin 4 outside 0.306 to 0.534** (likely pin 2 near 0.05, not proven); temperature cut, pin 4 at 0.94; humidity cut, pin 2 under 0.03.
+  A meter of 10 MΩ lowers these by 0.03 at the most.
+- *If not:* **any cut that leaves pin 4 between 0.306 and 0.534 and pin 2 between 0.09 and 0.91 of pin 1 passes for air: stop**, the board needs its pull resistors changed. The supply wire is the likeliest. Two faults still look like air and no band finds them: humidity joined to temperature, and a poor contact in the supply or ground wire; so wiggle each contact and see that nothing moves. Humidity off after soldering: rehydrate it first (parts.md, "Handling the air sensor"). Both off: the board is too near something warm.
+
+**5.16 The new parts on the bus** (XH-121, XH-125).
+- *Do:* scope SDA and SCL at R107 and R108 of the ambient board. Each state of 5.14 and 5.15 again, read in the record. Pull the air
+  lead, the door's and the whole cable, one at a time.
+- *Good:* edges under 300 ns [sheet]; about 0.12 µs [calc]. Low levels at the converters under 0.3 of the supply. The record (`slow.py`, sub-slots 29 to 35;
+  design §8.7 gives the bits) names each state: the low byte of 33 (door) and 34 (spare) is `0x01` closed, `0x02` open, `0x03` pulled, `0x04` joined;
+  29 and 30 are 0.01 °C and 0.01 %RH and agree with 5.15's meter within 0.3 °C and 0.3 %RH [calc]. The air lead pulled: 29 and 30 `0x8000`, 32 `0x0011` (reason 1).
+  With 5.15's spare lead, one wire cut at a time: 32 `0x0088` for the temperature, `0x0022` for the humidity; the ground and the supply must give `0x0088`, `0x0022` or `0x0011`; 29 and 30 `0x8000` each time. The whole cable:
+  33 and 34 `0x..1F` as well. A pulled lead is never open, closed or a temperature. The light goes on but for the whole cable.
+- *If not:* slow edges: more capacitance than assumed (parts.md, "The bus").
+
+**5.17 A1 again, for the slow bus's noise** (XH-121).
+- *Do:* 4.4's set-up, but **each 150 Ω plug at the far end of a real microphone cable**, not at the hub, where it would miss what the cables pick up. The ambient
+  board on its cable, with the door's, the spare switch's and the air sensor's leads attached, all beside the microphone cables as they will lie in the booth. Three runs of 60 s, twice round:
+  the bus idle; the light sensor alone; everything on.
+  Stopped is `python3 tools/standin.py send <port> SLOW_BUS 3 90`, sent just before the recording; the light alone is `... SLOW_BUS 2 90`. It ends by
+  itself after the 90 s, or at `... SLOW_BUS 1 0`. Sub-slot 18's high byte must read `0x03` (or `0x02`) in every frame that carries it, `0x01` with everything on: `slow.py` shows it.
+  Then the same three for the lever, Tilt and both photodiode inputs, held at a steady level.
+- *Good:* each run inside its own test's limit (A1: 2.8 µV). The three agree within the spread between the two rounds. No line in the spectrum at the light's
+  about 154 readings a second, the door's 20, or their multiples, that the idle run lacks.
+- *If not:* write down which run and which line. Slower door and air readings, or readings moved away from the ADC's samples, are firmware changes.
+
 ---
 
 ## Stage 6: with wl-sync's rev B board, L1 to L4 (Task 22)
 
-*Need:* that board, with link format 1.2 in its firmware and `golden/link-v1.2/` passing there. The fibers and the wall
+*Need:* that board, with link format 1.3 in its firmware and `golden/link-v1.3/` passing there (XH-124). The fibers and the wall
 crossing **as installed** (XH-006).
 
 **6.1 L1: the link's margin, and 8 hours** (XH-008).
@@ -740,7 +782,7 @@ import bench
 
 run = bench.load_run(sys.argv[1], slow=True)
 print(run.frames, "frames:", "; ".join(run.problems) or "unbroken")
-for sub in range(29):
+for sub in range(36):
     words = sorted({int(w) for w in run.slow_series(sub)[1]})
     print(f"{sub:2d}", len(words), "values:", " ".join(f"0x{w:04X}" for w in words[:8]))
 ```

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""The hub's assembly drawing for PCBWay (XH-080): every fitted part's place, designator and polarity.
+"""The boards' assembly drawings for PCBWay (XH-080): every fitted part's place, designator and polarity.
 
     python3 hardware/gen/assembly_drawing.py [--check]
 
 Reads hardware/hub/hub.kicad_pcb and writes hardware/hub/fab/hub-assembly.pdf, A3: a first page with the
 whole board, the notes and the list of parts that have a direction, then six pages at 3.5:1. Each part
 is its body from F.Fab with its designator inside it, so no two texts can meet; pin 1 (a diode's or an
-LED's cathode, an electrolytic's +) is the filled pad; the bipolar electrolytics are marked BP. A plain
+LED's cathode, an electrolytic's +) is the filled pad; the bipolar electrolytics are marked BP. The ambient
+board and the air sensor's (SMALL) get one sheet each, hardware/<board>/fab/<board>-assembly.pdf. A plain
 PDF written here, with no date in it, so the same board gives the same bytes.
 """
 
@@ -24,9 +25,48 @@ sys.path.insert(0, str(HERE.parent / "spice"))
 
 from netlist import parse_sexpr  # noqa: E402
 
-BOARD = HERE.parent / "hub" / "hub.kicad_pcb"
-OUT = HERE.parent / "hub" / "fab" / "hub-assembly.pdf"
 
+
+
+@dataclass(frozen=True)
+class Small:
+    title: str
+    scale: float
+    notes: tuple
+
+
+SMALL = {
+    "amb": Small("wl-xmultitap ambient board", 4.6, (
+        "Every part is on the top side, seen from above.",
+        "Filled pad: pin 1.",
+        "A crossed body in gray is not fitted: R121 and R122 stay empty.",
+        "U103 (OPT4001) looks up through its clear package: no coating,",
+        "label or flux residue on it.",
+        "J101 to J105 are five different sockets: seat each flat, its",
+        "mouth to the board's edge.",
+        "H1 to H4: 3.2 mm holes for M3 screws.")),
+    "air": Small("wl-xmultitap air sensor board", 8.0, (
+        "Every part is on the top side, seen from above.",
+        "Filled pad: pin 1.",
+        "U101 (HDC3120) has an open humidity sensor in its top:",
+        "nozzle of 0.915 to 1.875 mm inside diameter only.",
+        "No-clean flux only. No board wash, no ultrasonic cleaning,",
+        "no coating, no solvent near it, nothing over its opening.",
+        "Leave the opening uncovered and unpainted.",
+        "H1, H2: 2.2 mm holes for M2 screws.")),
+}
+NOTES_X = 250.0  # a small board's sheet: the notes' left edge, mm
+
+
+def board_path(name: str) -> Path:
+    return HERE.parent / name / f"{name}.kicad_pcb"
+
+
+def out_path(name: str) -> Path:
+    return HERE.parent / name / "fab" / f"{name}-assembly.pdf"
+
+
+BOARD, OUT = board_path("hub"), out_path("hub")
 PT = 72 / 25.4
 PAGE = (420.0, 297.0)  # A3 landscape, mm
 INK, GRAY, HAIR, ACCENT = ("0.086 0.125 0.180", "0.333 0.376 0.435", "0.533 0.580 0.651", "0.788 0.094 0.482")
@@ -88,9 +128,9 @@ def _xy(node, tag):
     return float(k[1]), float(k[2])
 
 
-def parts() -> tuple[list[Part], tuple, list]:
+def parts(name: str = "hub") -> tuple[list[Part], tuple, list]:
     """Every fitted part, the board's outline, and the mounting holes (x, y, diameter)."""
-    tree = parse_sexpr(BOARD.read_text())
+    tree = parse_sexpr(board_path(name).read_text())
     out, holes = [], []
     for fp in kids(tree, "footprint"):
         at = [float(v) for v in kid(fp, "at")[1:]]
@@ -103,7 +143,7 @@ def parts() -> tuple[list[Part], tuple, list]:
         props = {p[1]: p[2] for p in kids(fp, "property")}
         ref = props["Reference"]
         if ref.startswith("H"):
-            holes.append((at[0], at[1], 3.2))
+            holes.append((at[0], at[1], 3.2 if name != "air" else 2.2))
         if NOTHING_FITTED.match(ref):
             continue
         part = Part(ref, props.get("Value", ""), fp[1], dnp="dnp" in (kid(fp, "attr") or []))
@@ -334,6 +374,23 @@ def pages(items, outline, holes) -> tuple[list[Page], list[dict[str, tuple]]]:
     return out, lettered
 
 
+def small_sheet(name: str, items, outline, holes) -> tuple[Page, dict[str, tuple]]:
+    """A small board's one sheet, and each designator's box on it, mm."""
+    small, page = SMALL[name], Page()
+    x0, y0, x1, y1 = outline
+    page.text(18, 18, f"{small.title}: assembly drawing", 17, bold=True)
+    page.text(18, 25, f"Drawn from hardware/{name}/{name}.kicad_pcb by hardware/gen/assembly_drawing.py. "
+              f"Board {x1 - x0:g} x {y1 - y0:g} mm, drawn at {small.scale:g}:1.", 9, GRAY)
+    at = (NOTES_X / 2 - (x1 - x0) * small.scale / 2, 38.0)
+    draw(page, items, outline, holes, (x0, y0), at, small.scale, {p.ref for p in items}, (x0 - 1.5, y0 - 1.5, x1 + 1.5, y1 + 1.5))
+    for n, line in enumerate(small.notes):
+        page.text(NOTES_X, 48 + 6 * n, line, 11)
+    y = 48 + 6 * len(small.notes) + 6
+    page.text(NOTES_X, y, "Not fitted", 11, bold=True)
+    page.text(NOTES_X + 28, y, ", ".join(p.ref for p in items if p.dnp) or "none", 11)
+    return page, {p.ref: tuple(a + (v - o) * small.scale for v, o, a in zip(label_box(p), (x0, y0) * 2, at * 2)) for p in items}
+
+
 def _mid(part: Part, outline) -> tuple[float, float]:
     """The label's middle, held on the board."""
     x0, y0, x1, y1 = outline
@@ -361,23 +418,28 @@ def pdf(sheets: list[Page]) -> bytes:
     return out.encode("ascii")
 
 
-def build() -> bytes:
+def build(name: str = "hub") -> bytes:
+    if name in SMALL:
+        return pdf([small_sheet(name, *parts(name))[0]])
     return pdf(pages(*parts())[0])
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--check", action="store_true", help="change nothing; exit 1 if the drawing is not the board's")
+    ap.add_argument("--check", action="store_true", help="change nothing; exit 1 if a drawing is not its board's")
     a = ap.parse_args(argv)
-    data = build()
-    current = OUT.exists() and OUT.read_bytes() == data
-    if a.check:
-        print("current" if current else f"not current: {OUT.name}")
-        return 0 if current else 1
-    OUT.parent.mkdir(exist_ok=True)
-    OUT.write_bytes(data)
-    print(f"wrote {OUT.relative_to(HERE.parents[1])}")
-    return 0
+    code = 0
+    for name in ("hub", *SMALL):
+        out, data = out_path(name), build(name)
+        current = out.exists() and out.read_bytes() == data
+        if a.check:
+            print("current" if current else f"not current: {out.name}")
+            code |= not current
+        elif not current:
+            out.parent.mkdir(exist_ok=True)
+            out.write_bytes(data)
+            print(f"wrote {out.relative_to(HERE.parents[1])}")
+    return code
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""The three boards' design rules, in the two files KiCad reads them from: the net classes and the
+"""The four boards' design rules, in the two files KiCad reads them from: the net classes and the
 board-level minimums in `<board>.kicad_pro`, and the rules KiCad's net classes cannot state (minimum
 widths, the edge, via-to-pad) in `<board>.kicad_dru`. gen_hub.py writes both beside each board, so
 `gen_hub.py --check` holds them as it holds the schematics; route_pcb.py routes with them and
@@ -16,7 +16,7 @@ Capabilities", the normal-process column):
 - hole to hole: "via (<=0.45mm) >=11MIL", a component hole >=16 mil;
 - an inner layer's copper to a hole ("isolation ring"), six layers: >=8 mil (0.203 mm);
 - copper to the board edge (CNC milling): 0.25 mm.
-The two small boards keep Task 15's figures: PCBWay's four-layer 0.09 mm and drill 0.15 mm, copper
+The small boards keep Task 15's figures: PCBWay's four-layer 0.09 mm and drill 0.15 mm, copper
 0.3 mm from the edge, from wl-touchtrain's hardware/carrier/floorplan.md, read 2026-12-07, not
 re-read (they are not re-laid out). The lab's boards use 0.2 mm track and 0.2 mm clearance as their
 default (wl-sync's breakout); these take 0.15 mm clearance everywhere, for the 0.4 mm pitch of the
@@ -35,7 +35,7 @@ import json
 CLEARANCE = 0.15
 # The Default class's track: the lab's 0.2 mm on the small boards; 0.15 on the hub, whose QFN-60 and
 # LQFP-64 pads a 0.2 mm track on the router's 0.1 mm grid could not leave (Task 15's first route).
-TRACK = {"hub": 0.15, "amb": 0.2, "standin": 0.2}
+TRACK = {"hub": 0.15, "amb": 0.2, "air": 0.2, "standin": 0.2}
 TRACK_MIN = 0.15
 VIA = 0.6
 VIA_DRILL = 0.3
@@ -44,8 +44,8 @@ VIA_DRILL = 0.3
 SMALL_VIA = (0.5, 0.2)
 # Drill to drill, edge to edge, and the least annular ring, by board: the hub's are PCBWay's six-layer
 # figures (above, rounded up); the small boards keep Task 15's.
-HOLE_TO_HOLE = {"hub": 0.3, "amb": 0.25, "standin": 0.25}
-ANNULAR = {"hub": 0.15, "amb": 0.1, "standin": 0.1}
+HOLE_TO_HOLE = {"hub": 0.3, "amb": 0.25, "air": 0.25, "standin": 0.25}
+ANNULAR = {"hub": 0.15, "amb": 0.1, "air": 0.1, "standin": 0.1}
 # The least drilled hole: the parts' own thermal vias are 0.2 mm (the buck-boost's footprint);
 # PCBWay drills 0.15 mm (above). The router's vias stay VIA_DRILL, but for the hub's signals:
 # its signal classes route with the small via (Task 15c: the router found no room for a 0.6 mm via
@@ -104,6 +104,9 @@ CLASSES = {
     "amb": {
         "RAIL": (0.3, 0.15, ["SENS_5V", "+3V3"]),
         "GROUND": (0.4, 0.15, ["GND"]),
+    },
+    "air": {
+        "GROUND": (0.2, 0.15, ["GND"]),  # the sensor's 0.25 mm pins, and as little copper to it as can be
     },
     "standin": {
         "RAIL": (0.3, 0.15, ["VBUS", "+3V3", "SI_VCCT", "SI_VCCR"]),
@@ -208,7 +211,7 @@ def _analog_area(board: str) -> str:
 """
 
 
-CANARY_REF = {"hub": "H301", "amb": "U103", "standin": "U101"}
+CANARY_REF = {"hub": "H301", "amb": "U103", "air": "U101", "standin": "U101"}
 
 
 def _six_layers(board: str) -> str:
@@ -388,7 +391,7 @@ def project_json(board: str) -> str:
     return json.dumps(project, indent=2, sort_keys=True) + "\n"
 
 
-OWN_HOLES = {"hub": ["J202"], "amb": [], "standin": []}
+OWN_HOLES = {"hub": ["J202"], "amb": [], "air": [], "standin": []}
 
 
 def _own_holes(board: str) -> str:
@@ -408,6 +411,7 @@ NECKS = {
             # the LDOs' input pins, 0.5 mm wide and 0.14 mm apart (Task 15c, fanout.ldo_inputs)
             **{("POWER", r): 0.35 for r in ("U105", "U106", "U107", "U108")}},
     "amb": {},
+    "air": {},
     "standin": {},
 }
 

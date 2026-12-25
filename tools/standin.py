@@ -308,10 +308,10 @@ class RecordReader:
 
 
 def command_chunks(command) -> bytes:
-    """A command's chunks: a dict as `linkref.encode_command` takes it (format v1.2), e.g.
+    """A command's chunks: a dict as `linkref.encode_command` takes it (format v1.3), e.g.
     {"op": "PD_THRESH", "pd1": 819, "pd2": 2048}, or the chunks themselves as bytes."""
     if isinstance(command, dict):
-        return linkref.encode_command(command, version="1.2")
+        return linkref.encode_command(command, version="1.3")
     chunks = bytes(command)
     if not _chunks_ok(chunks):
         raise ValueError(f"not 1 to {CHUNKS_MAX} command chunks (flag set, bits 7..6 clear): {chunks.hex()}")
@@ -723,7 +723,8 @@ def main(argv=None) -> int:
             n = standin.record(a.out, a.seconds, settle=SETTLE_S, stop=lambda: bool(asked), ping=a.test in PINGED)
             print(f"{n} bytes to {a.out}")
         else:
-            keys = {"PD_THRESH": ("pd1", "pd2"), "LEVER_THRESH": ("threshold", "hysteresis"), "PING": ()}[a.op]
+            keys = {"PD_THRESH": ("pd1", "pd2"), "LEVER_THRESH": ("threshold", "hysteresis"), "PING": (),
+                    "SLOW_BUS": ("mode", "seconds")}[a.op]
             if len(a.values) != len(keys):
                 ap.error(f"{a.op} takes {len(keys)} values")
             chunks = standin.send({"op": a.op, **dict(zip(keys, a.values))})

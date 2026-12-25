@@ -3,7 +3,14 @@
 What is open, one line each: `- **XH-NNN** <title> — <date>, <link> — waits on: <what, or nothing>`.
 Closing one removes its line in the commit that does the work.
 
-**Next free ID: XH-120** (XH-070 to XH-074 are the case design's, its §10; XH-094 to XH-099 and XH-105 to XH-109 were held for work running beside this and not used).
+**Next free ID: XH-126** (XH-070 to XH-074 are the case design's, its §10; XH-094 to XH-099 and XH-105 to XH-109 were held for work running beside this and not used).
+
+## The booth's climate and door
+- **XH-121** The slow bus's noise in the microphones and the analog inputs, unmeasured for today's traffic too: bring-up 5.16 and 5.17 compare the bus idle, the light alone and everything on. SLOW_BUS quiets the bus (design §8.5). — 2026-12-25, [bring-up.md](bring-up.md) — waits on: unit 1
+- **XH-122** The air sensor's cover and place: vented, juice-tight, out of the animal's reach, in the air it breathes; the HDC3120 has no filter of its own. — 2026-12-25, [parts.md](hardware/parts.md), "The booth's switches and air" — waits on: the PI
+- **XH-123** The door's switch: any two-wire contact whose body insulates it from the booth's metal, good at 2 mA from 3.3 V, out of the animal's reach; its lead's end takes 470 Ω and 2.2 kΩ. Candidate: Omron D2SW-01MS ($10.65, 202 at DigiKey on 2026-12-25), its least load from a search extract (UNVERIFIED). — 2026-12-25, [parts.md](hardware/parts.md), "The booth's switches and air" — waits on: the PI
+- **XH-124** wl-sync's decoder, not written yet, against both golden sets: v1.2's 394 cases and v1.3's 453. — 2026-12-25, [asks/wl-sync.md](asks/wl-sync.md), item 7 — waits on: wl-sync
+- **XH-125** The firmware's reading of the ambient board's converters, tried in simulation only: the choices to check on the board are the supply band (3.00 to 3.40 V), 0 to 50 °C, humidity at 9 to 91 % of the supply, two readings in a row for a state, three periods for stale, 10 ms a conversion, and what each cut wire of the air lead really reads; with the supply wire cut only the humidity tells, about 4.5 % by typical figures against the limit of 9 (5.15, the gate). — 2026-12-25, [bring-up.md](bring-up.md), 5.16 — waits on: unit 1
 
 ## Waiting on another repository
 - **XH-001** wl-orchestrator's registry has this package as wl-xhub: its entry takes the new name, with wl-xhub as an alias. — 2026-12-23, [wl.yaml](../wl.yaml) — waits on: the rename's merge and the GitHub repository's new name

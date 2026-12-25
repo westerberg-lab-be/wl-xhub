@@ -1,14 +1,14 @@
-"""The hub link's independent reference, formats v1.1 and v1.2, in plain Python.
+"""The hub link's independent reference, formats v1.1, v1.2 and v1.3, in plain Python.
 
 Written from the design's §8 (with §8.7, the details agreed with wl-sync on 2026-12-19, and §8.8,
 the digital word of v1.2) and §5.6 (the lever and button), and the build plan's Calls 3-6 alone,
 never from the Rust in `firmware/link/`, so that the two can check each other:
-`tools/make_golden.py` writes `golden/link-v1.1/cases.json` and `golden/link-v1.2/cases.json` from
-this file, and the Rust must reproduce every v1.2 case byte for byte (the hub speaks v1.2 only;
-v1.1's set is frozen). It is slow and plain on purpose; it is a reading of the text, not firmware.
+`tools/make_golden.py` writes `golden/link-v1.1/`, `link-v1.2/` and `link-v1.3/cases.json` from
+this file, and the Rust must reproduce every v1.3 case byte for byte (the hub speaks v1.3 only;
+v1.1's and v1.2's sets are frozen). v1.3 is v1.2 with new slow words and SLOW_BUS, nothing else. It is slow and plain on purpose; it is a reading of the text, not firmware.
 Standard library only.
 
-Every function whose answer depends on the format takes `version`, `"1.1"` or `"1.2"`, as a
+Every function whose answer depends on the format takes `version`, `"1.1"`, `"1.2"` or `"1.3"`, as a
 keyword with no default, so no case is ever made in a version nobody chose.
 
 What it covers:
@@ -19,11 +19,12 @@ What it covers:
 - `receive`: the reference receiver's rule over a byte stream, its count of failed sync
   candidates, `resync_candidates`, and in v1.2 its count of good frames carrying a reserved
   digital bit, `unknown_inputs` (golden/link-v1.2/README.md).
-- `encode_command`: the flagged command chunks (§8.5; Calls 4, 5), LEVER_THRESH in v1.2.
+- `encode_command`: the flagged command chunks (§8.5; Calls 4, 5), LEVER_THRESH from v1.2, SLOW_BUS from v1.3.
 - `judge_command`, `read_commands`: the hub's verdict on a run of chunks, and on a sequence of
   tick chunks from power-up (§8.5, §8.7).
 - `SlowState`, `slow_word`, `read_slow`: the 64 slow-word sub-slots (§8.4; Call 6), and the board's
   reading of them; `slow_state_expect`, `slow_state_from_expect`: a state in the golden files' form.
+- `version_accepted`: whether a receiver of major 1 takes a frame of that version (§8.8).
 - `read_inputs`: the digital word as the board reads it (§8.8).
 - `comparator`, `debounce`: the lever's comparator with hysteresis (§5.6) and the hub's
   leading-edge debounce with its not-measured hold (§8.8); `encode_booth_raw`,
@@ -32,16 +33,16 @@ What it covers:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
-VERSIONS = ("1.1", "1.2")
+VERSIONS = ("1.1", "1.2", "1.3")
 
 SYNC = 0xA5  # the data frame's first byte (§8.3)
 IDLE = 0x55  # the byte the hub sends while starting or down (§8.6)
 N_CH_MIN = 8  # the board accepts 8 <= n_ch <= 16 (§8.3)
 N_CH_MAX = 16
 NOT_MEASURED = -32768  # 0x8000: "not measured" for that channel this frame (§8.3)
-FORMAT_VERSIONS = {"1.1": 1, "1.2": 0x12}  # slow word, sub-slot 0, high byte (§8.4, §8.8)
+FORMAT_VERSIONS = {"1.1": 1, "1.2": 0x12, "1.3": 0x13}  # slow word, sub-slot 0, high byte (§8.4, §8.8)
 FLAG = 0x20  # a tick chunk's command flag, bit 5 (§8.2, §8.5)
 
 # v1.2's layout flag, byte 2 bits 7..6 (§8.3): which words follow the channels. `01` is no layout.
@@ -57,6 +58,16 @@ LOCKOUT_DEFAULT_100US = 50
 LOCKOUT_MAX_100US = 1000
 FRAMES_PER_100US = 5  # 0.1 ms / 20 us
 LEVER_CODE_MAX = 32767  # LEVER_THRESH's values are 15 bits (§8.5)
+
+
+def version_accepted(byte: int) -> dict:
+    """Sub-slot 0's high byte as a receiver of major 1 judges it (§8.8): the high nibble is the major
+    version, the low nibble the minor; accepted if the major is 1 and the minor 2 or more. (v1.1
+    sent `0x01`, which reads as major 0 and is refused.)"""
+    if not 0 <= byte <= 0xFF:
+        raise ValueError(f"{byte} is not a byte")
+    major, minor = byte >> 4, byte & 0xF
+    return {"major": major, "minor": minor, "accepted": major == 1 and minor >= 2}
 
 
 def _check_version(version: str) -> None:
@@ -298,23 +309,24 @@ def receive(stream: bytes, *, version: str) -> dict:
         result = decode_frame(stream[i:end], version=version)
         results.append(result)
         if result["ok"]:
-            if version == "1.2" and result["unknown"]:
+            if version != "1.1" and result["unknown"]:
                 unknown += 1
             i = end
         else:
             failed += 1
             i += 1
     out = {"results": results, "resync_candidates": failed}
-    if version == "1.2":
+    if version != "1.1":
         out["unknown_inputs"] = unknown
     return out
 
 
 # --- Commands (§8.5; Calls 4 and 5) ---------------------------------------------------------------
-OPCODES = {"PD_THRESH": 1, "PING": 2, "LEVER_THRESH": 3}
+OPCODES = {"PD_THRESH": 1, "PING": 2, "LEVER_THRESH": 3, "SLOW_BUS": 4}
 
-# opcode -> payload chunks (§8.5): PD_THRESH 5, PING none; v1.2 adds LEVER_THRESH, 6.
-PAYLOAD_CHUNKS = {"1.1": {1: 5, 2: 0}, "1.2": {1: 5, 2: 0, 3: 6}}
+# opcode -> payload chunks (§8.5): PD_THRESH 5, PING none; v1.2 adds LEVER_THRESH, 6;
+# v1.3 adds SLOW_BUS, 2.
+PAYLOAD_CHUNKS = {"1.1": {1: 5, 2: 0}, "1.2": {1: 5, 2: 0, 3: 6}, "1.3": {1: 5, 2: 0, 3: 6, 4: 2}}
 RESULTS = {"accepted": 0, "bad_check": 1, "unknown_opcode": 2, "bad_length": 3}  # sub-slot 13's codes
 
 
@@ -325,7 +337,8 @@ def encode_command(command: dict, *, version: str) -> bytes:
     first, padded with leading zero bits), then the check = (opcode + every payload chunk's data
     value) mod 32 (Call 4). PD_THRESH: payload 5 chunks = 25 bits, one zero pad bit, then PD1 and
     PD2, 12 bits each. PING: no payload. LEVER_THRESH (v1.2 only): payload 6 chunks = 30 bits, no
-    pad, the threshold then the hysteresis, 15 bits each.
+    pad, the threshold then the hysteresis, 15 bits each. SLOW_BUS (v1.3): payload 2 chunks = 10 bits,
+    no pad, the mode (1, 2 or 3; 2 bits) then the seconds (8 bits).
     """
     _check_version(version)
     op = command["op"]
@@ -343,6 +356,11 @@ def encode_command(command: dict, *, version: str) -> bytes:
             if not 0 <= v <= LEVER_CODE_MAX:
                 raise ValueError(f"lever value {v} is not 15 bits")
         bits = t << 15 | h
+    elif op == "SLOW_BUS":
+        mode, seconds = command["mode"], command["seconds"]
+        if mode not in (1, 2, 3) or not 0 <= seconds <= 255:
+            raise ValueError(f"no slow-bus mode {mode} for {seconds} s")
+        bits = mode << 8 | seconds
     else:
         bits = 0
     opcode = OPCODES[op]
@@ -359,9 +377,9 @@ def judge_command(run: bytes, *, version: str) -> dict:
 
     The first chunk's data bits are the opcode; the last chunk's are the check reported in the ack
     (for a run of one chunk, the opcode chunk is also its last). Rejections, first match wins
-    (§8.7): an opcode other than 1 or 2 (v1.1), or 1, 2 or 3 (v1.2) -> unknown_opcode; a run length
+    (§8.7): an opcode other than 1 or 2 (v1.1), 1 to 3 (v1.2) or 1 to 4 (v1.3) -> unknown_opcode; a run length
     other than 2 + the opcode's payload chunks -> bad_length; a check other than (opcode + every
-    payload chunk's data value) mod 32, or a PD_THRESH pad bit not zero -> bad_check. Otherwise the
+    payload chunk's data value) mod 32, a PD_THRESH pad bit not zero, or a SLOW_BUS mode of 0 -> bad_check. Otherwise the
     command is accepted. LEVER_THRESH has no pad bit, and every pair it carries is accepted.
     """
     _check_version(version)
@@ -393,6 +411,10 @@ def judge_command(run: bytes, *, version: str) -> dict:
     if opcode == 3:
         return {"verdict": "accepted", "op": "LEVER_THRESH", "threshold": bits >> 15, "hysteresis": bits & 0x7FFF,
                 **ack}
+    if opcode == 4:
+        if bits >> 8 == 0:  # mode 0 is no mode
+            return rejected("bad_check")
+        return {"verdict": "accepted", "op": "SLOW_BUS", "mode": bits >> 8, "seconds": bits & 0xFF, **ack}
     if bits >> 24:  # the one pad bit ahead of PD1 and PD2
         return rejected("bad_check")
     return {"verdict": "accepted", "op": "PD_THRESH", "pd1": bits >> 12, "pd2": bits & 0xFFF, **ack}
@@ -422,6 +444,73 @@ def read_commands(chunks: bytes, *, version: str) -> list[dict]:
         elif seen_idle:
             run.append(chunk)
     return verdicts
+
+
+# --- The booth's climate, door and slow bus (v1.3; §8.4, §8.7) -------------------------------------
+@dataclass(frozen=True)
+class Switch:
+    """The door, or the spare switch: words 33 or 34, and its half of 35."""
+
+    state: int  # 4 bits: 1 closed, 2 open, 3 cut, 4 shorted, 5 not known, 15 not measured
+    reason: int  # 4 bits, §11's codes; 0 when measured
+    openings: int  # times it was seen to open since the hub started, a wrapping byte
+    count: int  # good readings mod 255; 0xFF = none since the hub started
+
+
+@dataclass(frozen=True)
+class Climate:
+    """The words v1.3 adds, sub-slots 18 and 29-35."""
+
+    bus_mode: int  # 1 normal, 2 light sensor only, 3 stopped; 0 = not known (bit 15 of 18 set)
+    bus_seconds: int  # seconds until the bus runs normally again
+    temp_centic: int  # 0.01 degC, signed; -32768 = not measured
+    rh_centipct: int  # 0.01 %RH, signed; -32768 = not measured
+    air_count: int  # good air readings mod 255; 0xFF = none since the hub started
+    air_age_s: int  # seconds since the last good one, stopping at 254; 0xFF = none yet
+    air_reasons: tuple[int, int]  # temperature's, humidity's, 4 bits each; 0 = measured
+    switches: tuple[Switch, Switch]  # the door, the spare switch
+
+
+CLIMATE_ZERO = Climate(0, 0, 0, 0, 0, 0, (0, 0), (Switch(0, 0, 0, 0),) * 2)
+CLIMATE_SUBS = (18, *range(29, 36))
+
+
+def climate_word(c: Climate, sub: int) -> int:
+    if sub == 18:
+        return (c.bus_mode & 3) << 8 | c.bus_seconds & 0xFF | (0 if c.bus_mode & 3 else 0x8000)
+    if sub == 29:
+        return c.temp_centic & 0xFFFF
+    if sub == 30:
+        return c.rh_centipct & 0xFFFF
+    if sub == 31:
+        return (c.air_age_s & 0xFF) << 8 | c.air_count & 0xFF
+    if sub == 32:
+        return (c.air_reasons[1] & 0xF) << 4 | c.air_reasons[0] & 0xF
+    if sub in (33, 34):
+        w = c.switches[sub - 33]
+        return (w.openings & 0xFF) << 8 | (w.reason & 0xF) << 4 | w.state & 0xF
+    if sub == 35:
+        return (c.switches[1].count & 0xFF) << 8 | c.switches[0].count & 0xFF
+    raise ValueError(f"sub-slot {sub} holds no climate word")
+
+
+def read_climate(words: list[int]) -> Climate:
+    signed = lambda w: (w & 0xFFFF) - (0x10000 if w & 0x8000 else 0)  # noqa: E731
+    return Climate(
+        bus_mode=words[18] >> 8 & 3, bus_seconds=words[18] & 0xFF, temp_centic=signed(words[29]),
+        rh_centipct=signed(words[30]), air_count=words[31] & 0xFF, air_age_s=words[31] >> 8 & 0xFF,
+        air_reasons=(words[32] & 0xF, words[32] >> 4 & 0xF),
+        switches=tuple(Switch(state=words[33 + k] & 0xF, reason=words[33 + k] >> 4 & 0xF,
+                              openings=words[33 + k] >> 8 & 0xFF, count=words[35] >> 8 * k & 0xFF) for k in range(2)))
+
+
+def climate_from_expect(e: dict) -> Climate:
+    return Climate(**{**e, "air_reasons": tuple(e["air_reasons"]),
+                      "switches": tuple(Switch(**w) for w in e["switches"])})
+
+
+def climate_expect(c: Climate) -> dict:
+    return {**asdict(c), "air_reasons": list(c.air_reasons), "switches": [asdict(w) for w in c.switches]}
 
 
 # --- The slow word (§8.4; Call 6) -----------------------------------------------------------------
@@ -454,6 +543,7 @@ class SlowState:
     phantom_100ua: tuple[int, int]  # mic 1, mic 2 phantom current, 0.1 mA
     booth_lockout_100us: int = 0  # v1.2: the booth inputs' lockout in force, 0.1 ms (sub-slot 17)
     lever: tuple[int, int, bool] = (0, 0, False)  # v1.2: (threshold, hysteresis, hub default) (24, 25)
+    climate: Climate = CLIMATE_ZERO  # v1.3: the slow bus, the booth's air and switches (18, 29-35)
 
 
 def _n_reasons(version: str) -> int:
@@ -515,7 +605,7 @@ def slow_word(s: SlowState, sub: int, *, version: str) -> int:
         return lo_hi(s.lost_ticks, s.rejected)
     if sub == 23:
         return lo_hi(min(s.phantom_100ua[0], 255), min(s.phantom_100ua[1], 255))
-    if version == "1.2":
+    if version != "1.1":
         if sub == 17:
             return s.booth_lockout_100us & 0xFFFF
         if sub == 24:
@@ -527,7 +617,9 @@ def slow_word(s: SlowState, sub: int, *, version: str) -> int:
             return lo_hi(s.nm_flags >> 8, s.clip_flags >> 8)
         if sub in (27, 28):
             return nibbles(8 + 4 * (sub - 27))
-    return 0x0000  # v1.1: 17, 18, 24-63 reserved; v1.2: 18, 29-63
+    if version == "1.3" and sub in CLIMATE_SUBS:
+        return climate_word(s.climate, sub)
+    return 0x0000  # v1.1: 17, 18, 24-63 reserved; v1.2: 18, 29-63; v1.3: 36-63
 
 
 def read_slow(words: list[int], *, version: str) -> SlowState:
@@ -544,12 +636,14 @@ def read_slow(words: list[int], *, version: str) -> SlowState:
     reasons = [words[20 + k // 4] >> 4 * (k % 4) & 0xF for k in range(8)]
     nm, clip = lo(words[19]), hi(words[19])
     extra = {}
-    if version == "1.2":
+    if version != "1.1":
         reasons += [words[27 + k // 4] >> 4 * (k % 4) & 0xF for k in range(8)]
         nm |= lo(words[26]) << 8
         clip |= hi(words[26]) << 8
         extra = {"booth_lockout_100us": words[17] & 0xFFFF,
                  "lever": (words[24] & 0x7FFF, words[25] & 0x7FFF, bool(words[24] & 0x8000))}
+    if version == "1.3":
+        extra["climate"] = read_climate(words)
     return SlowState(
         fw=(lo(words[0]), hi(words[1]), lo(words[1])),
         unit_id=(words[3] & 0xFFFF) << 16 | words[2] & 0xFFFF,
@@ -592,7 +686,7 @@ def slow_state_expect(s: SlowState, *, version: str) -> dict:
         "amb_mantissa": s.amb_mantissa,
         "amb_conv": s.amb_conv,
     }
-    if version == "1.2":
+    if version != "1.1":
         e["booth_lockout_100us"] = s.booth_lockout_100us
     e.update({
         "nm_flags": s.nm_flags,
@@ -602,9 +696,11 @@ def slow_state_expect(s: SlowState, *, version: str) -> dict:
         "rejected": s.rejected,
         "phantom_100ua": list(s.phantom_100ua),
     })
-    if version == "1.2":
+    if version != "1.1":
         threshold, hysteresis, default = s.lever
         e["lever"] = {"threshold": threshold, "hysteresis": hysteresis, "default": default}
+    if version == "1.3":
+        e["climate"] = climate_expect(s.climate)
     return e
 
 
@@ -612,10 +708,12 @@ def slow_state_from_expect(e: dict, *, version: str) -> SlowState:
     """The state a golden `slow` case's `expect` holds."""
     _check_version(version)
     extra = {}
-    if version == "1.2":
+    if version != "1.1":
         lever = e["lever"]
         extra = {"booth_lockout_100us": e["booth_lockout_100us"],
                  "lever": (lever["threshold"], lever["hysteresis"], lever["default"])}
+    if version == "1.3":
+        extra["climate"] = climate_from_expect(e["climate"])
     return SlowState(
         fw=tuple(e["fw"]),
         unit_id=e["unit_id"],

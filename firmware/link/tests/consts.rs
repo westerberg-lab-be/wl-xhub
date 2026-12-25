@@ -1,6 +1,15 @@
-//! The link's constants against the design's §8 (format v1.2) and §5.6, value by value.
+//! The link's constants against the design's §8 (format v1.3) and §5.6, value by value.
 
 use xmultitap_link::consts::*;
+
+#[test]
+fn test_a_receiver_accepts_major_1_from_minor_2_on() {
+    // §8.8, every byte: 1.2 to 1.15; `0x01`, the old form, and every other major refused.
+    for v in 0..=255u8 {
+        assert_eq!(version_accepted(v), (0x12..=0x1F).contains(&v), "{v:#04x}");
+    }
+    assert!(version_accepted(FORMAT_VERSION));
+}
 
 #[test]
 fn test_constants_are_section_8s() {
@@ -11,8 +20,8 @@ fn test_constants_are_section_8s() {
     assert_eq!(N_CH, 9); // v1.2: the lever's position is channel 8
     assert_eq!(N_CH_MIN, 8);
     assert_eq!(N_CH_MAX, 16);
-    assert_eq!(FORMAT_VERSION, 0x12); // major 1 in bits 7..4, minor 2 in 3..0 (§8.8)
-    assert_eq!((FORMAT_VERSION >> 4, FORMAT_VERSION & 0xF), (1, 2));
+    assert_eq!(FORMAT_VERSION, 0x13); // major 1 in bits 7..4, minor 3 in 3..0 (§8.8)
+    assert_eq!((FORMAT_VERSION >> 4, FORMAT_VERSION & 0xF), (1, 3));
     assert_eq!(CHUNK_FLAG, 0b10_0000); // bit 5 of a tick's 6-bit chunk
     // The sentinel and the clamp, as the 16-bit words that go on the wire.
     assert_eq!(NOT_MEASURED as u16, 0x8000);

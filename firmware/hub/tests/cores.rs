@@ -1,15 +1,16 @@
 //! Both cores' loops (`core0`, `core1`) against a simulated chip: the DMA's rings filled in time from a
 //! board's ticks and the ADC's conversions, the frame channel, the watchdog, and the I²C bus wire by wire
-//! with an MCP4728 and an OPT4001 on it. Each core has its own clock; the one that is behind runs next.
+//! with an MCP4728, an OPT4001 and two TLA2024 on it. Each core has its own clock; the one that is behind runs next.
 //! Times are the simulation's: it proves logic, not speed.
 
 mod sim;
 
-use sim::{FRAME_NS, Sim, World, gpio};
+use sim::{Converter, FRAME_NS, Sim, World, gpio};
 use xmultitap_core::hub::Hub;
 use xmultitap_core::unit::UnitBlock;
 use xmultitap_fw::bus::Lines;
 use xmultitap_fw::busy::Busy;
+use xmultitap_fw::climate::pause_ns;
 use xmultitap_fw::core0::Core0;
 use xmultitap_fw::core1::Core1;
 use xmultitap_fw::mailbox::Cross;
@@ -525,6 +526,352 @@ fn an_unplugged_sensor_is_absent_and_a_tripped_supply_a_fault() {
 fn only_channel_7_is_not_measured(s: &Sim, reason: u16) {
     assert_eq!(s.frames().last().unwrap().data.channels[7], NOT_MEASURED);
     assert_eq!(s.last_slow(21, u64::MAX) >> 12, reason);
+}
+
+// --- the booth's air, door and spare switch ----------------------------------------------------------
+
+/// Sub-slots 18 and 29-35 as last sent.
+fn climate(s: &Sim) -> [u16; 8] {
+    [18, 29, 30, 31, 32, 33, 34, 35].map(|sub| s.last_slow(sub, u64::MAX))
+}
+
+/// Each switch's state and reason, and the air's reasons.
+fn states(s: &Sim) -> (u16, u16, u16) {
+    let c = climate(s);
+    (c[5] & 0xFF, c[6] & 0xFF, c[4])
+}
+
+const NM: u16 = 0x8000;
+const TEMP: u16 = 2211;
+const RH: u16 = 4483;
+
+fn climate_sim(ms: u64) -> Sim {
+    Sim::new(World::new(ms * 50 + 100))
+}
+
+#[test]
+fn the_booths_air_and_switches_are_read() {
+    let mut s = climate_sim(1_400);
+    s.run(8 * MS);
+    assert_eq!(climate(&s), [0x0100, NM, NM, 0xFFFF, 0x0011, 0x001F, 0x001F, 0xFFFF], "nothing yet: absent");
+    s.run(400 * MS);
+    let c = climate(&s);
+    assert_eq!(c[..7], [0x0100, TEMP, RH, 0x0001, 0, 0x0001, 0x0002]);
+    // 20 and 10 readings a second, the first after their first conversions.
+    let (door, spare) = (c[7] & 0xFF, c[7] >> 8);
+    assert!((6..=8).contains(&door) && (3..=4).contains(&spare), "{door} {spare}");
+    s.run(1_350 * MS);
+    let c = climate(&s);
+    assert_eq!(c[..5], [0x0100, TEMP, RH, 0x0002, 0], "one air reading a second");
+    assert_eq!(s.chip1.parts.air.too_early + s.chip1.parts.door.too_early, 0, "a conversion 10 % slow is waited for");
+    s.never_near_a_restart();
+}
+
+#[test]
+fn an_opened_door_shows_within_three_periods_and_is_counted() {
+    let mut s = climate_sim(900);
+    s.run(300 * MS);
+    s.chip1.parts.door.inputs[0] = 1200;
+    s.chip1.parts.air.inputs[3] = 528;
+    s.run(455 * MS);
+    assert_eq!(climate(&s)[5], 0x0102, "open, once");
+    s.run(610 * MS);
+    assert_eq!(climate(&s)[6], 0x0001, "the spare switch closed: no opening");
+    for (code, state) in [(1650, 3), (0, 4), (900, 5)] {
+        s.chip1.parts.door.inputs[0] = code;
+        let now = s.chip1.now_ns();
+        s.run(now + 160 * MS);
+        assert_eq!(climate(&s)[5], 0x0100 | state, "{code}");
+        if state == 4 {
+            break;
+        }
+    }
+}
+
+#[test]
+fn the_light_sensors_turns_are_the_same_with_and_without_the_converters() {
+    let turns = |absent: bool, zeros: bool| {
+        let mut s = climate_sim(1_300);
+        (s.chip1.parts.door.absent, s.chip1.parts.air.absent) = (absent, absent);
+        if zeros {
+            // Every result needs its second look, the most transfers there are.
+            (s.chip1.parts.door.inputs, s.chip1.parts.air.inputs) = ([0; 4], [0; 4]);
+        }
+        s.run(1_250 * MS);
+        let light = s.chip1.parts.light.read_at.clone();
+        // Every turn of a converter begins long enough before the light's next for the longest transfer.
+        for &t in s.chip1.parts.door.addressed_at.iter().chain(&s.chip1.parts.air.addressed_at) {
+            if let Some(next) = light.iter().find(|&&r| r > t) {
+                assert!(next - t > bus::LIMIT_NS, "{} ns before it", next - t);
+            }
+        }
+        // A turn waits for a check of the thresholds under way, 0.28 ms, as it always did, and nothing else.
+        let longest = light.windows(2).map(|w| w[1] - w[0]).max().unwrap();
+        assert!(longest <= 6_500_000 + 300_000, "{longest}");
+        assert!(s.longest_pass <= bus::LIMIT_NS + 20_000);
+        let lost = s.frames().iter().filter(|f| f.data.channels[7] == NOT_MEASURED).count();
+        (light.len(), lost, s.chip1.parts.door.addressed_at.len() + s.chip1.parts.air.addressed_at.len())
+    };
+    let (n, lost, _) = turns(true, false);
+    assert!(n > 185, "{n}");
+    for zeros in [false, true] {
+        let (with, nm, transfers) = turns(false, zeros);
+        assert_eq!((with, nm), (n, lost));
+        println!("{transfers} transfers to the converters in 1.25 s, zeros: {zeros}");
+        assert!(transfers > 50);
+    }
+}
+
+#[test]
+fn a_missing_board_an_old_one_and_half_a_one_are_absent_and_cost_nothing_else() {
+    // (light, 0x48, 0x49 there) -> (door, spare, air).
+    let gone = 0x1F;
+    for (there, want) in [
+        ((false, false, false), (gone, gone, 0x11)),
+        ((true, false, false), (gone, gone, 0x11)), // revision A
+        ((true, false, true), (gone, 2, 0)),
+        ((true, true, false), (1, gone, 0x11)),
+    ] {
+        let mut s = climate_sim(500);
+        s.chip1.parts.light.absent = !there.0;
+        s.chip1.parts.door.absent = !there.1;
+        s.chip1.parts.air.absent = !there.2;
+        s.run(450 * MS);
+        assert_eq!(states(&s), want, "{there:?}");
+        let c = climate(&s);
+        assert_eq!(c[1] == NM && c[2] == NM, !there.2);
+        let last = *s.frames().last().unwrap();
+        assert_eq!(last.data.channels[7] == NOT_MEASURED, !there.0, "{there:?}");
+        assert!(OTHERS.iter().all(|&ch| last.data.channels[ch] != NOT_MEASURED));
+        assert_eq!(s.last_slow(11, u64::MAX), 0x8333);
+        s.never_near_a_restart();
+        assert!(s.longest_pass <= bus::LIMIT_NS + 20_000);
+    }
+}
+
+#[test]
+fn a_board_pulled_out_is_absent_at_once_and_comes_back() {
+    let mut s = climate_sim(1_800);
+    s.run(400 * MS);
+    (s.chip1.parts.door.absent, s.chip1.parts.air.absent) = (true, true);
+    s.run(520 * MS);
+    let c = climate(&s);
+    assert_eq!((states(&s), c[1], c[2]), ((0x1F, 0x1F, 0x11), NM, NM));
+    // It lost its power, and another door's state meanwhile.
+    (s.chip1.parts.door.absent, s.chip1.parts.air.absent) = (false, false);
+    s.chip1.parts.door.power_cycle();
+    s.chip1.parts.air.power_cycle();
+    s.chip1.parts.door.inputs[0] = 1200;
+    s.run(1_750 * MS);
+    assert_eq!((states(&s), climate(&s)[1], climate(&s)[5] >> 8), ((2, 2, 0), TEMP, 1));
+}
+
+#[test]
+fn the_air_sensors_faults_are_told_apart_and_leave_the_spare_switch() {
+    for (codes, reason) in [
+        ([1523, 40, 1620], 1),   // its plug out
+        ([659, 40, 1620], 2),    // its humidity wire cut
+        ([659, 73, 1620], 2),    // its supply wire cut: the temperature looks sound
+        ([1523, 743, 1620], 8),  // its temperature wire cut
+        ([659, 743, 0], 2),      // its supply shorted
+        ([659, 743, 1720], 2),   // or no such supply
+        ([1132, 1000, 1640], 8), // its ground wire cut
+    ] {
+        let mut s = climate_sim(450);
+        s.chip1.parts.air.inputs[..3].copy_from_slice(&codes);
+        s.run(420 * MS);
+        let c = climate(&s);
+        assert_eq!(c[1..5], [NM, NM, 0xFFFF, reason << 4 | reason], "{codes:?}");
+        assert_eq!(c[6], 0x0002, "{codes:?}");
+    }
+}
+
+#[test]
+fn a_converter_that_lost_its_power_never_reads_as_a_shorted_lead() {
+    // Its registers at zero until it is set again, at every tenth of its period.
+    for at in 0..10 {
+        let mut s = climate_sim(700);
+        s.run((350 + 10 * at) * MS);
+        s.chip1.parts.door.power_cycle();
+        s.chip1.parts.air.power_cycle();
+        s.run(690 * MS);
+        for f in s.frames().iter().filter(|f| f.t > 300 * MS && matches!(f.data.counter, 33 | 34)) {
+            let want = if f.data.counter == 33 { 1 } else { 2 };
+            assert_eq!(f.data.slow, want, "cut {at} at {} ns", f.t);
+        }
+        assert_eq!(climate(&s)[4], 0);
+    }
+    // And a lead that is shorted is.
+    let mut s = climate_sim(450);
+    s.chip1.parts.door.inputs[0] = 0;
+    s.chip1.parts.air.inputs[3] = 0;
+    s.run(420 * MS);
+    assert_eq!(states(&s), (4, 4, 0));
+}
+
+#[test]
+fn a_converter_that_jams_the_bus_costs_its_own_values_and_not_the_light() {
+    for which in [0, 1] {
+        let mut s = climate_sim(1_500);
+        [&mut s.chip1.parts.door, &mut s.chip1.parts.air][which].jams_ns = 3 * MS;
+        s.run(1_450 * MS);
+        let want = [(0x2F, 2, 0), (1, 0x2F, 0x22)][which];
+        assert_eq!(states(&s), want);
+        let lost = s.frames().iter().filter(|f| f.t > 40 * MS && f.data.channels[7] == NOT_MEASURED).count() as u64;
+        assert!(lost * FRAME_NS < 40 * MS, "channel 7 lost {lost} frames of 70,000");
+        assert_eq!(s.last_slow(11, u64::MAX), 0x8333);
+        let tries = [&s.chip1.parts.door, &s.chip1.parts.air][which].addressed_at.len();
+        assert!((2..=4).contains(&tries), "{tries} tries in 1.4 s");
+        s.never_near_a_restart();
+        assert!(s.longest_pass <= bus::LIMIT_NS + 20_000);
+    }
+}
+
+/// The door's converter (0) or the other (1).
+fn part(s: &mut Sim, which: usize) -> &mut Converter {
+    [&mut s.chip1.parts.door, &mut s.chip1.parts.air].into_iter().nth(which).unwrap()
+}
+
+#[test]
+fn a_converter_that_goes_on_jamming_is_tried_ever_less_and_a_good_reading_starts_again() {
+    assert_eq!([0, 1, 2, 3, 4, 5, 6, 7, 255].map(pause_ns), [1, 2, 4, 8, 16, 32, 60, 60, 60].map(|s| s * 1_000 * MS));
+    for which in [0, 1] {
+        let mut s = climate_sim(8_500);
+        part(&mut s, which).jams_ns = 3 * MS;
+        let near = |tries: &[u64], want: &[u64]| {
+            assert_eq!(tries.len(), want.len(), "{tries:?}");
+            assert!(tries.iter().zip(want).all(|(t, w)| t.abs_diff(w * MS) < 40 * MS), "{tries:?}");
+        };
+        s.run(3_100 * MS);
+        near(&part(&mut s, which).addressed_at, &[0, 1_000, 3_000]);
+        // What each try costs the light: one stretch, each under 30 ms.
+        let lost: Vec<u64> = s.frames().iter().filter(|f| f.t > 40 * MS && f.data.channels[7] == NOT_MEASURED).map(|f| f.t).collect();
+        let stretches: Vec<(u64, u64)> = lost.chunk_by(|a, b| b - a <= FRAME_NS + 1_000).map(|c| (c[0], c[c.len() - 1] - c[0])).collect();
+        println!("the light lost: {stretches:?}");
+        assert!(stretches.len() <= 2 && stretches.iter().all(|&(_, long)| long < 30 * MS), "{stretches:?}");
+        part(&mut s, which).jams_ns = 0;
+        s.run(7_250 * MS);
+        assert_eq!(states(&s), (1, 2, 0), "read again at the next try");
+        part(&mut s, which).jams_ns = 3 * MS;
+        let n = part(&mut s, which).addressed_at.len();
+        s.run(8_450 * MS);
+        let again = &part(&mut s, which).addressed_at[n..];
+        assert_eq!(again.len(), 2, "{again:?}");
+        assert!((again[1] - again[0]).abs_diff(1_000 * MS) < 40 * MS, "a second again: {again:?}");
+    }
+}
+
+#[test]
+fn the_air_is_read_first_when_its_converter_answers_again() {
+    let mut s = climate_sim(850);
+    s.run(430 * MS); // the next turn of the air would be at a second
+    s.chip1.parts.air.absent = true;
+    s.run(560 * MS);
+    assert_eq!(climate(&s)[1..3], [NM, NM]);
+    s.chip1.parts.air.absent = false;
+    s.run(800 * MS);
+    assert_eq!(climate(&s)[1..5], [TEMP, RH, 0x0002, 0], "within 0.24 s, not at its next turn");
+}
+
+#[test]
+fn a_converter_that_gives_only_ones_is_a_fault_and_not_a_voltage() {
+    let mut s = climate_sim(450);
+    (s.chip1.parts.door.mute, s.chip1.parts.air.mute) = (true, true);
+    s.run(420 * MS);
+    assert_eq!((states(&s), climate(&s)[7]), ((0x2F, 0x2F, 0x22), 0xFFFF));
+}
+
+#[test]
+fn a_held_line_and_a_tripped_supply_are_faults_that_end() {
+    let mut s = climate_sim(3_500);
+    s.run(400 * MS);
+    for held in [(true, false), (false, true)] {
+        let from = s.chip1.now_ns();
+        s.chip1.held = held;
+        s.run(from + 200 * MS);
+        assert_eq!(states(&s), (0x2F, 0x2F, 0x22), "{held:?}");
+        s.chip1.held = (false, false);
+        // One that was cut in its own transfer is left alone for a second.
+        s.run(from + 1_400 * MS);
+        assert_eq!((states(&s).0, states(&s).1), (1, 2), "{held:?}");
+    }
+    s.chip1.ambient_fault = true;
+    let from = s.chip1.now_ns();
+    s.run(from + 120 * MS);
+    let n = s.chip1.parts.door.addressed_at.len();
+    s.run(from + 220 * MS);
+    assert_eq!((states(&s), s.chip1.parts.door.addressed_at.len()), ((0x2F, 0x2F, 0x22), n));
+}
+
+// --- the slow bus quieted for the noise test ----------------------------------------------------------
+
+#[test]
+fn the_bus_can_be_quieted_and_runs_again_by_itself() {
+    use xmultitap_link::slow::bus::{LIGHT_ONLY, STOPPED};
+    for mode in [LIGHT_ONLY, STOPPED] {
+        let mut w = World::new(2_700 * 50);
+        let sent = 400 * 50;
+        w.send(sent, Command::SlowBus { mode, seconds: 1 });
+        w.send(sent + 100, Command::PdThresh { pd1: 1000, pd2: 2000 });
+        let mut s = Sim::new(w);
+        s.run(410 * MS);
+        let seen = |s: &Sim| {
+            let (d, a) = (&s.chip1.parts.door.addressed_at, &s.chip1.parts.air.addressed_at);
+            (s.chip1.edges, s.chip1.parts.light.read_at.len(), d.len() + a.len(), s.chip1.parts.dac.addressed)
+        };
+        let before = seen(&s);
+        s.run(1_390 * MS);
+        let after = seen(&s);
+        assert_eq!((before.2, before.3), (after.2, after.3), "the converters and the DAC are left alone");
+        if mode == STOPPED {
+            assert_eq!(before, after, "no edge on either line");
+            assert_eq!(s.frames().last().unwrap().data.channels[7], NOT_MEASURED);
+            assert_eq!(s.last_slow(21, u64::MAX) >> 12, 3, "stale");
+        } else {
+            assert!(after.1 - before.1 > 145, "the light is read on");
+            assert_ne!(s.frames().last().unwrap().data.channels[7], NOT_MEASURED);
+        }
+        let c = climate(&s);
+        assert_eq!((c[0], c[1], c[2]), ((mode as u16) << 8 | 1, NM, NM), "said so, 1 s left at the most");
+        assert_eq!(states(&s), (0x7F, 0x7F, 0x77), "not read, and why");
+        assert_eq!(s.last_slow(11, u64::MAX), 0x8333, "the DAC holds what it held");
+        // A second after the command, by itself.
+        s.run(2_650 * MS);
+        assert_eq!(climate(&s)[..3], [0x0100, TEMP, RH]);
+        assert_eq!(states(&s), (1, 2, 0));
+        assert_eq!((s.last_slow(11, u64::MAX), s.last_slow(12, u64::MAX)), (1000, 2000), "the setting waited");
+        assert_ne!(s.frames().last().unwrap().data.channels[7], NOT_MEASURED);
+        s.never_near_a_restart();
+    }
+}
+
+#[test]
+fn a_quiet_bus_is_ended_by_a_command_and_started_again_by_the_same_one() {
+    let mut w = World::new(1_900 * 50);
+    let stop = Command::SlowBus { mode: 3, seconds: 1 };
+    w.send(100 * 50, stop);
+    w.send(900 * 50, stop); // the time starts again
+    w.send(1_500 * 50, Command::SlowBus { mode: 1, seconds: 200 });
+    let mut s = Sim::new(w);
+    s.run(1_490 * MS);
+    assert_eq!(climate(&s)[0], 0x0301, "still stopped 1.4 s after the first");
+    s.run(1_520 * MS);
+    assert_eq!(climate(&s)[0], 0x0100, "normal at once, and no time counted");
+    let mut w = World::new(200 * 50);
+    w.send(100 * 50, stop);
+    w.send(150 * 50, Command::SlowBus { mode: 3, seconds: 0 });
+    let mut s = Sim::new(w);
+    s.run(190 * MS);
+    assert_eq!(climate(&s)[0], 0x0100, "0 seconds is normal now");
+}
+
+#[test]
+fn a_hub_that_restarts_runs_the_bus() {
+    assert_eq!(Cross::new().slow_bus(), Hub::new(UnitBlock::DEFAULT, FW).slow_bus());
+    let mut s = climate_sim(60);
+    s.run(50 * MS);
+    assert_eq!(climate(&s)[0], 0x0100);
+    assert!(!s.chip1.parts.light.read_at.is_empty() && !s.chip1.parts.door.addressed_at.is_empty());
 }
 
 #[test]

@@ -1,11 +1,12 @@
 """Generate the hub's schematic (hardware/hub/), the stand-in's adapter (hardware/standin/) and the
-ambient light sensor's board (hardware/amb/), with this repository's symbol library (hardware/lib/),
+ambient light sensor's board (hardware/amb/) and the air sensor's (hardware/air/), with this repository's symbol library (hardware/lib/),
 from the sheet modules beside this file:
 
     sheet_power.py  sheet_mcu.py  sheet_adc.py  sheet_link.py  sheet_edges.py  sheet_panel.py
     sheet_mics.py  sheet_analog.py  sheet_booth.py  sheet_ambient.py
     sheet_standin.py  (the adapter, its own project)
     sheet_ambient.build_board  (the ambient light sensor's board, its own project: hardware/amb/)
+    sheet_ambient.build_air    (the air sensor's board, its own project: hardware/air/)
 
 Every file this writes is generated: change the generator, never the file. Two runs write the same
 bytes (uuids come from a counter, not the clock), so `--check` can say whether the committed files
@@ -98,6 +99,12 @@ def build() -> dict[Path, str]:
     sheet_ambient.build_board(amb)
     out[HARDWARE / "amb" / "amb.kicad_sch"] = amb.render("A3")
     out.update({HARDWARE / "amb" / k: v for k, v in _project("amb").items()})
+
+    hub_common.restart("wl-xmultitap/air")
+    air = hub_common.Sheet("air", 1)
+    sheet_ambient.build_air(air)
+    out[HARDWARE / "air" / "air.kicad_sch"] = air.render("A3")
+    out.update({HARDWARE / "air" / k: v for k, v in _project("air").items()})
     return out
 
 

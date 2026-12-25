@@ -29,13 +29,18 @@
 //!   sent, and checks the accepted count advanced by one; otherwise it resends. While nothing is in
 //!   flight it compares every fresh 11-12 and 24-25 with the last pair it sent and resends on a
 //!   mismatch (a hub restarted shows its default flag). One command is in flight at a time.
+//!   A SLOW_BUS (v1.3) is resent until its acknowledgment shows it, and never kept in force: it ends by
+//!   itself.
+//! - **The version** (§8.8): a hub is read whose sub-slot 0 states major 1 and a minor of 2 or more. Before
+//!   sub-slot 0 has come, and while the hub states another version, every output is the sentinel and the
+//!   inputs are not measured, as wl-sync's board will do; such a frame is still a good frame.
 //!
 //! Host-only: it allocates, and its clock is the simulation's.
 
 use std::collections::VecDeque;
 
 use xmultitap_link::command::{Command, encode_command};
-use xmultitap_link::consts::{CHUNK_FLAG, N_CH, NOT_MEASURED};
+use xmultitap_link::consts::{CHUNK_FLAG, N_CH, NOT_MEASURED, version_accepted};
 use xmultitap_link::digital::{Input, read_inputs, unknown_bits};
 use xmultitap_link::frame::{DataFrame, FrameError, FrameReceiver};
 
@@ -53,7 +58,7 @@ pub const CLAMP_V: f64 = -4.75;
 pub const NO_EDGE_NS: u64 = 500_000;
 /// Periods without a good frame after which the board calls the link down.
 pub const DOWN_PERIODS: u64 = 5;
-/// The bytes of a v1.2 frame of nine channels, over which `flip_frame_bit` is spread.
+/// The bytes of a frame of nine channels, over which `flip_frame_bit` is spread.
 const FRAME_BYTES: f64 = 27.0;
 
 /// What goes wrong on the fibers. Probabilities are per tick for the tick faults and per frame
@@ -100,6 +105,8 @@ pub struct BoardCounters {
     pub bad_nch: u64,
     pub bad_frame_lo: u64,
     pub no_frame: u64,
+    /// Good frames not used: the hub's version is not one this board reads, or not yet stated (§8.8).
+    pub not_read: u64,
     /// Periods that showed the last good frame again (the hold).
     pub held: u64,
     /// Periods whose answering frame had a reserved digital bit set (§8.8).
@@ -186,6 +193,8 @@ pub struct SimBoard {
     digital: Option<(u16, u64)>,
     last_byte_ns: Option<u64>,
     /// The last good frame's period.
+    /// The last version stated is one this board reads (§8.8); false until one is.
+    version_ok: bool,
     last_good: Option<u64>,
     words: [u16; 64],
     word_period: [Option<u64>; 64],
@@ -214,6 +223,7 @@ impl SimBoard {
             shown: Shown::Sentinel,
             digital: None,
             last_byte_ns: None,
+            version_ok: false,
             last_good: None,
             words: [0; 64],
             word_period: [None; 64],
@@ -258,7 +268,7 @@ impl SimBoard {
         match c {
             Command::PdThresh { pd1, pd2 } => self.pd_want = Some((pd1, pd2)),
             Command::LeverThresh { threshold, hysteresis } => self.lever_want = Some((threshold, hysteresis)),
-            Command::Ping => {}
+            Command::SlowBus { .. } | Command::Ping => {}
         }
         self.requests.push_back((c, false));
     }
@@ -384,7 +394,7 @@ impl SimBoard {
                     view.digital = Some((f.digital, open));
                 }
             }
-            view.shown = next_shown(view.shown, frame);
+            view.shown = if self.version_ok { next_shown(view.shown, frame) } else { Shown::Sentinel };
             // Period k closes at tick_ns(k + 1) = (k + 2) frame periods.
             let last = now_ns / FRAME_NS - 2;
             if last > open {
@@ -402,7 +412,12 @@ impl SimBoard {
     fn take(&mut self, r: Result<DataFrame, FrameError>) {
         let Some(k) = self.open else { return };
         match r {
-            Ok(f) if f.frame_lo == (k & 3) as u8 => self.period_frame = Some(f),
+            Ok(f) if f.frame_lo == (k & 3) as u8 => {
+                if f.layout.has_slow() && f.counter == 0 {
+                    self.version_ok = version_accepted((f.slow >> 8) as u8);
+                }
+                self.period_frame = Some(f);
+            }
             Ok(_) => self.period_fail = Some(BadReason::FrameLo),
             Err(FrameError::BadCrc { .. }) => self.period_fail = Some(BadReason::Crc),
             Err(FrameError::BadNch(_) | FrameError::BadLayout(_)) => self.period_fail = Some(BadReason::Nch),
@@ -422,10 +437,11 @@ impl SimBoard {
                 if unknown_bits(f.digital) != 0 {
                     self.counters.unknown_inputs += 1;
                 }
+                self.counters.not_read += !self.version_ok as u64;
                 if f.layout.has_digital() {
                     self.digital = Some((f.digital, k));
                 }
-                if f.layout.has_slow() {
+                if f.layout.has_slow() && self.version_ok {
                     let sub = f.counter as usize & 63;
                     self.words[sub] = f.slow;
                     self.word_period[sub] = Some(k);
@@ -442,7 +458,7 @@ impl SimBoard {
                 }
             }
         }
-        self.shown = next_shown(self.shown, frame);
+        self.shown = if self.version_ok { next_shown(self.shown, frame) } else { Shown::Sentinel };
         if matches!(self.shown, Shown::Held(_)) {
             self.counters.held += 1;
         }
@@ -480,7 +496,7 @@ impl SimBoard {
             let subs: &[usize] = match f.cmd {
                 Command::PdThresh { .. } => &PD_SUBS,
                 Command::LeverThresh { .. } => &LEVER_SUBS,
-                Command::Ping => &[],
+                Command::SlowBus { .. } | Command::Ping => &[],
             };
             // In effect from the frame answering closing_tick + 1.
             let all_fresh = fresh_since(ACK_SUB, f.closing_tick, &self.word_period)
@@ -526,7 +542,7 @@ impl SimBoard {
             Command::LeverThresh { threshold, hysteresis } => {
                 self.words[24] == threshold && self.words[25] == hysteresis
             }
-            Command::Ping => true,
+            Command::SlowBus { .. } | Command::Ping => true,
         }
     }
 }

@@ -13,23 +13,26 @@
 //! command partway (§8.5's recovery rule).
 //!
 //! Format v1.2 adds LEVER_THRESH, opcode 3: the lever's threshold and hysteresis (§5.6), 15 bits
-//! each, in 6 payload chunks with no pad.
+//! each, in 6 payload chunks with no pad. Format v1.3 adds SLOW_BUS, opcode 4: the slow bus's mode and
+//! for how many seconds, 10 bits in 2 payload chunks, for the noise test (§8.5).
 //!
-//! The golden `command` and `command_stream` cases (`golden/link-v1.2/cases.json`, made by the
+//! The golden `command` and `command_stream` cases (`golden/link-v1.3/cases.json`, made by the
 //! independent Python reference `tools/linkref.py`) pin the encoder and the verdicts;
 //! `tests/frame.rs` reproduces each, and `tests/command.rs` tests the rest.
 //!
 //! Hot path: nothing here allocates or logs, and each call does a fixed amount of work.
 
 use crate::consts::{CHUNK_FLAG, LEVER_CODE_MAX};
+use crate::slow::bus;
 
 /// The five data bits of a chunk.
 const DATA: u8 = 0x1F;
 
-/// The opcodes of format v1.2 (§8.5): v1.1's two and LEVER_THRESH.
+/// The opcodes of format v1.3 (§8.5): v1.1's two, v1.2's LEVER_THRESH and SLOW_BUS.
 const OP_PD_THRESH: u8 = 1;
 const OP_PING: u8 = 2;
 const OP_LEVER_THRESH: u8 = 3;
+const OP_SLOW_BUS: u8 = 4;
 
 /// PD_THRESH's payload chunks: 25 bits, one zero pad bit then PD1 and PD2, 12 bits each.
 const PD_THRESH_PAYLOAD: usize = 5;
@@ -37,10 +40,13 @@ const PD_THRESH_PAYLOAD: usize = 5;
 /// LEVER_THRESH's payload chunks: 30 bits, the threshold then the hysteresis, 15 bits each.
 const LEVER_THRESH_PAYLOAD: usize = 6;
 
+/// SLOW_BUS's payload chunks: 10 bits, the mode (2 bits) then the seconds (8 bits), no pad.
+const SLOW_BUS_PAYLOAD: usize = 2;
+
 /// The longest payload of any opcode.
 const PAYLOAD_MAX: usize = LEVER_THRESH_PAYLOAD;
 
-/// The longest command run in v1.2: LEVER_THRESH's opcode, 6 payload chunks and its check.
+/// The longest command run in v1.3: LEVER_THRESH's opcode, 6 payload chunks and its check.
 const RUN_MAX: usize = 2 + PAYLOAD_MAX;
 
 /// A LEVER_THRESH value's 15 bits.
@@ -60,6 +66,10 @@ pub enum Command {
     /// Opcode 3 (v1.2): the lever's threshold and hysteresis, in channel 8's codes, 0-32767
     /// (§5.6). Every pair is accepted: the design's warnings are wl-xcon's (§8.5).
     LeverThresh { threshold: u16, hysteresis: u16 },
+    /// Opcode 4 (v1.3): what the slow I2C bus carries for the next `seconds`, 0-255, for the noise
+    /// test: `mode` 1 everything, 2 the light sensor only, 3 nothing ([`crate::slow::bus`]). It then
+    /// runs normally again by itself. Mode 1, or 0 seconds, is "normal now".
+    SlowBus { mode: u8, seconds: u8 },
 }
 
 impl Command {
@@ -69,6 +79,7 @@ impl Command {
             Command::PdThresh { .. } => OP_PD_THRESH,
             Command::Ping => OP_PING,
             Command::LeverThresh { .. } => OP_LEVER_THRESH,
+            Command::SlowBus { .. } => OP_SLOW_BUS,
         }
     }
 }
@@ -77,9 +88,9 @@ impl Command {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Reject {
-    /// A wrong check, or PD_THRESH's pad bit not zero.
+    /// A wrong check, PD_THRESH's pad bit not zero, or SLOW_BUS's mode 0.
     BadCheck = 1,
-    /// An opcode other than 1, 2 or 3 (0 included).
+    /// An opcode other than 1 to 4 (0 included).
     UnknownOpcode = 2,
     /// A run length other than 2 + the opcode's payload chunks.
     BadLength = 3,
@@ -95,8 +106,8 @@ pub enum Verdict {
 }
 
 /// Write a command's flagged chunks to `out`, without the idle chunks around them; return how
-/// many (7 for PD_THRESH, 2 for PING, 8 for LEVER_THRESH). A PD threshold wider than 12 bits, or
-/// a lever value above 32767, cannot be sent: it gives 0 and writes nothing.
+/// many (7 for PD_THRESH, 2 for PING, 8 for LEVER_THRESH, 4 for SLOW_BUS). A PD threshold wider than 12 bits, or
+/// a lever value above 32767, or a slow-bus mode other than 1 to 3, cannot be sent: it gives 0 and writes nothing.
 pub fn encode_command(c: Command, out: &mut [u8; 8]) -> usize {
     let (bits, n) = match c {
         Command::PdThresh { pd1, pd2 } => {
@@ -111,6 +122,12 @@ pub fn encode_command(c: Command, out: &mut [u8; 8]) -> usize {
                 return 0;
             }
             ((threshold as u32) << 15 | hysteresis as u32, LEVER_THRESH_PAYLOAD)
+        }
+        Command::SlowBus { mode, seconds } => {
+            if mode == 0 || mode > bus::STOPPED {
+                return 0;
+            }
+            ((mode as u32) << 8 | seconds as u32, SLOW_BUS_PAYLOAD)
         }
     };
     let opcode = c.opcode();
@@ -202,6 +219,7 @@ impl CommandParser {
             OP_PD_THRESH => PD_THRESH_PAYLOAD,
             OP_PING => 0,
             OP_LEVER_THRESH => LEVER_THRESH_PAYLOAD,
+            OP_SLOW_BUS => SLOW_BUS_PAYLOAD,
             _ => return reject(Reject::UnknownOpcode),
         };
         if self.len as usize != 2 + payload {
@@ -220,6 +238,13 @@ impl CommandParser {
             // No pad bit: every one of the 30 bits is a value's (§8.7).
             let cmd = Command::LeverThresh { threshold: (bits >> 15) as u16, hysteresis: (bits & LEVER_BITS) as u16 };
             return Verdict::Accepted { cmd, check };
+        }
+        if opcode == OP_SLOW_BUS {
+            let (mode, seconds) = ((bits >> 8) as u8, bits as u8); // ten bits: mode 0-3
+            if mode == 0 {
+                return reject(Reject::BadCheck);
+            }
+            return Verdict::Accepted { cmd: Command::SlowBus { mode, seconds }, check };
         }
         if bits >> 24 != 0 {
             return reject(Reject::BadCheck); // the pad bit

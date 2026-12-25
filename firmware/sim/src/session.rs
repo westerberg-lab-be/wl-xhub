@@ -23,7 +23,7 @@ use std::collections::{HashSet, VecDeque};
 
 use xmultitap_core::battery::{Battery, BatteryReport, PROVISIONAL};
 use xmultitap_core::fir::{Decimator, R};
-use xmultitap_core::hub::{Housekeeping, Hub, PD_NOT_IN_FORCE, PD_THRESH_DEFAULT};
+use xmultitap_core::hub::{Housekeeping, Hub, PD_NOT_IN_FORCE, PD_THRESH_DEFAULT, SlowBus};
 use xmultitap_core::link_state::{LinkState, Watch, WatchAction};
 use xmultitap_core::sample::{Reason, Sample, to_wire};
 use xmultitap_core::unit::UnitBlock;
@@ -31,7 +31,7 @@ use xmultitap_link::command::Command;
 use xmultitap_link::consts::{FRAME_MAX, IDLE, N_CH, NOT_MEASURED};
 use xmultitap_link::digital::{BoothRaw, Input, LeverThresh, read_inputs};
 use xmultitap_link::frame::{DataFrame, FrameError, Layout, decode_frame};
-use xmultitap_link::slow::{Ack, LeverThreshold, Threshold};
+use xmultitap_link::slow::{self, Ack, Climate, LeverThreshold, Switch, Threshold};
 
 use crate::SplitMix;
 use crate::board::{BYTE_NS, FRAME_NS, Faults, SimBoard};
@@ -86,10 +86,26 @@ impl TickInput {
                 pd_in_force: [PD_NOT_IN_FORCE; 2],
                 phantom_100ua: [48, 48],
                 usb: false,
+                climate: CLIMATE,
             },
         }
     }
 }
+
+/// The booth: 22.1 degC, 44.8 %RH, the door closed, the spare switch open.
+const CLIMATE: Climate = Climate {
+    bus_mode: slow::bus::NORMAL,
+    bus_seconds: 0,
+    temp_centic: 2211,
+    rh_centipct: 4483,
+    air_count: 12,
+    air_age_s: 0,
+    air_reasons: [0; 2],
+    switches: [
+        Switch { state: slow::switch::CLOSED, reason: 0, openings: 3, count: 240 },
+        Switch { state: slow::switch::OPEN, reason: 0, openings: 1, count: 120 },
+    ],
+};
 
 /// One tick that reached the hub.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -106,6 +122,7 @@ pub struct Delivered {
     pub ack: Ack,
     pub thresholds: [Threshold; 2],
     pub lever: LeverThreshold,
+    pub slow_bus: SlowBus,
     pub state: LinkState,
     /// The board tick whose chunk closed the command that took effect at this tick, if one did
     /// (the ack's accepted count moved).
@@ -292,6 +309,7 @@ impl Rig {
             ack: self.hub.ack(),
             thresholds: self.hub.thresholds(),
             lever: self.hub.lever(),
+            slow_bus: self.hub.slow_bus(),
             state: self.hub.state(),
             accepted_from: None,
         };
@@ -641,6 +659,7 @@ impl Sensors {
             ambient: (3, 0x1_2345, 4),
             phantom_100ua: phantom,
             usb: false,
+            climate: CLIMATE,
         };
         i
     }
@@ -911,7 +930,7 @@ fn record_sent(rig: &Rig, cmds: &mut Commands, report: &mut SessionReport) {
                 report.lever_transmissions += 1;
                 cmds.lever_sent.insert((threshold, hysteresis));
             }
-            Command::Ping => {}
+            Command::SlowBus { .. } | Command::Ping => {}
         }
     }
     cmds.seen = rig.board.transmissions().len();
@@ -935,6 +954,7 @@ fn check_acceptance(d: &Delivered, rig: &Rig, cmds: &mut Commands, report: &mut 
             Command::LeverThresh { threshold, hysteresis } => {
                 (d.lever.threshold, d.lever.hysteresis, d.lever.default) == (threshold, hysteresis, false)
             }
+            Command::SlowBus { mode, seconds } => (d.slow_bus.mode, d.slow_bus.seconds) == (mode, seconds),
             Command::Ping => true,
         };
     if as_sent {

@@ -185,7 +185,7 @@ def analyze(path, fault: str | None = None, marks=()) -> bench.Outcome:
                             + ", ".join(f"{n}:{i}" for n, i in sorted(purpose)))
     trips = 0
     for c in run.recording.commands:
-        v = linkref.judge_command(bytes(c["chunks"]), version="1.2")
+        v = linkref.judge_command(bytes(c["chunks"]), version="1.3")
         if v.get("op") != "LEVER_THRESH":
             continue
         trips += 1

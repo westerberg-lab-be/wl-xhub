@@ -64,7 +64,7 @@ def plot(board: str, out: Path, path: Path | None = None) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("board", choices=["hub", "amb", "standin"])
+    ap.add_argument("board", choices=["hub", "amb", "air", "standin"])
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     for name in plot(a.board, a.out):

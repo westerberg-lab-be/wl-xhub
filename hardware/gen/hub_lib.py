@@ -246,8 +246,26 @@ OPT4001 = Part(
     right=(_n("8", "SDA", BI), _n("5", "SCL", IN), _n("7", "INT", BI), _n("6", "NC", NC)),
 )
 
+# --- TI TLA2024, SBAS846 (November 2017), RUG (X2QFN-10), "Pin Functions" p.3.
+TLA2024 = Part(
+    "TLA2024", "U", f"{LIB}:RUG0010A",
+    "12-bit delta-sigma converter, 4 inputs, I2C, own reference and gain (X2QFN-10)", "TI SBAS846 p.3",
+    left=(_n("8", "VDD", PI), _n("4", "AIN0", IN), _n("5", "AIN1", IN), _n("6", "AIN2", IN), _n("7", "AIN3", IN),
+          _n("3", "GND", PI)),
+    right=(_n("9", "SDA", BI), _n("10", "SCL", IN), None, _n("1", "ADDR", IN), None, _n("2", "NC", NC)),
+)
+
+# --- TI HDC3120, SNAS758A (February 2025, revised June 2025), DEF (WSON-8), "Pin Functions" p.5.
+HDC3120 = Part(
+    "HDC3120", "U", f"{LIB}:DEF0008A",
+    "Humidity and temperature sensor, two outputs that are shares of its supply (WSON-8)", "TI SNAS758A p.5",
+    left=(_n("5", "VDD", PI), _n("6", "RESET_EN", IN), _n("7", "HEAT_EN", IN), _n("2", "GND", PI), _n("3", "GND", PI)),
+    right=(_n("1", "RH", OUT), _n("4", "TEMP", OUT), None, _n("8", "GND", PI), _n("9", "EP", PAS)),
+)
+
 PARTS = (ADS8588S, TPS65131, TPS7A4901, TPS7A3001, TLV3502, TLV9024, AFBR_1624Z, AFBR_2624Z, HFBR_1414TZ, HFBR_2412TZ, IRLML0030,
-         OPA2197, THAT1512, INA181, TPS2553, ESD2CAN24, OPT4001)
+         OPA2197, THAT1512, INA181, TPS2553, ESD2CAN24, OPT4001,
+         TLA2024, HDC3120)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -617,6 +635,69 @@ def asnp_footprint_text() -> str:
         *_smd_pads((ASNP_GAP + ASNP_PAD[0]) / 2, ASNP_PAD), "\t(embedded_fonts no)", ")", ""])
 
 
+# TI's RUG0010A (X2QFN-10, the TLA2024), "Land pattern example" 4231745/B (03/2026; SBAS846's own package pages): two
+# columns 1.35 mm apart, 0.55 mm long pads at 0.5 mm, the corner four 0.25 mm wide and the middle four 0.2; pins 5
+# and 10 at the ends, 0.3 x 0.6 mm, 1.8 mm apart. The stencil example's openings are the pads. Body 1.5 x 2.0 mm.
+def rug_pads() -> dict[str, tuple[float, float, float, float]]:
+    """pin -> (x, y, width, height)"""
+    out = {"5": (0.0, 0.9, 0.3, 0.6), "10": (0.0, -0.9, 0.3, 0.6)}
+    for i in range(4):
+        y, h = (i - 1.5) * 0.5, 0.25 if i in (0, 3) else 0.2
+        out[str(i + 1)], out[str(9 - i)] = (-0.675, y, 0.55, h), (0.675, y, 0.55, h)
+    return out
+
+
+# TI's DEF0008A-C01 (WSON-8, the HDC3120), "Example board layout" SNAS758A p.37: 0.6 x 0.25 mm pads at 0.5 mm, columns
+# 2.3 mm apart, the thermal pad 1.2 x 1.9 mm; the stencil's opening there 1.13 x 1.71 mm (p.38). Body 2.5 x 2.5 mm.
+def def_pads() -> dict[str, tuple[float, float, float, float]]:
+    out = {"9": (0.0, 0.0, 1.2, 1.9)}
+    for i in range(4):
+        y = (i - 1.5) * 0.5
+        out[str(i + 1)], out[str(8 - i)] = (-1.15, y, 0.6, 0.25), (1.15, y, 0.6, 0.25)
+    return out
+
+
+DEF_PASTE = (1.13, 1.71)
+
+
+def _leadless(name: str, descr: str, tags: str, pads: dict, body: tuple, paste: dict | None = None) -> str:
+    """A leadless part's footprint: its pads, the body on F.Fab with pin 1's corner cut, and pin 1's dot on the silkscreen."""
+    bx, by = body[0] / 2, body[1] / 2
+    cx = max(bx, *(abs(x) + w / 2 for x, _, w, _ in pads.values())) + 0.25
+    cy = max(by, *(abs(y) + h / 2 for _, y, _, h in pads.values())) + 0.25
+    out = []
+    for num, (x, y, w, h) in sorted(pads.items(), key=lambda p: int(p[0])):
+        own = (paste or {}).get(num)
+        layers = '"F.Cu" "F.Mask"' + ("" if own else ' "F.Paste"')
+        out.append(f'\t(pad "{num}" smd roundrect\n\t\t(at {_fmt(x)} {_fmt(y)})\n\t\t(size {_fmt(w)} {_fmt(h)})\n'
+                   f"\t\t(layers {layers})\n\t\t(roundrect_rratio {_fmt(0.05 / min(w, h))})\n\t)")
+        if own:
+            out.append(f'\t(pad "" smd rect\n\t\t(at {_fmt(x)} {_fmt(y)})\n\t\t(size {_fmt(own[0])} {_fmt(own[1])})\n'
+                       '\t\t(layers "F.Paste")\n\t)')
+    c = 0.4
+    fab = "\n".join(
+        f'\t(fp_line\n\t\t(start {_fmt(a[0])} {_fmt(a[1])})\n\t\t(end {_fmt(b[0])} {_fmt(b[1])})\n'
+        '\t\t(stroke\n\t\t\t(width 0.1)\n\t\t\t(type solid)\n\t\t)\n\t\t(layer "F.Fab")\n\t)'
+        for ring in [((-bx + c, -by), (bx, -by), (bx, by), (-bx, by), (-bx, -by + c), (-bx + c, -by))]
+        for a, b in zip(ring, ring[1:]))
+    dot = (-cx + 0.1, -cy - 0.25)
+    return "\n".join([
+        *_head(name, descr, tags, "smd", -cy - 1.0, cy + 1.0), fab, _rect(-cx, -cy, cx, cy, "F.CrtYd", 0.05),
+        f"\t(fp_circle\n\t\t(center {_fmt(dot[0])} {_fmt(dot[1])})\n\t\t(end {_fmt(dot[0] + 0.1)} {_fmt(dot[1])})\n"
+        '\t\t(stroke\n\t\t\t(width 0.1)\n\t\t\t(type solid)\n\t\t)\n\t\t(fill yes)\n\t\t(layer "F.SilkS")\n\t)',
+        *out, "\t(embedded_fonts no)", ")", ""])
+
+
+def rug_footprint_text() -> str:
+    return _leadless("RUG0010A", "TI RUG0010A (X2QFN-10, 1.5 x 2.0 mm, 0.5 mm), the land pattern example 4231745/B of SBAS846",
+                     "X2QFN RUG TLA2024", rug_pads(), (1.5, 2.0))
+
+
+def def_footprint_text() -> str:
+    return _leadless("DEF0008A", "TI DEF0008A-C01 (WSON-8, 2.5 x 2.5 mm, 0.5 mm, open cavity), the example board layout of SNAS758A p.37",
+                     "WSON DEF HDC3120", def_pads(), (2.5, 2.5), {"9": DEF_PASTE})
+
+
 # Each footprint written here: file name -> text.
 def footprints() -> dict[str, str]:
     out = {"HFBR_ST.kicad_mod": hfbr_footprint_text(), "DTS0008A.kicad_mod": dts_footprint_text(),
@@ -624,7 +705,8 @@ def footprints() -> dict[str, str]:
            "C_0402_1005Metric_RPiWide.kicad_mod": rpi_cap_footprint_text(),
            "L_Abracon_AOTA-B201610.kicad_mod": rpi_inductor_footprint_text(),
            "L_Bourns_SRP3212A.kicad_mod": srp3212a_footprint_text(),
-           "C_Wurth_WCAP-ASNP_6.3x5.5.kicad_mod": asnp_footprint_text()}
+           "C_Wurth_WCAP-ASNP_6.3x5.5.kicad_mod": asnp_footprint_text(),
+           "RUG0010A.kicad_mod": rug_footprint_text(), "DEF0008A.kicad_mod": def_footprint_text()}
     out.update({f"{name}.kicad_mod": ep_vias_footprint_text(name) for name in EP_VIAS})
     return out
 

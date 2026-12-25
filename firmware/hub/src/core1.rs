@@ -1,17 +1,23 @@
-//! Core 1's loop, one pass at a time: the guard on core 0, the threshold DAC, the ambient sensor and
-//! the housekeeping. `main.rs` gives it the chip ([`Chip`]) and calls [`Core1::pass`] for ever;
+//! Core 1's loop, one pass at a time: the guard on core 0, the threshold DAC, the ambient sensor,
+//! the booth's air, door and spare switch, and the housekeeping. `main.rs` gives it the chip ([`Chip`]) and calls [`Core1::pass`] for ever;
 //! `tests/cores.rs` runs it against a simulated chip and simulated parts on the bus.
 //!
 //! A pass makes at most one transfer on the bus, so it is short whatever the bus does: core 1 looks at
-//! the tick ring again before it can wrap, and the watchdog is fed. A bus that stays stuck costs channel 7,
-//! and a threshold not yet set stays reported as not in force; nothing else waits on it.
+//! the tick ring again before it can wrap, and the watchdog is fed. The ambient board's converters come last, and only
+//! where their transfer must end before the ambient sensor's next turn, whose timing they never move. A bus
+//! that stays stuck costs channel 7 and the booth's slow words, and a threshold not yet set stays reported as not in force; nothing else waits on it.
+//!
+//! SLOW_BUS quiets the bus for the noise test (§8.5, §13): the ambient sensor alone, or no transfer at all,
+//! the DAC's checks included; a threshold set meanwhile waits. It ends by itself.
 
 use xmultitap_core::ambient::{DEFAULT_CONVERSION_FIELD, conversion_time_ns};
 use xmultitap_core::battery::{Battery, PROVISIONAL};
 use xmultitap_core::link_state::{FRAME_NS, Watch, WatchAction};
+use xmultitap_link::slow::bus::{NORMAL, STOPPED};
 
 use crate::TICK_N;
 use crate::bus::{self, Bus, Lines};
+use crate::climate::{Booth, Quiet};
 use crate::dac::ThresholdDac;
 use crate::house;
 use crate::light::Light;
@@ -27,6 +33,10 @@ const _: () = assert!(
     bus::LIMIT_NS + REST_OF_PASS_NS < (TICK_N as u64 - 1) * FRAME_NS,
     "the tick ring must not wrap within a pass"
 );
+
+/// A converter's turn begins at least this long before the ambient sensor's next: the longest a transfer may
+/// take, and the rest of a pass.
+const BEFORE_LIGHT_NS: u64 = bus::LIMIT_NS + REST_OF_PASS_NS;
 
 /// The chip's own ADC readings, 12-bit codes, and USB power.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -59,6 +69,8 @@ pub struct Core1 {
     bus: Bus,
     dac: ThresholdDac,
     light: Light,
+    booth: Booth,
+    quiet: Quiet,
     next_house: u64,
     next_light: u64,
 }
@@ -75,6 +87,8 @@ impl Core1 {
             bus: Bus::new(),
             dac: ThresholdDac::new(),
             light: Light::new(),
+            booth: Booth::new(),
+            quiet: Quiet::new(),
             next_house: 0,
             next_light: 0,
         }
@@ -101,8 +115,16 @@ impl Core1 {
             return; // the watchdog resets the hub
         }
 
-        // One transfer at most: the thresholds first, then the ambient sensor once a conversion period.
-        if self.dac.turn(now, cross.thresholds(), &mut self.bus, chip) {
+        let quiet = self.quiet.at(now, cross.slow_bus());
+        if quiet.0 != NORMAL {
+            self.booth.quieted();
+        }
+
+        // One transfer at most: the thresholds first, then the ambient sensor once a conversion period, then
+        // the converters in the time between its turns.
+        if quiet.0 == STOPPED {
+            // None.
+        } else if quiet.0 == NORMAL && self.dac.turn(now, cross.thresholds(), &mut self.bus, chip) {
             if self.shared.pd_in_force != self.dac.in_force() {
                 self.shared.pd_in_force = self.dac.in_force();
                 cross.shared.write(self.shared.to_words());
@@ -115,6 +137,9 @@ impl Core1 {
                 self.shared.ambient_count = self.shared.ambient_count.wrapping_add(1);
                 cross.shared.write(self.shared.to_words());
             }
+        } else if quiet.0 == NORMAL && now + BEFORE_LIGHT_NS <= self.next_light {
+            let fault = chip.ambient_supply_fault();
+            self.booth.turn(now, fault, &mut self.bus, chip);
         }
 
         // The chip's ADC and USB power, every millisecond.
@@ -129,6 +154,7 @@ impl Core1 {
             self.shared.usb = h.usb;
             let supplying = house::supplying(bay_mv.map(|v| v.unwrap_or(0)));
             self.shared.battery = self.battery.update(bay_mv, supplying, h.usb);
+            self.shared.climate = self.booth.read(now, quiet);
             cross.shared.write(self.shared.to_words());
         }
     }

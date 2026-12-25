@@ -1,5 +1,5 @@
 //! The command chunks (§8.5, §8.7): the encoder, and the hub's parser that judges a command on
-//! the idle chunk closing it and discards any that are broken; format v1.2, with LEVER_THRESH
+//! the idle chunk closing it and discards any that are broken; format v1.3, with LEVER_THRESH
 //! (opcode 3). The golden `command` and `command_stream` cases are checked in `tests/frame.rs`
 //! with the rest of the golden file.
 
@@ -146,11 +146,38 @@ fn test_a_command_needs_idle_before_it() {
 }
 
 #[test]
+fn test_slow_bus_every_mode_and_time_round_trips_and_mode_0_is_refused() {
+    for mode in 0..=255u8 {
+        for seconds in 0..=255u8 {
+            let c = Command::SlowBus { mode, seconds };
+            let mut out = [0u8; 8];
+            let n = encode_command(c, &mut out);
+            if !(1..=3).contains(&mode) {
+                assert_eq!((n, out), (0, [0; 8]), "mode {mode}");
+                continue;
+            }
+            assert_eq!(n, 4);
+            let mut p = CommandParser::new();
+            let run = [&[0][..], &out[..n], &[0]].concat();
+            assert_eq!(feed(&mut p, &run), vec![Verdict::Accepted { cmd: c, check: out[3] & 0x1F }]);
+        }
+    }
+    // §8.5, by hand: stopped for 90 s.
+    let mut out = [0u8; 8];
+    assert_eq!(encode_command(Command::SlowBus { mode: 3, seconds: 90 }, &mut out), 4);
+    assert_eq!(out[..4], [0x24, 0x3A, 0x3A, 0x38]);
+    assert_eq!(rejected(&flagged(&[4, 0, 5, 9])), Reject::BadCheck, "mode 0, its check right");
+    assert_eq!(rejected(&flagged(&[4, 26, 26, 25])), Reject::BadCheck);
+    assert_eq!(rejected(&flagged(&[4, 26, 30])), Reject::BadLength);
+    assert_eq!(rejected(&flagged(&[4, 0, 26, 26, 24])), Reject::BadLength);
+}
+
+#[test]
 fn test_rejections_in_order() {
-    // Unknown opcodes: 0 and 4-31 (3 is LEVER_THRESH in v1.2), with a run of PING's length and of
+    // Unknown opcodes: 0 and 5-31 (4 is SLOW_BUS in v1.3), with a run of PING's length and of
     // PD_THRESH's, and checks that would be right. The opcode is judged first, so no length or
     // check is reached.
-    for op in [0u8].into_iter().chain(4..32) {
+    for op in [0u8].into_iter().chain(5..32) {
         assert_eq!(rejected(&flagged(&[op, op])), Reject::UnknownOpcode, "opcode {op}");
         let payload = [1u8, 2, 3, 4, 5];
         let check = (op + payload.iter().sum::<u8>()) % 32;
@@ -234,7 +261,7 @@ fn test_no_single_bit_error_in_a_command_applies_a_different_threshold() {
                     }
                     Verdict::Accepted { cmd: Command::Ping, .. } | Verdict::Rejected { .. } => {}
                     // Opcode 1 flipped to 3 has PD_THRESH's 5 payload chunks, not 6: bad length.
-                    Verdict::Accepted { cmd: cmd @ Command::LeverThresh { .. }, .. } => {
+                    Verdict::Accepted { cmd: cmd @ (Command::LeverThresh { .. } | Command::SlowBus { .. }), .. } => {
                         panic!("chunk {k}, bit {bit}: {cmd:?}")
                     }
                 }
@@ -261,6 +288,7 @@ fn test_a_break_discards() {
         Command::PdThresh { pd1: 4095, pd2: 0 },
         Command::Ping,
         Command::LeverThresh { threshold: 16384, hysteresis: 1638 },
+        Command::SlowBus { mode: 3, seconds: 90 },
     ] {
         let run = chunks(c);
         // A break after chunk `at`: before the first, between any two, and after the last

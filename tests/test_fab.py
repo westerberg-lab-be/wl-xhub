@@ -15,7 +15,7 @@ import export_fab  # noqa: E402
 import gen_fab  # noqa: E402
 
 PARTS_MD = ROOT / "docs" / "hardware" / "parts.md"
-COPPER = {"hub": 6, "amb": 2, "standin": 2}
+COPPER = {"hub": 6, "amb": 2, "air": 2, "standin": 2}
 
 
 def _bom(board):

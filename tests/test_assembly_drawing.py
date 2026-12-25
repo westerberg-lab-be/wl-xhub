@@ -66,3 +66,29 @@ def test_each_direction_is_marked_and_each_bipolar_part_says_so(drawn):
     assert {r for r, p in items.items() if p.bipolar} == {"C707", "C708", "C709", "C720", "C721", "C722"}
     assert not any(p.pin1 for p in items.values() if p.bipolar)
     assert {r for r, p in items.items() if p.mark == "+"} == {"C105", "C106"}
+
+
+@pytest.mark.parametrize("name", sorted(ad.SMALL))
+def test_the_small_boards_drawing(name):
+    """One sheet each: the committed drawing is the board's, and every part is lettered once, legible, off every
+    other's letters, on the sheet and clear of the notes, with its mark on pad 1."""
+    from test_layout import board
+    assert ad.out_path(name).read_bytes() == ad.build(name), "run hardware/gen/assembly_drawing.py"
+    items, outline, holes = ad.parts(name)
+    fps = board(name)["fps"]
+    assert {p.ref for p in items} == {r for r in fps if not re.match(r"(TP|NT|FID|H)\d", r)}
+    assert len(holes) == sum(r.startswith("H") for r in fps) and holes
+    k = ad.SMALL[name].scale
+    boxes = sorted(ad.small_sheet(name, items, outline, holes)[1].items())
+    assert [r for r, _ in boxes] == sorted(p.ref for p in items)
+    for i, (r, a) in enumerate(boxes):
+        assert 10 < a[0] and a[2] < ad.NOTES_X - 5 and 20 < a[1] and a[3] < ad.PAGE[1] - 8, f"{r} off the sheet: {a}"
+        for q, b in boxes[i + 1:]:
+            assert not (a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]), f"{r} meets {q}"
+    for p in items:
+        assert p.label[2] * k * ad.PT >= LETTER_PT, p.ref
+        if p.ref[0] in "DUJ":
+            at = ((p.pin1[0] + p.pin1[2]) / 2, (p.pin1[1] + p.pin1[3]) / 2)
+            first = next(q for q in fps[p.ref]["pads"] if q["num"] == "1")
+            assert at == pytest.approx((first["x"], first["y"]), abs=1e-3), f"{p.ref}: the mark is not on pad 1"
+    assert {p.ref for p in items if p.dnp} == ({"R121", "R122"} if name == "amb" else set())
