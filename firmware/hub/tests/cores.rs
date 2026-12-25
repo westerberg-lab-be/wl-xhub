@@ -5,7 +5,7 @@
 
 mod sim;
 
-use sim::{FRAME_NS, Sim, World, gpio};
+use sim::{Converter, FRAME_NS, Sim, World, gpio};
 use xmultitap_core::hub::Hub;
 use xmultitap_core::unit::UnitBlock;
 use xmultitap_fw::bus::Lines;
@@ -727,31 +727,38 @@ fn a_converter_that_jams_the_bus_costs_its_own_values_and_not_the_light() {
     }
 }
 
+/// The door's converter (0) or the other (1).
+fn part(s: &mut Sim, which: usize) -> &mut Converter {
+    [&mut s.chip1.parts.door, &mut s.chip1.parts.air].into_iter().nth(which).unwrap()
+}
+
 #[test]
 fn a_converter_that_goes_on_jamming_is_tried_ever_less_and_a_good_reading_starts_again() {
     assert_eq!([0, 1, 2, 3, 4, 5, 6, 7, 255].map(pause_ns), [1, 2, 4, 8, 16, 32, 60, 60, 60].map(|s| s * 1_000 * MS));
-    let mut s = climate_sim(8_500);
-    s.chip1.parts.air.jams_ns = 3 * MS;
-    let near = |tries: &[u64], want: &[u64]| {
-        assert_eq!(tries.len(), want.len(), "{tries:?}");
-        assert!(tries.iter().zip(want).all(|(t, w)| t.abs_diff(w * MS) < 40 * MS), "{tries:?}");
-    };
-    s.run(3_100 * MS);
-    near(&s.chip1.parts.air.addressed_at, &[0, 1_000, 3_000]);
-    // What each try costs the light: one stretch, each under 30 ms.
-    let lost: Vec<u64> = s.frames().iter().filter(|f| f.t > 40 * MS && f.data.channels[7] == NOT_MEASURED).map(|f| f.t).collect();
-    let stretches: Vec<(u64, u64)> = lost.chunk_by(|a, b| b - a <= FRAME_NS + 1_000).map(|c| (c[0], c[c.len() - 1] - c[0])).collect();
-    println!("the light lost: {stretches:?}");
-    assert!(stretches.len() <= 2 && stretches.iter().all(|&(_, long)| long < 30 * MS), "{stretches:?}");
-    s.chip1.parts.air.jams_ns = 0;
-    s.run(7_250 * MS);
-    assert_eq!(states(&s), (1, 2, 0), "read again at the next try");
-    s.chip1.parts.air.jams_ns = 3 * MS;
-    let n = s.chip1.parts.air.addressed_at.len();
-    s.run(8_450 * MS);
-    let again = &s.chip1.parts.air.addressed_at[n..];
-    assert_eq!(again.len(), 2, "{again:?}");
-    assert!((again[1] - again[0]).abs_diff(1_000 * MS) < 40 * MS, "a second again: {again:?}");
+    for which in [0, 1] {
+        let mut s = climate_sim(8_500);
+        part(&mut s, which).jams_ns = 3 * MS;
+        let near = |tries: &[u64], want: &[u64]| {
+            assert_eq!(tries.len(), want.len(), "{tries:?}");
+            assert!(tries.iter().zip(want).all(|(t, w)| t.abs_diff(w * MS) < 40 * MS), "{tries:?}");
+        };
+        s.run(3_100 * MS);
+        near(&part(&mut s, which).addressed_at, &[0, 1_000, 3_000]);
+        // What each try costs the light: one stretch, each under 30 ms.
+        let lost: Vec<u64> = s.frames().iter().filter(|f| f.t > 40 * MS && f.data.channels[7] == NOT_MEASURED).map(|f| f.t).collect();
+        let stretches: Vec<(u64, u64)> = lost.chunk_by(|a, b| b - a <= FRAME_NS + 1_000).map(|c| (c[0], c[c.len() - 1] - c[0])).collect();
+        println!("the light lost: {stretches:?}");
+        assert!(stretches.len() <= 2 && stretches.iter().all(|&(_, long)| long < 30 * MS), "{stretches:?}");
+        part(&mut s, which).jams_ns = 0;
+        s.run(7_250 * MS);
+        assert_eq!(states(&s), (1, 2, 0), "read again at the next try");
+        part(&mut s, which).jams_ns = 3 * MS;
+        let n = part(&mut s, which).addressed_at.len();
+        s.run(8_450 * MS);
+        let again = &part(&mut s, which).addressed_at[n..];
+        assert_eq!(again.len(), 2, "{again:?}");
+        assert!((again[1] - again[0]).abs_diff(1_000 * MS) < 40 * MS, "a second again: {again:?}");
+    }
 }
 
 #[test]

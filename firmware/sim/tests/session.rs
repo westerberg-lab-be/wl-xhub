@@ -693,6 +693,36 @@ fn test_a_link_that_comes_back_carries_nothing_read_before_it_went() {
 }
 
 #[test]
+fn test_a_reader_can_tell_a_link_drop_by_five_unanswered_ticks() {
+    // §8.7: four ticks lost or fewer and the round is still of one moment; five and it is taken anew,
+    // after at least as many ticks with no frame.
+    for lost in 1..=8u64 {
+        let mut f = Feed::new(UnitBlock::DEFAULT);
+        f.up();
+        while f.tick(IDLE_CHUNK).unwrap().counter != 18 {}
+        let mut now = f.input.hk.climate;
+        now.temp_centic = 2_345;
+        assert_ne!(now, f.input.hk.climate);
+        f.input.hk.climate = now;
+        f.lose(lost);
+        let refused = (0..100).position(|_| {
+            let Some(fr) = f.tick(IDLE_CHUNK) else { return false };
+            assert!(fr.counter < 29);
+            true
+        });
+        let unanswered = lost + refused.expect("up again") as u64;
+        let slow = loop {
+            let fr = f.tick(IDLE_CHUNK).unwrap();
+            if fr.counter == 29 {
+                break fr.slow;
+            }
+        };
+        assert_eq!(slow == 2_345, lost >= 5, "{lost} lost");
+        assert_eq!(unanswered >= 5, lost >= 5, "{lost} lost, {unanswered} unanswered");
+    }
+}
+
+#[test]
 fn test_slow_bus_is_taken_from_the_link_and_not_kept_in_force() {
     let mut rig = Rig::new(UnitBlock::DEFAULT, 5, Faults::none());
     for _ in 0..200 {

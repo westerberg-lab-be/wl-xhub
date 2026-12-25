@@ -620,7 +620,7 @@ without its supply, so only this step shows what that cut reads.
 - *Good:* edges under 300 ns [sheet]; about 0.12 µs [calc]. Low levels at the converters under 0.3 of the supply. The record (`slow.py`, sub-slots 29 to 35;
   design §8.7 gives the bits) names each state: the low byte of 33 (door) and 34 (spare) is `0x01` closed, `0x02` open, `0x03` pulled, `0x04` joined;
   29 and 30 are 0.01 °C and 0.01 %RH and agree with 5.15's meter within 0.3 °C and 0.3 %RH [calc]. The air lead pulled: 29 and 30 `0x8000`, 32 `0x0011` (reason 1).
-  With 5.15's spare lead, one wire cut at a time: 32 `0x0088` for the ground and the temperature, `0x0022` for the humidity; the supply must give one of the two; 29 and 30 `0x8000` each time. The whole cable:
+  With 5.15's spare lead, one wire cut at a time: 32 `0x0088` for the temperature, `0x0022` for the humidity; the ground and the supply must give `0x0088`, `0x0022` or `0x0011`; 29 and 30 `0x8000` each time. The whole cable:
   33 and 34 `0x..1F` as well. A pulled lead is never open, closed or a temperature. The light goes on but for the whole cable.
 - *If not:* slow edges: more capacitance than assumed (parts.md, "The bus").
 

@@ -297,7 +297,7 @@ phantom feed and its sense").
   of that supply outside **9 to 91 %**, because the sensor's own scale puts 0 %RH at 10 % and 100 %RH at 90 %, so real air never leaves
   that band; or the temperature outside **0 to 50 °C [call]**, a share outside 0.306 to 0.534 (ARITH), which has a reason of its own (8). The bands
   are what tells a cut wire from air (ARITH, [parts.md](../../hardware/parts.md)): with the ground wire cut the temperature reads 0.69 of the supply or
-  more, and with its own wire cut 0.94; both are reason 8. The humidity's wire cut, or the supply out of its band, is reason 2. The plug out, the
+  more, and with its own wire cut 0.94; both are reason 8, but the ground's can also be 2 or 1, by the humidity, which is then not fixed. The humidity's wire cut, or the supply out of its band, is reason 2. The plug out, the
   temperature near the supply (over 85 % **[call]**) and the humidity near ground (under 5 %) at once, is reason 1. **With the supply wire cut the temperature can look normal**,
   and only the humidity can give it away: about 4.5 % by TI's typical figures, which nothing guarantees, so the limit stands as far off as real
   air allows and bring-up 5.15, which cuts that wire, must pass before the board is used.
@@ -738,7 +738,8 @@ where they are more exact than the text above, they govern.
   In v1.3 sub-slots 18 and 29–35 of one round are of one moment, the one 18 goes out at. A count that has not moved for
   **three of its periods** (door 150 ms, spare 300 ms, air 3 s) marks a stale value; a healthy hub's readings come a little over one period apart. **After
   a link drop** the hub takes the climate, and the light's pair 14 and 15, anew in its first frame, though the sub-slots run on from where they
-  stopped; so a reader drops the words it held and uses a pair or this group once all of it has come since. The flags and reasons of 19–21 and
+  stopped. **The frames do not say so: the counter runs on unbroken.** The board sees it as **five or more ticks in a row with no good frame**; its reader then
+  drops the words it held, and uses a pair or this group once all of it has come since. After four or fewer the hub has kept the round's moment. The flags and reasons of 19–21 and
   26–28 are what their row says, everything since they were last sent, a drop included.
 - **The threshold read-back is the board's job.** The board compares sub-slots 11–12 with the
   PD_THRESH it last sent, **bit 15 included**, and watches the accepted-command count in sub-slot
@@ -959,8 +960,8 @@ the power being the fills (Task 15d).
 | Hub dead or data fiber pulled | nothing | all 9 −5.0 V (board hardware, ≤ 5 ms); PD edge fibers dark = no light |
 | Ambient sensor absent, failing, or stale | `0x8000` on ch 7, reason code | AMB ≤ −4.90 V |
 | Ambient board absent or of revision A, or one of its converters silent, or the air sensor unplugged | the booth words it feeds not measured, reason 1; the light and the link go on | slow words 29–35 |
-| A converter holding the slow bus, the bus stuck, the ambient cable's supply tripped, the air sensor's humidity wire cut or its supply out of band | the same, reason 2; a converter that sticks the bus is tried again after 1, 2, 4 … 32 s, then once a minute, and from 1 s again after a good reading. **Each such try can cost the light channel 13 to 25 ms of "not measured"** (in simulation, the line held for 3 ms) | slow words 29–35 |
-| Air sensor's ground or temperature wire cut, or any temperature outside 0 to 50 °C | temperature and humidity not measured, reason 8 (§5.5) | slow words 29–32 |
+| A converter holding the slow bus, the bus stuck, the ambient cable's supply tripped, the air sensor's humidity wire cut or its supply out of band | the same, reason 2 (a cut supply wire can also give 8 or 1, §5.5); a converter that sticks the bus is tried again after 1, 2, 4 … 32 s, then once a minute, and from 1 s again after a good reading. **Each such try can cost the light channel 13 to 25 ms of "not measured"** (in simulation, the line held for 3 ms) | slow words 29–35 |
+| Air sensor's ground or temperature wire cut, or any temperature outside 0 to 50 °C | temperature and humidity not measured, reason 8 (with the ground wire cut also 2 or 1, by the humidity; §5.5) | slow words 29–32 |
 | Door's lead cut or shorted | the door's word says so: neither open nor closed | slow word 33 |
 | Slow bus quieted by SLOW_BUS (§8.5) | the booth words not measured, reason 7; stopped, the light goes stale (reason 3); it ends by itself | slow word 18 |
 | Mic absent (phantom current low) | `0x8000` on that mic, reason code | that mic ≤ −4.90 V |

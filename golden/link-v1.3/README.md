@@ -276,7 +276,10 @@ slow bus quieted by SLOW_BUS, 8 a temperature outside 0 to 50 °C, which is a cu
 "shorted" and "not known" are neither open nor closed. The door is read 20 times a second, the spare switch
 10, the air once; the words go out every 1.28 ms, all eight of one moment. A count that has not moved for
 three of its periods (door 150 ms, spare 300 ms, air 3 s) marks a stale value: a healthy hub's readings come
-a little over one period apart. After a link drop, use these words once all eight have come since.
+a little over one period apart. After a link drop the hub takes
+them anew, though the frame counter runs on unbroken: the board sees a drop as five or more ticks in a row
+with no good frame, and then uses these words, and the light's pair 14 and 15, once all of them have come since. After
+four or fewer the hub has kept the round's moment.
 
 Every other bit, and sub-slots 36-63, are zero. Each case's fields fit their bits, so the
 case holds both ways: the hub's layout of the state gives the hex exactly, and the board's reading

@@ -1161,8 +1161,8 @@ it can never heat itself.
   | Fault | Temperature | Humidity | Looks like air? | Reason sent |
   |---|---|---|---|---|
   | all four: the plug out | 94 % | under 3 % | no | 1 |
-  | ground wire cut | 69 % or more | not fixed, likely 60 to 80 % | no | 8 |
-  | supply wire cut | not fixed | not fixed; about 4.5 % by typical figures | **not proven**: see below | 2 by the humidity, 8 by the temperature alone |
+  | ground wire cut | 69 % or more | not fixed, likely 60 to 80 % | no | 8; by the humidity also 2, or 1 with the temperature over 85 % |
+  | supply wire cut | not fixed | not fixed; about 4.5 % by typical figures | **not proven**: see below | 2 by the humidity, 1 with the temperature over 85 % as well, 8 by the temperature alone |
   | temperature wire cut | 94 % | the air's | no | 8 |
   | humidity wire cut | the air's | under 3 % | no | 2 |
   | supply joined to humidity | the air's, or disturbed | 100 % | no | 2 |
