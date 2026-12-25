@@ -141,7 +141,9 @@ VREF = 4.096
 ADC_NOISE = VREF / 2 / math.sqrt(2) / 10 ** (90.5 / 20)  # V rms, SNR 90.5 dB (SBAS363E p.9)
 LINK_LSB = 5.0 / 32768
 DIVIDER = 316 / (78.7 + 316)  # the 0 to 5 V inputs; Thevenin 63.0 kOhm
-INA_G_CELL, INA_G_TC = 1 + 50e3 / 124, 1 + 50e3 / 49.9
+INA_G_CELL, INA_G_TC = 1 + 50e3 / 200, 1 + 50e3 / 49.9
+INA_GBW = 1.5e6  # Hz: 15 kHz at a gain of 100, 1.5 kHz at 1,000 (typical, SBOS632); no limits are given
+CELL_TOP, CELL_ZERO = 2.1, 0.5  # V at a cell's amplifier: where it clips (UNVERIFIED), and at no load
 INA_E, INA_PP = 12.5e-9, 0.25e-6  # V/rtHz at 1 kHz, and Vpp 0.1 to 10 Hz (INA188, SBOS632)
 INA_DRIFT = 0.2e-6  # V/degC, greatest (SBOS632 p.1); the INA826 first drawn has 2
 CELL_N = 50 * 9.80665
@@ -209,6 +211,7 @@ def faults_a() -> dict[str, tuple[float, float, float]]:
 
 # --- Version B: its own battery and an HCNR201 ------------------------------------------------------------------------
 B_FRESH, B_SUPPLY = 3 * 1.65, 3.3  # three alkaline AA, unloaded and new [call]; its regulator
+B_CLAMP = 6.5  # 6.2 V zener, 5 %, behind a fuse (UNVERIFIED)
 B_LEAD = B_RETURN = 49.8  # two of 24.9 Ohm each
 B_WARN, B_CUT = 3.75, 3.45  # V at the battery [call]
 B_ZERO, B_SPAN = 3e-6, 12e-6  # A in the photodiode at 0 V, and for 3.3 V more [call]
@@ -219,17 +222,41 @@ B_LOAD = 2.0 + 2.0 + 0.3  # mA: the clip at 3.1 V (UNVERIFIED), the LED at half 
 B_MAH = 1500.0  # to 1.15 V a cell, UNVERIFIED
 Q_E = 1.602e-19
 BARRIER_B = 0.6e-12 + 0.6e-12  # HCNR201's greatest, and as much for the battery flag's coupler (UNVERIFIED)
+STRAY_B = {"holder and the side's copper": 5e-12, "clip lead beside the other leads": 10e-12, "animal and chair to the hub's leads": 5e-12}  # [call]
 
 
 def faults_b() -> dict[str, tuple[float, float, float]]:
     b, n = BODY, 1e3
+    both, one = b + B_LEAD + B_RETURN, b + B_LEAD
     return {
-        "none": (B_SUPPLY, B_SUPPLY / (b + B_LEAD + B_RETURN) * n, 0.0),
-        "regulator failed, fresh cells": (B_FRESH, B_FRESH / (b + B_LEAD + B_RETURN) * n, 0.0),
+        "none": (B_SUPPLY, B_SUPPLY / both * n, 0.0),
+        "regulator failed, fresh cells": (B_FRESH, B_FRESH / both * n, 0.0),
         "both lead resistors bridged": (B_SUPPLY, B_SUPPLY / (b + B_RETURN) * n, 0.0),
         "battery on a lead itself": (B_FRESH, B_FRESH / (b + B_RETURN) * n, 0.0),
-        "barrier shorted to the hub's ground": (B_SUPPLY, B_SUPPLY / (b + B_LEAD + B_RETURN) * n, B_SUPPLY / (b + B_LEAD) * n),
-        "barrier shorted to the hub's amplifier input": (B_SUPPLY, B_SUPPLY / (b + B_LEAD + B_RETURN) * n, A_RAIL / B_R2 * n),
+        "wrong cells": (B_SUPPLY, B_SUPPLY / both * n, 0.0),
+        "barrier shorted to AGND": (B_SUPPLY, B_SUPPLY / both * n, B_SUPPLY / one * n),
+        "barrier shorted to the hub's amplifier input": (B_SUPPLY, B_SUPPLY / both * n, A_RAIL / B_R2 * n),
+        "barrier shorted to +5V_A": (B_SUPPLY + A_RAIL, B_SUPPLY / both * n, (B_SUPPLY + A_RAIL) / one * n),
+    }
+
+
+def hidden() -> dict[str, tuple[float, float, float]]:
+    """A first fault that nothing shows, then a second: volts, mA between the leads, mA to the hub's ground."""
+    b, n, z = BODY, 1e3, ZENER_MAX
+    both, one = b + B_LEAD + B_RETURN, b + B_LEAD
+    return {
+        "A: reference open, then +5V_A's regulator": (z, fed(V14, A_FEED, z, A_LEAD + b + A_RETURN), fed(V14, A_FEED, z, A_LEAD + b)),
+        "A: one lead resistor shorted, then +5V_A's regulator and the reference with it":
+            (z, fed(V14, A_FEED, z, A_LEAD / 2 + b + A_RETURN), fed(V14, A_FEED, z, A_LEAD / 2 + b)),
+        "A: one return resistor shorted, then +5V_A on a lead": (A_RAIL, A_RAIL / (b + A_RETURN / 2) * n, A_RAIL / b * n),
+        "A: both zeners open, then +5V_A's regulator and the reference with it":
+            (V14, fed(V14, A_FEED, 99, A_LEAD + b + A_RETURN), fed(V14, A_FEED, 99, A_LEAD + b)),
+        "B: barrier at AGND, then a battery on a lead": (B_FRESH, B_FRESH / (b + B_RETURN) * n, B_FRESH / b * n),
+        "B: barrier at +5V_A, then a battery on a lead": (B_FRESH + A_RAIL, B_FRESH / (b + B_RETURN) * n, (B_FRESH + A_RAIL) / b * n),
+        "B: barrier at +5V_A, then +5V_A's regulator": (B_SUPPLY + V14, B_SUPPLY / both * n, (B_SUPPLY + V14) / one * n),
+        "B: barrier at AGND, then 230 V on the hub's ground": (MAINS_V, B_SUPPLY / both * n, MAINS_V / (b + B_RETURN) * n),
+        "B: clamp open, then wrong cells": (B_SUPPLY, B_SUPPLY / both * n, 0.0),
+        "B: regulator failed, then wrong cells": (B_CLAMP, B_CLAMP / both * n, 0.0),
     }
 
 
@@ -260,15 +287,15 @@ def barrier_ua(c: float, v: float = MAINS_V, f: float = MAINS_HZ) -> float:
 # --- Parts (one board; DigiKey, one piece, USD, read 2026-12-25; the design's section 10 is held to this list) ------
 PARTS = (
     ("ADS8332IPW", 2, 23.02), ("INA188IDR", 5, 5.01), ("MCP6004-I/ST", 4, 0.53), ("REF3440TIDBVR", 1, 4.32),
-    ("TPS22943DCKR", 4, 1.41), ("TPS3839K50DBZR", 1, 0.53), ("LP5907MFX-2.5/NOPB", 1, 0.89),
+    ("TPS22943DCKR", 3, 1.41), ("TPS3839K50DBZR", 1, 0.53), ("LP5907MFX-2.5/NOPB", 1, 0.89),
     ("LP5907MFX-3.0/NOPB", 1, 0.74), ("BAV199LT1G", 18, 0.16), ("PESD2CANFD24V-TR", 10, 0.44),
-    ("61201021621", 1, 0.45), ("61201023021", 1, 0.46), ("FCS-12-SG", 1, 0.43), ("HR30-6R-6S(71)", 1, 11.76),
+    ("BHR-12-VUA", 1, 0.61), ("FCS-12-SG", 2, 0.43), ("HR30-6R-6S(71)", 1, 11.76),
     ("54-00348", 1, 5.51), ("54-00374", 1, 5.30), ("MSAS-08PFFR-SF7003", 1, 9.49), ("171-015-203L001", 1, 2.29),
     ("54-00396", 1, 11.26), ("MPJ-T-F", 1, 5.71),
 )
-PARTS_A = (("LM4040B41IDBZR", 1, 0.84), ("BZT52C5V1-TP", 1, 0.14))
+PARTS_A = (("LM4040B41IDBZR", 1, 0.84), ("BZT52C5V1-TP", 2, 0.14))
 PARTS_B = (
-    ("HCNR201-500E", 1, 6.59), ("MCP6002-I/SN", 2, 0.42), ("LP5907MFX-3.3/NOPB", 1, 0.84), ("TLV3012AIDBVR", 2, 3.24),
+    ("HCNR201-500E", 1, 6.59), ("MCP6002-I/SN", 2, 0.42), ("TPS7A4901DGNR", 1, 3.68), ("1SMA5920BT3G", 1, 0.56), ("F0603G0R10FNTR", 1, 1.08), ("TLV3012AIDBVR", 2, 3.24),
     ("VO617A-3X007T", 1, 0.42), ("BSS84-7-F", 1, 0.26), ("BX0013/1", 1, 28.07), ("LR6XWA/BXU", 3, 0.49),
 )
 PARTS_C = (("MEJ2S0505SC", 1, 10.42), ("AMC1311DWV", 1, 9.67))
@@ -276,6 +303,15 @@ PARTS_C = (("MEJ2S0505SC", 1, 10.42), ("AMC1311DWV", 1, 9.67))
 
 def parts_price(parts=PARTS) -> float:
     return sum(n * p for _, n, p in parts)
+
+
+def ina_delay(g: float) -> float:
+    """Seconds the amplifier's own bandwidth adds, taken as one pole."""
+    return g / (2 * math.pi * INA_GBW)
+
+
+def cell_clip_n(g: float) -> float:
+    return (CELL_TOP - CELL_ZERO) / g / (CELL_UV_N * 1e-6)
 
 
 def lag_delay(f: float, tau: float) -> float:
@@ -327,6 +363,10 @@ def main() -> None:
     print(f"chair: {CELL_UV_N:.1f} uV/N, gain {INA_G_CELL:.0f}, {chair_noise_n(20) * 1e3:.0f} mN in 20 Hz, "
           f"{chair_noise_n(50) * 1e3:.0f} mN in 50 Hz; cell full scale {CELL_UV_N * CELL_N * INA_G_CELL / 1e6:.2f} V")
     print(f"chair, a cell's excitation lost: {EXC_V / BRIDGE_R * SENSE_EXC * 1e3:.0f} of {BRIDGES_MA * SENSE_EXC:.0f} mV")
+    print(f"cells clip at {cell_clip_n(INA_G_CELL):.0f} N ({cell_clip_n(1 + 50e3 / 124):.0f} at a gain of 404); link's greatest sum {4.75 / 4e-3:.0f} N")
+    print(f"amplifier's own delay: probe {ina_delay(INA_G_TC) * 1e3:.3f} ms, total {(total_delay(10, True)[0] + ina_delay(INA_G_TC)) * 1e3:.2f}; "
+          f"cells {ina_delay(INA_G_CELL) * 1e3:.3f} ms, total {(total_delay(10)[0] + ina_delay(INA_G_CELL)) * 1e3:.2f}")
+    print(f"+5V_A with one sensor cable shorted: {hub_load('+5V_A') + addon_load('+5V_A', 2) + 80:.0f} mA, {junction_c('+5V_A', hub_load('+5V_A') + addon_load('+5V_A', 2) + 80):.0f} degC")
     print(f"drift for 10 degC: {INA_DRIFT * 10 / (CELL_UV_N * 1e-6):.2f} N a cell; INA826 {2e-6 * 10 / (CELL_UV_N * 1e-6):.1f} N; "
           f"probe {INA_DRIFT * 10 / TYPE_T:.3f} degC; range +-{(VREF / 2 - 0.25) / INA_G_TC / TYPE_T:.0f} degC")
     print(f"return sense: force {3 * SENSE_FORCE:.0f} mV, pressure {3.8 * SENSE_PRESS:.0f} to {5.5 * SENSE_PRESS:.0f} mV")
@@ -339,13 +379,13 @@ def main() -> None:
     print(f"isolated converter at its least load: {ISO_MIN_MA:.0f} mA, {iso:.2f} W; hours {hours(2.0, watts() + iso):.1f} at 2.0 W")
     print(f"version A draws {A_MA:.1f} mA, {A_MA * COST['+5V_A']:.0f} mW; short of its leads "
           f"{A_RAIL / (A_FEED + A_LEAD + A_RETURN) * 1e3:.1f} mA; without it hours {hours(2.0, watts() - A_MA * COST['+5V_A'] / 1e3):.1f}")
-    for name, table in (("A", faults_a()), ("B", faults_b())):
+    for name, table in (("A", faults_a()), ("B", faults_b()), ("hidden", hidden())):
         for k, (v, i, g) in table.items():
             print(f"{name}: {k}: {v:.2f} V, {i:.1f} mA between leads, {g:.2f} mA to hub ground")
     print(f"A: AGND lost, ground lead at 1.25 V: {1.25 / (BODY + A_RETURN) * 1e3:.1f} mA; signal lead {A_RAIL / A_SIGNAL * 1e3:.2f} mA, "
           f"at 13.95 V {V14 / A_SIGNAL * 1e3:.2f} mA")
     print(f"mains on the hub's ground, A: {MAINS_V / (BODY + A_RETURN) * 1e3:.0f} mA rms, "
-          f"{MAINS_V * math.sqrt(2) / (BODY + A_RETURN) * 1e3:.0f} peak; B {barrier_ua(BARRIER_B):.2f} uA; C {barrier_ua(5.5e-12):.2f} uA")
+          f"{MAINS_V * math.sqrt(2) / (BODY + A_RETURN) * 1e3:.0f} peak; B {barrier_ua(BARRIER_B):.2f} uA in the couplers, {barrier_ua(BARRIER_B + sum(STRAY_B.values())):.2f} with stray; C {barrier_ua(5.5e-12):.2f} uA")
     print("B at the converter: " + ", ".join(f"{b_volts(v):.2f} V for {v} V" for v in (0, 0.3, 1.65, 3.3)))
     d, e = b_delay()
     print(f"B: delay adds {d * 1e3:.3f} +- {e * 1e3:.3f} ms; noise in 50 Hz {b_noise(50) * 1e6:.1f} uV; "

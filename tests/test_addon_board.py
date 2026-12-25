@@ -42,6 +42,7 @@ def test_every_rail_holds_the_add_on_and_the_read_fits_the_frame():
 def test_no_shorted_cable_takes_a_rail_down():
     limit = 80.0  # mA, TPS22943 at most (SLVS832D)
     assert limit + ab.addon_load("+5V_A", 2) < ab.room("+5V_A")
+    assert ab.junction_c("+5V_A", ab.hub_load("+5V_A") + ab.addon_load("+5V_A", 2) + limit) < ab.TJ_MAX
     assert limit + ab.addon_load("+3V3", 2) < ab.room("+3V3")
     assert ab.addon_load("+12V_A") == 0
 
@@ -54,6 +55,8 @@ def test_the_clips_fault_currents_are_ohms_law():
     assert max(v for v, _, _ in a.values()) == ab.ZENER_MAX
     assert max(g for _, _, g in a.values()) == pytest.approx(5.06, abs=0.01)
     assert max(i for _, i, _ in a.values()) < 4.3 and max(i for _, i, _ in b.values()) < 4.8
+    # The barrier shorted to +5V_A stacks the two supplies.
+    assert b["barrier shorted to +5V_A"][2] == pytest.approx((3.3 + 5.06) / 1049.8 * 1e3)
     assert ab.b_volts(3.3) < ab.VREF and ab.b_volts(0) > 0.7
 
 
@@ -68,8 +71,20 @@ def test_the_designs_parts_table_is_the_scripts():
 def test_the_designs_delay_table_is_the_scripts():
     for label, tc in (("Pulse", False), ("Breath, probe", True)):
         row = next(line for line in DOC.splitlines() if line.startswith(f"| {label}"))
-        got = [float(x) for x in re.findall(r"\d+\.\d+", row.split("|")[3])]
+        got = [float(x) for x in re.findall(r"\d+\.\d+", row.split("|")[3])][:3]
         assert got == [round(ab.analog_delay(f, tc)[0] * 1e3, 3) for f in (1, 10, 50)]
+
+
+def test_the_designs_totals_hold_each_amplifiers_delay():
+    probe = ab.total_delay(10, True)[0] + ab.ina_delay(ab.INA_G_TC)
+    cells = ab.total_delay(10)[0] + ab.ina_delay(ab.INA_G_CELL)
+    assert f"**{probe * 1e3:.2f} ms ± 0.06**" in DOC and f"**{cells * 1e3:.2f} ms ± 0.03**" in DOC
+    assert ab.cell_clip_n(ab.INA_G_CELL) > ab.CELL_N
+
+
+def test_the_designs_hidden_faults_are_the_scripts():
+    worst = max(ab.hidden().values(), key=lambda x: x[2] if x[0] < 200 else 0)
+    assert f"| **{worst[0]:.1f}** | {worst[1]:.1f} | **{worst[2]:.1f}** |" in DOC
 
 
 def test_the_designs_power_figures_are_the_scripts():
