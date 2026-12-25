@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""The ambient board's switch and climate inputs, worked out from the values the generator draws
+(`hardware/gen/sheet_ambient.py`): the four readings of a switch, the bands that tell them apart, the
+air sensor's conversion and the bus's rise time. ARITH throughout; nothing here was measured.
+
+    python3 tools/booth_inputs.py      # the lines docs/hardware/parts.md quotes
+
+A share is the voltage at the connector over the 3.3 V supply. The door's and the spare switch's lead ends
+in 470 ohm in series with (the contact beside 2.2 kohm), at the switch, so each fault has its own share.
+"""
+
+from __future__ import annotations
+
+import itertools
+import math
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hardware" / "gen"))
+
+import sheet_ambient as sa  # noqa: E402
+
+
+def ohms(v: str) -> float:
+    return float(v[:-1]) * {"k": 1e3, "M": 1e6}[v[-1]] if v[-1] in "kM" else float(v)
+
+
+PULLUP, SWITCH_FILTER = ohms(sa.SWITCH_PULLUP), ohms(sa.SWITCH_FILTER)
+SERIES, ACROSS = ohms(sa.SWITCH_SERIES), ohms(sa.SWITCH_ACROSS)
+AIR_SUPPLY, AIR_FILTER, BUS_SUPPLY = ohms(sa.AIR_SUPPLY), ohms(sa.AIR_FILTER), ohms(sa.BUS_SUPPLY)
+BUS_PULLUP = ohms(sa.BUS_PULLUP)
+SPREAD = 0.015       # 1 % parts, taken as 1.5 % with drift
+SUPPLY = 0.02        # the converter reads against its own reference: the LDO's 1.5 % and the converter's error
+LEAD = 10.0          # ohm, the most a lead and a sound contact add
+BANDS = {"shorted": (0.0, 0.16), "closed": (0.26, 0.38), "open": (0.67, 0.79), "cut": (0.88, 1.1)}
+VALID = (0.05, 0.95)  # of the air sensor's own supply: outside it, neither value is measured
+# PCA9615 10 pF at the most (Rev. 2 p.17), OPT4001 3 pF (SBOS993A p.6), the converters' own capacitance not given
+# in SBAS846 (10 pF each taken), 8 pF of track (UNVERIFIED); a 10 cm spare lead 10 pF, its clamp 3.5, one part 10.
+BUS_PF, SPARE_PF = 10 + 3 + 2 * 10 + 8, 10 + 3.5 + 10
+
+
+def share(contact: float = math.inf, lead: float = 0.0, pull=PULLUP, series=SERIES, across=ACROSS) -> float:
+    """The share with `contact` ohm across the switch: 0 closed, infinite open."""
+    both = across if math.isinf(contact) else across * contact / (across + contact)
+    low = lead + series + both
+    return low / (pull + low)
+
+
+def corners() -> dict[str, tuple[float, float]]:
+    """state -> (least, most) of the share the converter reads, over every corner."""
+    out = {}
+    for name, contact in (("closed", 0.0), ("open", math.inf)):
+        v = [share(contact, lead, PULLUP * a, SERIES * b, ACROSS * c) * s
+             for a, b, c in itertools.product((1 - SPREAD, 1 + SPREAD), repeat=3)
+             for lead in (0.0, LEAD) for s in (1 - SUPPLY, 1 + SUPPLY)]
+        out[name] = (min(v), max(v))
+    out["shorted"] = (0.0, LEAD / (PULLUP * (1 - SPREAD) + LEAD) * (1 + SUPPLY))
+    out["cut"] = (1 - SUPPLY, 1 + SUPPLY)
+    return out
+
+
+def state(s: float) -> str | None:
+    """The state whose band holds the share, or None: not known."""
+    return next((k for k, (a, b) in BANDS.items() if a <= s <= b), None)
+
+
+def rh_share(rh: float) -> float:
+    return (rh + 12.5) / 125          # SNAS758A p.17: %RH = -12.5 + 125 V/VDD
+
+
+def t_share(t: float) -> float:
+    return (t + 66.875) / 218.75      # SNAS758A p.18: C = -66.875 + 218.75 V/VDD
+
+
+def rise_ns(pf: float) -> float:
+    """30 to 70 % of the supply on the pull-up."""
+    return math.log(7 / 3) * BUS_PULLUP * pf * 1e-3
+
+
+def report() -> list[str]:
+    c = corners()
+    out = ["state     share    worst corners     band            volts    code (2 mV)"]
+    for s, nominal in (("shorted", 0.0), ("closed", share(0.0)), ("open", share()), ("cut", 1.0)):
+        a, b = BANDS[s]
+        out.append(f"{s:<9} {nominal * 100:5.1f} %  {c[s][0] * 100:5.1f} to {c[s][1] * 100:5.1f} %  "
+                   f"{a * 100:4.0f} to {b * 100:3.0f} %  {nominal * 3.3:5.2f} V  {round(nominal * 3300 / 2):5d}")
+    out.append(f"switch lead: closed {3300 / (PULLUP + SERIES):.1f} mA, open {3300 / (PULLUP + SERIES + ACROSS):.1f} mA, "
+               f"shorted {3300 / PULLUP:.1f} mA; filter {(SWITCH_FILTER + PULLUP * share()) * 1e-4:.1f} ms")
+    out.append(f"air sensor: one 2 mV step is {2 / 3190 * 125:.3f} %RH, {2 / 3190 * 218.75:.2f} C; its supply shorted, "
+               f"{3300 / AIR_SUPPLY:.0f} mA; the spare bus's, {3300 / BUS_SUPPLY:.0f} mA")
+    out.append(f"bus: {3.3 / BUS_PULLUP * 1e3:.1f} mA a line; rise {rise_ns(BUS_PF):.0f} ns at {BUS_PF} pF, "
+               f"{rise_ns(BUS_PF + SPARE_PF):.0f} ns with the spare lead ({BUS_PF + SPARE_PF:g} pF); 300 ns allowed")
+    return out
+
+
+if __name__ == "__main__":
+    print("\n".join(report()))

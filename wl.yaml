@@ -158,10 +158,10 @@ third_party:
   - name: kicadroutingtools
     constraint: "==3235ba66e5a87117a2ccc71f77dc459be3fe98ff"
     why: >-
-      Routes the three boards (the plan's Task 15): hardware/gen/route_pcb.py
+      Routes the four boards (the plan's Task 15): hardware/gen/route_pcb.py
       runs its py_router/route.py (v0.24.5, its Rust router built from source)
       on the placement gen_pcb.py writes, with the boards' own rules and none
-      relaxed, and writes the committed boards (the ambient sensor's and the
+      relaxed, and writes the committed boards (the ambient and air sensors' and the
       stand-in's; the hub's signals, its power on fills). Pinned to the commit that
       routed them, which hardware/<board>/route.json records: another commit
       routes differently, so a re-route is a new review, not a refresh. Only
@@ -308,7 +308,7 @@ tools:
     what: >-
       wl-sync's helpers that write .kicad_pcb files from Python, copied
       unchanged below a header naming its origin (Call 17);
-      hardware/gen/gen_pcb.py places the three boards on it (Task 15).
+      hardware/gen/gen_pcb.py places the four boards on it (Task 15).
     forked_from:
       package: wl-sync
       at: hardware/gen/kicad_pcb.py

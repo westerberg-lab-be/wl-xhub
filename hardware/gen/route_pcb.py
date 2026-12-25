@@ -1,6 +1,6 @@
 """Route a board that gen_pcb.py places, and write the committed board (the plan's Task 15).
 
-    python3 hardware/gen/route_pcb.py hub|amb|standin --krt DIR [--krt-python PY] [--try FILE]
+    python3 hardware/gen/route_pcb.py hub|amb|air|standin --krt DIR [--krt-python PY] [--try FILE]
     python3 hardware/gen/route_pcb.py hub --krt DIR --finish FILE          # a trial, made the committed board
     python3 hardware/gen/route_pcb.py hub --freerouting JAR --try FILE     # a Freerouting trial
     python3 hardware/gen/route_pcb.py hub --retext OLD NEW                 # a changed description, no routing
@@ -60,7 +60,7 @@ ROUTER_ARGS = ["--nets", "*", "--escalation", "off", "--no-fix-drc-settings", "-
 # On the hub no power tap is necked down: the router necks to the layer's default width (0.15 mm),
 # under every class and neck rule of board_rules.py; the MCU's supply pins and the fine-pitch parts'
 # plane pins are joined by gen_pcb.py's generated copper (fanout.py) instead.
-LAYERS = {"hub": ["--layers", "F.Cu", "In2.Cu", "B.Cu", "--no-power-tap-neckdown"], "amb": [], "standin": []}
+LAYERS = {"hub": ["--layers", "F.Cu", "In2.Cu", "B.Cu", "--no-power-tap-neckdown"], "amb": [], "air": [], "standin": []}
 UNROUTABLE: dict[str, str] = {}  # a board no router run leaves clean: refused here, unless --try
 
 
@@ -86,7 +86,7 @@ FIRST = {"hub": [["+14V", "-14V", "+5V_A", "+12V_A", "-12V_A"],
                   "CONVST", "ADC_CONVST", "BOOTH_FAULT_N", "CASE", "MIC1_PHI_OUT", "MIC2_PHI_OUT"],
                  ["BUTTON_LEVEL", "BUTTON_V78", "BUTTON_V12", "BUTTON_V18", "BUTTON_N", "BUTTON_FAULT_N", "LEVER_PRESENT_N",
                   "BUTTON_PRESENT_N", "LEVER_LEVEL", "LEVER_V93", "LEVER_V50", "LEVER_V07", "SUPPLY_VMAX", "SUPPLY_VMIN",
-                  "BOOTH_VIN_LOW", "MIC1_SKP"]], "amb": [], "standin": []}
+                  "BOOTH_VIN_LOW", "MIC1_SKP"]], "amb": [], "air": [], "standin": []}
 FREEROUTING_VERSION = "2.6.0"
 FREEROUTING_ARGS = [
     "--router.autorouter.max_passes=100",

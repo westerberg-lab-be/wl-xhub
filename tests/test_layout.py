@@ -1,4 +1,4 @@
-"""The three boards as laid out (the plan's Task 15; design sections 10 and 11).
+"""The four boards as laid out (the plan's Task 15; design sections 10 and 11).
 
 `kicad-cli pcb drc` is the arbiter of copper: clearances, widths, shorts, what is unconnected and
 whether the board's nets are the schematic's. Every DRC run here refills the zones first and is held
@@ -32,10 +32,10 @@ sys.path.insert(0, str(HARDWARE / "gen"))
 import board_rules  # noqa: E402
 from board_schematic_diff import compare  # noqa: E402
 
-BOARDS = ("hub", "amb", "standin")
+BOARDS = ("hub", "amb", "air", "standin")
 
 # Every board is routed (the hub since Task 15d, six layers, its power on fills).
-ROUTED = ["hub", "amb", "standin"]
+ROUTED = ["hub", "amb", "air", "standin"]
 
 pytestmark = pytest.mark.kicad
 
@@ -326,6 +326,7 @@ PANEL = {
             "J1001": (0, -8.0, 0), "U401": (90, 9.4, 0), "U402": (90, 9.4, 0), "U503": (90, 8.89, 0),
             "U504": (90, 8.89, 0)},
     "amb": {"J101": (0, -8.0, 0)},
+    "air": {"J101": (180, 2.45, 0.8)},
     "standin": {"U102": (90, 9.4, 0), "U103": (90, 9.4, 0), "U104": (90, 8.89, 0), "U105": (90, 8.89, 0)},
 }
 
@@ -1918,7 +1919,8 @@ def test_the_series_resistors_stand_at_the_mcu():
         assert d <= SERIES_MM, f"{ref} {d:.1f} mm from the MCU's {net} pin"
 
 
-NAMES = {"hub": "wl-xmultitap rev A", "amb": "wl-xmultitap ambient rev A", "standin": "wl-xmultitap stand-in rev A"}
+# The air sensor's board is 12 mm wide: its name is two lines, the first beside it (test_small_boards.py).
+NAMES = {"hub": "wl-xmultitap rev A", "amb": "wl-xmultitap ambient rev B", "air": "air rev A", "standin": "wl-xmultitap stand-in rev A"}
 
 
 @pytest.mark.parametrize("name", BOARDS)
@@ -1926,7 +1928,7 @@ def test_each_board_carries_its_name(name):
     """One front silkscreen line with the board's name and revision, inside the outline, clear of every part
     and via."""
     tree = parse_sexpr((HARDWARE / name / f"{name}.kicad_pcb").read_text())
-    lines = [g for g in kids(tree, "gr_text") if kid(g, "layer")[1] == "F.SilkS" and g[1].endswith("rev A")]
+    lines = [g for g in kids(tree, "gr_text") if kid(g, "layer")[1] == "F.SilkS" and re.search(r"rev [A-Z]$", g[1])]
     assert [g[1] for g in lines] == [NAMES[name]]
     x, y = (float(v) for v in kid(lines[0], "at")[1:3])
     size = float(kid(kid(kid(lines[0], "effects"), "font"), "size")[1])

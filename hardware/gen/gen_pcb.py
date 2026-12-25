@@ -1,4 +1,4 @@
-"""Place the three boards (the plan's Task 15): the hub, the ambient light sensor's board and the
+"""Place the four boards (the plan's Task 15): the hub, the ambient light sensor's board and the
 stand-in's adapter. Every part comes from the schematic's own netlist (kicad-cli exports it), each pad
 on the net the schematic gives it, so the board cannot disagree with the schematic about a net.
 
@@ -334,8 +334,14 @@ def zone(net: str, code: int, layer: str, pts, name: str, priority: int = 0, cle
 # clear of every pad and part (test_layout.py).
 NAME_LINE = {
     "hub": ("wl-xmultitap rev A", 160.0, 111.0, 2.0),
-    "amb": ("wl-xmultitap ambient rev A", 17.0, 32.7, 1.1),
+    "amb": ("wl-xmultitap ambient rev B", 17.0, 42.0, 1.0),
+    "air": ("air rev A", 6.0, 18.6, 0.8),
     "standin": ("wl-xmultitap stand-in rev A", 44.5, 16.0, 1.2),
+}
+# The small boards' other silkscreen lines: each lead's name beside its connector, and the rest of the air board's name.
+SILK = {
+    "amb": (("AIR", 3.4, 19.3, 1.0), ("SPARE BUS", 5.4, 40.3, 1.0), ("DOOR", 30.8, 16.5, 1.0), ("SPARE SW", 29.2, 26.6, 1.0)),
+    "air": (("wl-xmultitap", 6.0, 17.2, 0.8),),
 }
 
 
@@ -374,7 +380,8 @@ def write_board(name: str, comps: dict[str, Comp], at: dict, width: float, heigh
             b.place(*FIDUCIAL, ref, FIDUCIAL[1], *at[ref], board_only=True)
         else:
             assert re.fullmatch(r"H\d", ref), f"{ref}: placed, but not in the schematic"
-            b.place(*MOUNT, ref, MOUNT[1], *at[ref], board_only=True)
+            hole = SMALL_MOUNT.get(name, MOUNT)
+            b.place(*hole, ref, hole[1], *at[ref], board_only=True)
     # References go on the fabrication layer: on a board this dense, silkscreen references would
     # overlap one another and the pads (the PI: no overlapping text on anything shown).
     b.footprints_text = [t.replace('(layer "F.SilkS")\n\t\t\t(uuid', '(layer "F.Fab")\n\t\t\t(uuid', 1)
@@ -384,12 +391,16 @@ def write_board(name: str, comps: dict[str, Comp], at: dict, width: float, heigh
             b.keepout_poly(pts, zname, layers=layer, tracks=True, vias=True, pour=True)
         elif net == KEEPOUT:  # a keep-out for every net's tracks and vias; the planes still pour
             b.keepout_poly(pts, zname, layers=layer, tracks=False, vias=False, pour=True)
+        elif net == NO_VIA:  # a line of silkscreen text
+            b.keepout_poly(pts, zname, layers=layer, tracks=True, vias=False, pour=True)
         elif net == NO_POUR:  # a cut-out in the planes
             b.keepout_poly(pts, zname, layers=layer, tracks=True, vias=True, pour=False)
         else:
             b.zones_text.append(zone(net, b.net_code(net), layer, pts, zname, priority,
                                      *ZONE_FILL.get(name, (0.2, 0.25))))
     b.silk_text(*NAME_LINE[name])
+    for line in SILK.get(name, ()):
+        b.silk_text(*line)
     if copper is not None:  # the generated tracks and vias (fanout.py), before the zones
         b.graphics_text.append(copper.render(b.net_code))
     text = b.render()
@@ -603,6 +614,7 @@ def analog_area(split, H, notch, ldo):
 
 
 KEEPOUT = "<keep-out>"
+NO_VIA = "<no-via>"  # a rule area no via may stand in; tracks and fills allowed
 NO_POUR = "<no-pour>"  # a rule area no fill may pour into; tracks and vias allowed
 ALL_COPPER = ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu")
 GROUNDS = ("GND", "AGND")
@@ -690,6 +702,8 @@ def FIDUCIALS(W, H):  # noqa: N802 (a table, computed from the board's size)
 # standoff touch none. Placed where Task 15g's routed board had no part, track or via within 3.6 mm.
 MOUNT = ("MountingHole", "MountingHole_3.2mm_M3")
 MOUNT_KEEP = 3.6
+# The air sensor's board is too small for M3.
+SMALL_MOUNT = {"air": ("MountingHole", "MountingHole_2.2mm_M2")}
 
 
 def MOUNTS(W, H):  # noqa: N802 (a table, computed from the board's size)
@@ -1827,16 +1841,155 @@ def _inside(poly: np.ndarray, x: float, y: float, r: float, whole: bool = False)
 _RING = np.linspace(0, 2 * math.pi, 12, endpoint=False)
 
 
+def _disc(x, y, r, n=24):
+    """A polygon round (x, y) whose every side is at least r away."""
+    k = r / math.cos(math.pi / n)
+    return [(round(x + k * math.cos(2 * math.pi * (i + 0.5) / n), 4), round(y + k * math.sin(2 * math.pi * (i + 0.5) / n), 4)) for i in range(n)]
+
+
+def _bare_holes(p, holes: dict, keep: float) -> list:
+    """Mounting holes, and round each a rule area with no track, via or fill on either layer: the cable's ground
+    floats, and a screw or standoff on the booth's metal must not ground it."""
+    zones = []
+    for ref, (x, y) in holes.items():
+        p.block((x - keep, y - keep, x + keep, y + keep))
+        for kind in (KEEPOUT, NO_POUR):
+            zones.append((kind, ("F.Cu", "B.Cu"), _disc(x, y, keep + 0.02), f"{ref} {'tracks' if kind == KEEPOUT else 'pour'}", 0))
+    return zones
+
+
+def _no_via(x0, y0, x1, y1, name: str) -> tuple:
+    """A rule area keeping every via's copper out of the box: silkscreen stands there."""
+    x0, y0, x1, y1 = x0 - VIA_R, y0 - VIA_R, x1 + VIA_R, y1 + VIA_R
+    return (NO_VIA, ("F.Cu", "B.Cu"), [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], name, 0)
+
+
+# The ambient board (revision B, 34 x 50 mm): the cable at the front edge, the light sensor alone at the far end, the
+# leads out of the two long edges between them. A GH footprint's tabs reach 2.7 mm past its origin toward the
+# mating face, an SH's 2.775, so 3.25 and 3.3 mm from the edge keep them board_rules.EDGE inside it.
+AMB_HOLES = {"H1": (3.75, 3.75), "H2": (30.25, 3.75), "H3": (3.75, 46.25), "H4": (30.25, 46.25)}
+AMB_HOLE_KEEP = 3.6
+VIA_R = board_rules.VIA / 2
+AMB_FID = {"FID1": (8.6, 47.5), "FID2": (25.4, 47.5), "FID3": (5.0, 9.6)}
+
+
 def amb_plan(comps):
-    W, H = 34.0, 34.0
-    p = Placer(comps, W, H, margin=0.5)
-    p.fix("J101", 8.0, 8.0, 0)   # RJ45 on the front edge (y = 0), opening out
+    W, H = 34.0, 50.0
+    p = Placer(comps, W, H, margin=0.4, margins={"U104": 0.9, "U105": 1.2})
+    holes = _bare_holes(p, AMB_HOLES, AMB_HOLE_KEEP)
+    for x, y in AMB_FID.values():
+        p.block((x - FIDUCIAL_KEEP, y - FIDUCIAL_KEEP, x + FIDUCIAL_KEEP, y + FIDUCIAL_KEEP))
+    for text, x, y, size in (NAME_LINE["amb"], *SILK["amb"]):
+        w, h = size * len(text) / 2, size / 2 + 0.2
+        p.block((x - w, y - h, x + w, y + h))
+        holes.append(_no_via(x - w, y - h, x + w, y + h, f"text {text}"))
+    p.fix("J101", W / 2 - 3.56, 8.0, 0)   # RJ45 in the middle of the front edge (y = 0), opening out
     p.fix("U103", W / 2, H - 4.0, 0)  # OPT4001, the board's far end, facing up
-    regions = {r: (0, 0, W, H) for r in comps if r not in p.at}
-    p.place_free(regions)
+    p.fix("J102", 3.25, 25.0, 270)    # the air sensor's lead, out to the left
+    p.fix("J105", 3.3, 35.5, 270)     # the spare bus's
+    p.fix("J103", W - 3.25, 21.2, 90)  # the door's, out to the right
+    p.fix("J104", W - 3.25, 31.8, 90)  # the spare switch's
+
+    def pin(ref, num):
+        return kp.place_point(*p.at[ref], *geometry(comps[ref].lib, comps[ref].mod)[1][num][0])
+
+    def pad(ref, net):
+        return pin(ref, next(n for n, m in comps[ref].pads.items() if m == net))
+
+    def part(value, *nets):
+        found = [r for r, c in comps.items() if c.value == value and set(nets) <= set(c.pads.values()) and r not in p.at]
+        return min(found, key=_refkey)
+
+    def own_caps(rows):
+        """Each supply pin's own capacitor at it, before anything else takes the place."""
+        for cap, u, net, where in rows:
+            assert set(comps[cap].pads.values()) == {net, "GND"}, cap
+            num = next(n for n, m in comps[cap].pads.items() if m == net)
+            p.relax(u, 0.15, -1)
+            p.place_near(cap, [[(num, pad(u, net))]], where, radius=4.0)
+            p.relax(u, 0.15, 1)
+
+    room = (1.0, 16.5, W - 1.0, H - 1.0)
+    p.fix("U101", 17.0, 22.5, 90)     # the buffer, its cable side toward the cable
+    p.fix("U105", 13.5, 30.3, 0)      # the climate's converter toward the air sensor, the door's toward the door
+    p.fix("U104", 23.0, 30.3, 180)
+    p.fix("C107", 16.7, 30.05, 0)     # their 100 nF between them, each straight across from its supply pin
+    p.fix("C106", 19.9, 30.55, 180)
+    p.fix("U102", 29.8, 11.4, 90)     # the regulator and its 1 uF pair beside the cable's connector, off the sensors
+    p.fix("C103", 29.65, 14.45, 0)
+    p.fix("C104", 29.65, 8.35, 0)
+    p.fix("D105", 25.2, 21.2, 180)    # the two switches' clamps at their connectors
+    p.fix("D106", 25.2, 33.4, 180)
+    own_caps((("C101", "U101", "+3V3", room), ("C102", "U101", "SENS_5V", room)))
+    left, right = (6.5, 16.5, 15.5, 25.0), (18.5, 16.5, 27.5, 27.0)  # the two pairs' ends, either side of the buffer
+    for where, refs in ((left, ("D102", "R105", "R104", "R106")), (right, ("D101", "R102", "R101", "R103"))):
+        for ref in refs:
+            p.place_free({ref: where})
+    for j, value, nets in (("J102", "ESD2CAN24", ("AIR_RH", "AIR_T")), ("J102", "ESD2CAN24", ("AIR_VDD",)),
+                           ("J105", "USBLC6-2SC6", ("BUS_SDA", "BUS_SCL"))):
+        ref = part(value, *nets)
+        p.place_near(ref, [[(n, pad(j, m)) for n, m in comps[ref].pads.items() if m in nets]], room)
+    own_caps((("C105", "U103", "+3V3", room),))
+    # The rest by circuit, each in its own ground, or where there is room. The order in each row, the margins and the
+    # converters' height are one of a few dozen tried: the first the router finished whole.
+    air, door, spare = (6.5, 24.5, 19.5, 39.0), (22.0, 23.0, 33.5, 32.0), (19.0, 30.5, W - 0.5, 41.0)
+    bus, low = (0.5, 33.0, 15.0, 42.5), (10.0, 32.0, 24.0, H - 1.0)
+    for where, refs in ((air, ("C108", "R112", "R111", "C109", "C110", "R113", "R115", "R114", "R110")),
+                        (door, ("C111", "R117", "R116")), (spare, ("R118", "R119", "C112")),
+                        (bus, ("C113", "R121", "R122", "R120")), (low, ("R107", "R108", "R109"))):
+        for ref in refs:
+            p.place_free({ref: where if p._best(ref, where) else room})
+    assert not set(comps) - set(p.at)
+    p.at.update({r: (x, y, 0) for r, (x, y) in {**AMB_HOLES, **AMB_FID}.items()})
     e = board_rules.EDGE
-    zones = [("GND", "B.Cu", [(e, e), (W - e, e), (W - e, H - e), (e, H - e)], "GND B.Cu", 0)]
-    return p.at, W, H, 2, "", zones
+    zones = [("GND", "B.Cu", [(e, e), (W - e, e), (W - e, H - e), (e, H - e)], "GND B.Cu", 0), *holes]
+    # Each converter's supply pin to its capacitor, drawn here: the router, coming last to a pin between two others,
+    # found no way in.
+    copper = fanout.Copper(fanout.PadField([]))
+    for u, cap in (("U104", "C106"), ("U105", "C107")):
+        copper.segs.append(("+3V3", "F.Cu", board_rules.CLASSES["amb"]["RAIL"][0], pin(u, "8"), pad(cap, "+3V3")))
+    # The regulator's and the buffer's enables to their supply pins, under each part's own body.
+    for u, net, y in (("U102", "SENS_5V", p.at["U102"][1]), ("U101", "+3V3", p.at["U101"][1] + 0.9)):
+        (x1, y1), (x3, y3) = pin(u, "1"), pin(u, "3")
+        for a, b in (((x1, y1), (x1, y)), ((x1, y), (x3, y)), ((x3, y), (x3, y3))):
+            copper.segs.append((net, "F.Cu", board_rules.CLASSES["amb"]["RAIL"][0], a, b))
+    return p.at, W, H, 2, "", zones, copper
+
+
+# The air sensor's board, 12 x 26 mm: its lead at one end, the sensor alone at the other with no copper about it but
+# its own thin tracks (SNAS758A section 8.4.1), two M2 holes between.
+AIR_HOLES = {"H1": (2.6, 12.0), "H2": (9.4, 12.0)}
+AIR_HOLE_KEEP = 2.45
+
+
+def air_plan(comps):
+    W, H = 12.0, 26.0
+    p = Placer(comps, W, H, margin=0.4)
+    p.fix("J101", W / 2, 3.25, 180)
+    p.fix("U101", W / 2, H - 3.0, 0)
+    p.fix("C101", 9.2, H - 2.7, 90)
+    holes = _bare_holes(p, AIR_HOLES, AIR_HOLE_KEEP)
+    holes += [_no_via(x - s * len(t) / 2, y - s / 2 - 0.2, x + s * len(t) / 2, y + s / 2 + 0.2, f"text {t}")
+              for t, x, y, s in (NAME_LINE["air"], *SILK["air"])]
+    p.at.update({r: (x, y, 0) for r, (x, y) in AIR_HOLES.items()})
+    e = board_rules.EDGE
+    zones = [("GND", "B.Cu", [(e, e), (W - e, e), (W - e, H - 8.5), (e, H - 8.5)], "GND B.Cu", 0), *holes]
+    # Every track is drawn here, thin and with no crossing: three lines between the holes, and each ground its own via off
+    # the sensor. The router finds nothing left to do.
+    copper = fanout.Copper(fanout.PadField([]))
+    for net, layer, pts in (
+            ("AIR_T", "F.Cu", [(4.125, 5.1), (4.125, 8.1), (5.5, 9.475), (5.5, 14.4), (3.6, 16.3), (3.6, 23.75), (4.85, 23.75)]),
+            ("AIR_RH", "F.Cu", [(6.625, 5.1), (6.625, 8.0), (6.0, 8.625), (6.0, 14.6), (4.2, 16.4), (4.2, 22.25), (4.85, 22.25)]),
+            ("AIR_VDD", "F.Cu", [(7.875, 5.1), (7.875, 8.0), (6.5, 9.375), (6.5, 14.4), (8.1, 16.0), (8.1, 23.75), (7.15, 23.75)]),
+            ("AIR_VDD", "F.Cu", [(7.15, 23.75), (7.15, 23.25)]), ("AIR_VDD", "F.Cu", [(8.1, 23.75), (8.45, 24.1), (9.2, 24.075)]),
+            ("GND", "F.Cu", [(5.375, 5.1), (5.375, 6.9)]),
+            ("GND", "F.Cu", [(4.85, 22.75), (6.0, 22.75)]), ("GND", "F.Cu", [(4.85, 23.25), (6.0, 23.25)]),
+            ("GND", "F.Cu", [(7.15, 22.75), (6.0, 22.75)]), ("GND", "F.Cu", [(7.15, 22.25), (6.65, 22.75)]),
+            ("GND", "F.Cu", [(6.0, 23.0), (6.0, 19.95)]), ("GND", "B.Cu", [(6.0, 19.95), (6.0, 17.0)]),
+            ("GND", "F.Cu", [(9.2, 22.525), (9.2, 21.1)]), ("GND", "B.Cu", [(9.2, 21.1), (9.2, 17.0)])):
+        copper.segs += [(net, layer, 0.2, a, b) for a, b in zip(pts, pts[1:])]
+    copper.vias += [("GND", x, y, board_rules.VIA, board_rules.VIA_DRILL) for x, y in ((5.375, 6.9), (6.0, 19.95), (9.2, 21.1))]
+    return p.at, W, H, 2, "", zones, copper
 
 
 STANDIN_FRONT = [("U102", 90, 9.4), ("U103", 90, 9.4), ("U104", 90, 8.89), ("U105", 90, 8.89)]
@@ -1856,7 +2009,7 @@ def standin_plan(comps):
     return p.at, W, H, 2, "", zones
 
 
-PLANS = {"hub": hub_plan, "amb": amb_plan, "standin": standin_plan}
+PLANS = {"hub": hub_plan, "amb": amb_plan, "air": air_plan, "standin": standin_plan}
 
 
 def placement(board: str):

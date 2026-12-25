@@ -1,6 +1,6 @@
 """The files PCBWay needs to make and assemble this repository's boards (the plan's Task 17).
 
-    python3 hardware/gen/gen_fab.py [hub|amb|standin ...] [--check]
+    python3 hardware/gen/gen_fab.py [hub|amb|air|standin ...] [--check]
 
 Writes, for each board, from its committed board and schematic, into hardware/<board>/fab/:
 
@@ -47,7 +47,7 @@ import export_fab  # noqa: E402
 import fab_layers  # noqa: E402
 
 HARDWARE = HERE.parent
-BOARDS = ("hub", "amb", "standin")
+BOARDS = ("hub", "amb", "air", "standin")
 PARTS = HERE / "parts_bought.csv"
 BOM_HEADER = ["Line#", "Qty", "Designator", "MPN", "Manufacturer", "Description", "Package", "Type", "Substitutes"]
 CPL_HEADER = ["Designator", "Mid X", "Mid Y", "Layer", "Rotation"]

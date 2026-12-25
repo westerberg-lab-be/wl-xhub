@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 HUB = ROOT / "hardware" / "hub" / "hub.kicad_sch"
 STANDIN = ROOT / "hardware" / "standin" / "standin.kicad_sch"
 AMB = ROOT / "hardware" / "amb" / "amb.kicad_sch"
+AIR = ROOT / "hardware" / "air" / "air.kicad_sch"
 PINMAP = ROOT / "hardware" / "hub" / "pinmap.toml"
 PARTS_MD = ROOT / "docs" / "hardware" / "parts.md"
 LOCAL_FP = ROOT / "hardware" / "lib"
@@ -41,8 +42,9 @@ SHEETS = {
             "ambient.kicad_sch"],
     "standin": ["standin.kicad_sch"],
     "amb": ["amb.kicad_sch"],
+    "air": ["air.kicad_sch"],
 }
-PROJECTS = {"hub": HUB, "standin": STANDIN, "amb": AMB}
+PROJECTS = {"hub": HUB, "standin": STANDIN, "amb": AMB, "air": AIR}
 
 DRIVING = {"output", "bidirectional", "tri_state", "power_out", "open_collector", "open_emitter"}
 
@@ -279,7 +281,8 @@ def test_convst_has_one_driver(netlists):
 # --------------------------------------------------------------------------------------------------
 
 CHECKED_PARTS = ["ADS8588S", "RP2354A", "AFBR-1624Z", "AFBR-2624Z", "HFBR-1414TZ", "HFBR-2412TZ", "LM74700",
-                 "OPA2197", "THAT1512", "INA181", "TPS2553", "TLV9024", "ESD2CAN24", "OPT4001", "PCA9615DP"]
+                 "OPA2197", "THAT1512", "INA181", "TPS2553", "TLV9024", "ESD2CAN24", "OPT4001", "PCA9615DP",
+                 "TLA2024", "HDC3120", "USBLC6-2SC6"]
 
 
 def _footprint_dirs() -> list[Path]:
@@ -964,7 +967,7 @@ def test_the_fast_adc_lines_leave_the_mcu_through_a_resistor(netlists):
 # --------------------------------------------------------------------------------------------------
 
 # The boards PCBWay assembles (the order is 5 boards, 1 assembled, of each): their BOM as kicad-cli writes it.
-ORDERED = {"hub": HUB, "amb": AMB, "standin": STANDIN}
+ORDERED = {"hub": HUB, "amb": AMB, "air": AIR, "standin": STANDIN}
 # A part number as its maker writes it: letters, digits, - / . and at most one space before a last block
 # (C&K's "KMR211NG LFS"). A note in the field ("(UNVERIFIED, ...)", "; a harness ...") cannot pass.
 MPN_FORM = re.compile(r"[A-Z0-9][A-Za-z0-9\-/.]*(?: [A-Z0-9]+)?")
