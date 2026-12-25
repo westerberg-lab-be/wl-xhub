@@ -600,16 +600,17 @@ wl-sync's budget waits on it.
 - *Good* [calc]: **1.06 V closed, 2.40 V open, 3.30 V pulled, 0 V joined**, closed and open within 6 %, the supply within 2 %. The light reading (5.9) goes on through all four.
 - *If not:* 3.30 V at "open" is a missing 2.2 kΩ (it reads as a cut lead); 0 V when closed, a missing 470 Ω (it reads as a short).
 
-**5.15 The air sensor, with a meter.**
+**5.15 The air sensor, with a meter. A gate: its cut test must pass before the board is used.** TI does not specify the outputs of a sensor
+without its supply, so only this step shows what that cut reads.
 - *Do:* its board on the lead, in still air for 30 minutes beside a hygrometer and thermometer you trust. At J102 read pins 1, 2 and 4 against pin 3.
   Divide 2 and 4 by 1. %RH = -12.5 + 125 × (pin 2 / pin 1); °C = -66.875 + 218.75 × (pin 4 / pin 1). Breathe on the sensor from 10 cm.
   Then pull the plug. **Then cut each wire of a spare lead singly**, joining it again before the next: supply, humidity, ground, temperature. Write
   down pins 1, 2 and 4 for each after a minute.
 - *Good:* within 2.5 %RH and 0.3 °C of the instruments, beyond their own error [sheet]. Pin 1 between 3.1 and 3.4 V [calc]. Humidity rises with the
   breath. With the plug out pin 2 of J102 falls to 0 V and pin 4 rises to pin 1, and the light reading does not stop.
-  As shares of pin 1 [calc]: **ground cut, pin 4 at 0.87 or more; supply cut, pin 2 under 0.05**; temperature cut, pin 4 at 0.98; humidity cut, pin 2 under 0.03.
-  A meter of 10 MΩ lowers these by 0.01 at the most.
-- *If not:* **any cut that leaves pin 4 between 0.306 and 0.534 and pin 2 between 0.05 and 0.95 of pin 1 passes for air: stop**, the board needs its pull resistors changed. The supply wire is the likeliest. Humidity off after soldering: rehydrate it first (parts.md, "Handling the air sensor"). Both off: the board is too near something warm.
+  As shares of pin 1 [calc]: **ground cut, pin 4 at 0.69 or more; supply cut, pin 2 under 0.09 or pin 4 outside 0.306 to 0.534** (likely pin 2 near 0.05, not proven); temperature cut, pin 4 at 0.94; humidity cut, pin 2 under 0.03.
+  A meter of 10 MΩ lowers these by 0.03 at the most.
+- *If not:* **any cut that leaves pin 4 between 0.306 and 0.534 and pin 2 between 0.09 and 0.91 of pin 1 passes for air: stop**, the board needs its pull resistors changed. The supply wire is the likeliest. Two faults still look like air and no band finds them: humidity joined to temperature, and a poor contact in the supply or ground wire; so wiggle each contact and see that nothing moves. Humidity off after soldering: rehydrate it first (parts.md, "Handling the air sensor"). Both off: the board is too near something warm.
 
 **5.16 The new parts on the bus** (XH-120, XH-121). **Wait for the firmware that reads them.**
 - *Do:* scope SDA and SCL at R107 and R108 of the ambient board. Each state of 5.14 and 5.15 again, read in the record. Pull the air

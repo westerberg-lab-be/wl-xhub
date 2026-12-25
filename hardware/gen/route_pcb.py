@@ -4,6 +4,7 @@
     python3 hardware/gen/route_pcb.py hub --krt DIR --finish FILE          # a trial, made the committed board
     python3 hardware/gen/route_pcb.py hub --freerouting JAR --try FILE     # a Freerouting trial
     python3 hardware/gen/route_pcb.py hub --retext OLD NEW                 # a changed description, no routing
+    python3 hardware/gen/route_pcb.py amb --ground-vias                    # GROUND_VIAS into the routed board, no routing
 
 The routing is KiCadRoutingTools' (MIT, https://github.com/drandyhaas/KiCadRoutingTools), its router
 `py_router/route.py` run on the placed board with every net, the board's own rules and nothing
@@ -450,6 +451,47 @@ def spread(board_file: Path, work: Path) -> int:
     return moved
 
 
+# Ground vias the router does not lay: it is content when a ground pad is joined to the plane somewhere, and left the
+# ambient board's converter 15 mm of track away from it. Each is a stub on F.Cu from a pad's middle through the points
+# given, the last of them a via to the GND pour on B.Cu. They go in after the router, so they move no track
+# (tests/test_small_boards.py holds every ground pin's length; ground_paths.py prints them).
+GROUND_VIAS = {"amb": [
+    [("U104", "3"), (25.0, 30.05)], [("U104", "6"), (22.4, 29.0)],   # the converter's two sides
+    [("D106", "3"), (24.3, 32.6)], [("J104", "2"), (27.6, 31.8)],    # the spare switch's clamp and its lead's ground
+    [("D105", "3"), (24.3, 22.0)], [("D102", "3"), (8.6, 21.3)], [("D103", "3"), (9.9, 27.3)],  # the other clamps
+    [("U102", "2"), (29.8, 13.7), (31.2, 13.7)],                     # the regulator
+]}
+GROUND_STUB = 0.3
+
+
+def ground_vias(board: str, text: str) -> tuple[str, int]:
+    """The board's text with those of GROUND_VIAS it does not yet hold, and how many that were."""
+    added, pads = [], kicad_pcb.read_placed_pads(text) if board in GROUND_VIAS else {}
+    for (ref, pin), *points in GROUND_VIAS.get(board, ()):
+        ids = [str(uuid_mod.uuid5(uuid_mod.NAMESPACE_URL, f"wl-xmultitap/{board}/ground/{ref}.{pin}/{i}"))
+               for i in range(len(points) + 1)]
+        if ids[-1] in text:
+            continue
+        row = [pads[ref, pin], *points]
+        for i, (a, b) in enumerate(zip(row, row[1:])):
+            added.append(f'\t(segment\n\t\t(start {kicad_pcb._fmt(a[0])} {kicad_pcb._fmt(a[1])})\n'
+                         f'\t\t(end {kicad_pcb._fmt(b[0])} {kicad_pcb._fmt(b[1])})\n\t\t(width {GROUND_STUB})\n'
+                         f'\t\t(layer "F.Cu")\n\t\t(net "GND")\n\t\t(uuid "{ids[i]}")\n\t)\n')
+        x, y = points[-1]
+        added.append(f'\t(via\n\t\t(at {kicad_pcb._fmt(x)} {kicad_pcb._fmt(y)})\n\t\t(size {fanout.VIA[0]})\n'
+                     f'\t\t(drill {fanout.VIA[1]})\n\t\t(layers "F.Cu" "B.Cu")\n\t\t(net "GND")\n\t\t(uuid "{ids[-1]}")\n\t)\n')
+    end = text.rstrip().rindex(")")
+    return text[:end] + "".join(added) + text[end:], sum(a.startswith("\t(via") for a in added)
+
+
+def fill(out: Path, work: Path) -> bool:
+    run = subprocess.run(["kicad-cli", "pcb", "drc", "--refill-zones", "--save-board", "-o",
+                          str(work / "fill.rpt"), str(out)], capture_output=True, text=True)
+    if run.returncode not in (0, 5):
+        print(run.stdout, run.stderr)
+    return run.returncode in (0, 5)
+
+
 def finish(board: str, out: Path, work: Path) -> None:
     """What follows the router's own runs and the fill: prune, and on the hub spread, then prune again."""
     print(f"pruned {prune_narrow(out, work)} narrow tracks the net does not need")
@@ -525,10 +567,11 @@ def route(board: str, krt: Path, python: str, scratch: Path | None = None) -> in
             text, relieved = relieve(out.read_text())
             out.write_text(text)
             print(f"narrowed {relieved} tracks at the RP2354A's small parts (XH-062)")
-        fill = subprocess.run(["kicad-cli", "pcb", "drc", "--refill-zones", "--save-board", "-o",
-                               str(work / "fill.rpt"), str(out)], capture_output=True, text=True)
-        if fill.returncode not in (0, 5):
-            print(fill.stdout, fill.stderr)
+        text, grounds = ground_vias(board, out.read_text())
+        if grounds:
+            out.write_text(text)
+            print(f"added {grounds} ground vias")
+        if not fill(out, work):
             return 1
         finish(board, out, work)
         if scratch is not None:
@@ -541,16 +584,20 @@ def route(board: str, krt: Path, python: str, scratch: Path | None = None) -> in
     return 0
 
 
-def retext(routed: str, placed: str, stamp: dict, old: str, new: str) -> str:
-    """The routed board with the text `old` made `new`, where that is all that changed in its placement since
+def retext(routed: str, placed: str, stamp: dict, *texts: str) -> str:
+    """The routed board with each text `old` made `new` (texts: old, new, old, new ...), where that is all that changed in its placement since
     it was routed: the present placement with `new` put back to `old` must be, by its SHA-256 in
     route.json, the one the board was routed from. So no track, pad or outline can have moved."""
-    before = placed.replace(new, old)
+    pairs, before = list(zip(texts[::2], texts[1::2], strict=True)), placed
+    for old, new in pairs:
+        before = before.replace(new, old)
     if hashlib.sha256(before.encode()).hexdigest() != stamp["placed_sha256"]:
-        raise ValueError(f"the placement differs from the routed one by more than {old!r} -> {new!r}: route again")
-    if not old or not before.count(old) == placed.count(new) == routed.count(old):
-        raise ValueError(f"{old!r} is not in the routed board as often as in the placement")
-    return routed.replace(old, new)
+        raise ValueError(f"the placement differs from the routed one by more than {pairs}: route again")
+    for old, new in pairs:
+        if not old or not before.count(old) == placed.count(new) == routed.count(old):
+            raise ValueError(f"{old!r} is not in the routed board as often as in the placement")
+        routed = routed.replace(old, new)
+    return routed
 
 
 def main(argv=None) -> int:
@@ -562,8 +609,10 @@ def main(argv=None) -> int:
                     help="write the routed board to FILE only (a trial; a board in UNROUTABLE needs it)")
     ap.add_argument("--finish", type=Path, metavar="FILE",
                     help="take a board --try wrote from the present placement, finish it and commit it")
-    ap.add_argument("--retext", nargs=2, metavar=("OLD", "NEW"),
-                    help="carry a changed text of the placement into the committed board, which is not re-routed")
+    ap.add_argument("--retext", nargs="+", metavar="OLD NEW",
+                    help="carry changed texts (pairs) of the placement into the committed board, which is not re-routed")
+    ap.add_argument("--ground-vias", action="store_true",
+                    help="add the missing ones of GROUND_VIAS to the committed board, which is not re-routed, and refill")
     ap.add_argument("--freerouting", type=Path, metavar="JAR",
                     help="a trial with Freerouting's jar instead (needs --try)")
     ap.add_argument("--kicad-python", default="/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework"
@@ -579,6 +628,20 @@ def main(argv=None) -> int:
         stamp["placed_sha256"] = hashlib.sha256(placed.encode()).hexdigest()
         dest.write_text(text)
         stamp_file.write_text(json.dumps(stamp, indent=2) + "\n")
+        return 0
+    if a.ground_vias:
+        dest = HARDWARE / a.board / f"{a.board}.kicad_pcb"
+        text, n = ground_vias(a.board, dest.read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / dest.name
+            out.write_text(text)
+            for ext in ("kicad_pro", "kicad_dru"):
+                shutil.copy(dest.with_suffix(f".{ext}"), out.with_suffix(f".{ext}"))
+            if n and not fill(out, Path(tmp)):
+                return 1
+            if n:
+                shutil.copy(out, dest)
+        print(f"added {n} ground vias")
         return 0
     if a.freerouting:
         if a.scratch is None:

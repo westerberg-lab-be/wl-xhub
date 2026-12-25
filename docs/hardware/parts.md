@@ -1110,8 +1110,8 @@ Nothing here has been built or measured; every figure is a data sheet's or ARITH
     cut       100.0 %   98.0 to 102.0 %    88 to 110 %   3.30 V   1650
     switch lead: closed 2.2 mA, open 0.9 mA, shorted 3.3 mA; filter 1.1 ms
     air sensor: one 2 mV step is 0.078 %RH, 0.14 C; its supply shorted, 15 mA; the spare bus's, 28 mA
-    air lead, one wire cut: ground, temperature 87 % or more; temperature, itself 98 %; humidity, itself 1 to 3 %; supply, humidity about 4.5 % at the most
-    temperature pull-up: 22 uA at 0 C, 0.015 C of error at the most
+    air lead, one wire cut: ground, temperature 69 % or more; temperature, itself 94 %; humidity, itself 1 to 3 %; supply, not known (about 4.5 % by typical figures)
+    temperature pull-up: 7 uA at 0 C, 0.005 C of error at the most
     spare bus supply: 94 mW in its resistor while shorted; at 4.2 mA it drops 0.50 V and leaves 2.74 V at the least
     bus: 1.0 mA a line; rise 115 ns at 41 pF, 180 ns with the spare lead (64.5 pF); 300 ns allowed
 
@@ -1154,31 +1154,36 @@ At +-2.048 V the air sensor would clip above 65 %RH and 69 C, so it has the wide
 AIR_VDD_F. Typical +-1 %RH and +-0.1 C, at most +-2.5 %RH and +-0.3 C (p.7). It converts four times a second. HEAT_EN is grounded:
 it can never heat itself.
 - **Its supply passes 220 ohm** (R110), so a shorted lead draws 15 mA and pulls nothing else down.
-- **One broken wire must not read as air.** At the socket the humidity has 1 MOhm to ground (R115) and the temperature 100 kOhm to the sensor's
-  supply (R114). The rule for the firmware: **if the humidity's share is outside 5 to 95 %, the temperature's outside 30.6 to 53.4 % (0 to 50 C), or the
+- **One broken wire must not read as air.** At the socket the humidity has 1 MOhm to ground (R115) and the temperature 330 kOhm to the sensor's
+  supply (R114). The rule for the firmware: **if the humidity's share is outside 9 to 91 %, the temperature's outside 30.6 to 53.4 % (0 to 50 C), or the
   supply is off, neither value is measured.** What each single fault of the lead reads, as shares of the supply (ARITH, nothing measured):
 
   | Fault | Temperature | Humidity | Looks like air? |
   |---|---|---|---|
-  | ground wire cut | 87 % or more | not fixed, likely 60 to 80 % | no |
-  | supply wire cut | not fixed, likely 35 to 65 % | about 4.5 % at the most | **no, but by little**: see below |
-  | temperature wire cut | 98 % | the air's | no |
+  | ground wire cut | 69 % or more | not fixed, likely 60 to 80 % | no |
+  | supply wire cut | not fixed | not fixed; about 4.5 % by typical figures | **not proven**: see below |
+  | temperature wire cut | 94 % | the air's | no |
   | humidity wire cut | the air's | under 3 % | no |
   | supply joined to humidity | the air's, or disturbed | 100 % | no |
   | humidity joined to ground | the air's, or disturbed | 0 % | no |
   | ground joined to temperature | 0 % | the air's, or disturbed | no |
   | supply joined to ground (not neighbors) | none | none | no: the supply reads 0 |
   | supply joined to temperature (not neighbors) | 100 % | the air's, or disturbed | no |
-  | **humidity joined to temperature** (not neighbors) | a value between the two | the same | **yes** |
+  | **humidity joined to temperature** (not neighbors) | a value between the two | the same | **yes**, if between 30.6 and 53.4 % |
+  | **poor contact in the supply or the ground** | low, or high | low, or high | **yes**: see below |
 
-  - *Ground cut:* whatever the sensor does, all its current must leave through the humidity's 1 MOhm and the converter's 6: 3.9 uA at the most, so R114
-    drops 0.4 V at the most. (Revision before: 1 MOhm to ground on both outputs, and 45 % was not excluded, 32 C.)
-  - *Supply cut:* the sensor then draws up to 33 uA through R114 and its own output. Under its reset threshold, 1.45 V typical (p.7), its outputs
-    stand at a tenth of its supply (p.8), and 33 uA is too little for a conversion (250 uA on average). **TI gives no maximum for that threshold and says nothing
-    of the outputs below it**, and the temperature pin is then above the sensor's supply by a diode, past the 0.3 V of the absolute maximum ratings (p.6), at
-    33 uA. Bring-up 5.15 cuts this wire too.
-  - *What R114 costs:* the output may drive 50 kOhm or more (p.8). At 0 C it sinks 22 uA; its resistance at DC reads under 10 ohm in Figure 6-21 (p.12), so
-    the error is 0.015 C at 0 C and less at 50 C.
+  - *Ground cut:* whatever the sensor does, what it takes from R114 can leave only through the humidity's 1 MOhm and the converter's 6, and the humidity
+    then stands no higher than the temperature: R114 against 857 kOhm, the other input's 6 MOhm and two clamps' leakage. Even with the whole supply
+    across the 1 MOhm it is 56 %. (Revision before: 1 MOhm to ground on both outputs, and 45 % was not excluded, 32 C.)
+  - *Supply cut:* the sensor then draws up to 10 uA through R114 and its own output. Under its reset threshold, 1.45 V typical (p.7), its outputs
+    would stand at a tenth of its supply (p.8), and 10 uA is too little for a conversion (250 uA on average). **TI gives no maximum for that threshold and does
+    not specify the outputs below it, so 4.5 % is no maximum and this fault is not proven safe**; and the temperature pin is then above the sensor's supply by a diode, past the 0.3 V of the absolute maximum ratings (p.6), at
+    10 uA. **Bring-up 5.15 cuts this wire, and must pass before the board is used.**
+  - *Faults that can still look like air:* humidity joined to temperature, and a poor contact in the supply or ground wire. The supply is measured
+    on the ambient board, not at the sensor: at 250 uA each 100 ohm in the supply wire reads about 0.7 C low, in the ground wire about
+    1 C high, at 25 C (ARITH). No band finds either; compare with a second thermometer when the numbers look odd.
+  - *What R114 costs:* the output may drive 50 kOhm or more (p.8). At 0 C it sinks 7 uA; its resistance at DC reads under 10 ohm in Figure 6-21 (p.12), so
+    the error is 0.005 C at 0 C and less at 50 C.
 - **The converter adds to the sensor's error**: one step each of offset and nonlinearity (SBAS846 p.5) and one of rounding, 0.14 C a step,
   come to about 0.3 C on top of the sensor's +-0.3 C at most, and about 0.2 %RH on its +-2.5.
 - Neighbors on the lead are always a signal beside the supply or ground, so any two adjacent wires joined read 0 or 1, never air.
@@ -1596,6 +1601,7 @@ The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets
 | RC0603FR-072ML | YAGEO | Yes | Active, 66,432 |
 | RC0603FR-0731K6L | YAGEO | Yes | not read: UNVERIFIED |
 | RC0603FR-0732K4L | YAGEO | Yes | Active, 32,430 |
+| RC0603FR-07330KL | YAGEO | Yes | Active, 286,263, read 2026-12-25 |
 | RC0603FR-0733KL | YAGEO | Yes | Active, 253,330 |
 | RC0603FR-07390KL | YAGEO | Yes | Active, 34,443 |
 | RC0603FR-073K3L | YAGEO | Yes | Active, 559,597, read 2026-12-25 |
@@ -1865,6 +1871,9 @@ rules are `hardware/gen/board_rules.py`'s, written into its `.kicad_pro` and `.k
   the opposite one, the air and spare-bus sockets on the left, the door's and the spare switch's on the right, a GND pour on B.Cu,
   four screw holes. Routed, DRC clean. Its placement is one of some thirty tried: with 50 parts on two layers the router leaves one to
   eight connections open in most. A change of a part here means trying again (`gen_pcb.amb_plan`).
+  - **Ground vias.** Every IC's and protection part's ground pin on the two small boards is within 3 mm of track of a via to the pour
+    (`hardware/gen/ground_paths.py`; at the most 2.4 mm here, 2.8 on the air board). The router had left U104 15 mm away, on a strip shared with D106,
+    so a strike on a switch lead could lift the converter's ground. `route_pcb.py` adds eight vias after the router (`GROUND_VIAS`), which move no track.
 - **The air sensor's board** (12 x 26 mm, two layers): the socket at one end, the HDC3120 at the other, 4 mm or more from the GND pour,
   thin tracks between the two screw holes so little heat reaches it. All its copper is drawn by `gen_pcb.air_plan`. DRC clean.
 - **The stand-in's adapter** (64 x 80 mm, two layers): the four fiber ports on the front edge, the

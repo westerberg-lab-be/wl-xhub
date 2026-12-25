@@ -78,7 +78,7 @@ def test_the_door_and_the_spare_switch(netlists):
 
 def test_the_air_sensor(netlists):
     """The two boards' connectors carry the same nets pin for pin; the sensor's supply comes through 220 ohm and
-    is measured after it; at the board's connector the humidity has 1 MOhm to ground and the temperature 100 kOhm to that
+    is measured after it; at the board's connector the humidity has 1 MOhm to ground and the temperature 330 kOhm to that
     supply, so a cut wire reads as one end of the range, and
     every pair of neighboring pins, joined, gives a share no air gives."""
     net, air = netlists["amb"], netlists["air"]
@@ -98,7 +98,7 @@ def test_the_air_sensor(netlists):
     for n, r in at_amb.items():
         pulls = [(v, far) for _, v, far in _resistors(net, n) if not far.endswith("_F")]
         if r in ("humidity", "temperature"):
-            assert pulls == [{"humidity": (1e6, "GND"), "temperature": (1e5, supply)}[r]], r
+            assert pulls == [{"humidity": (1e6, "GND"), "temperature": (3.3e5, supply)}[r]], r
         if r != "ground":
             assert _on(net, n, "ESD2CAN24"), r
     # HEAT_EN to ground: the heater would warm the air it reads (SNAS758A p.5)
@@ -214,16 +214,19 @@ def test_a_shorted_lead_overheats_no_resistor(name, netlists):
 
 
 def test_an_air_wire_cut_alone_is_not_air():
-    """parts.md's table (ARITH): the bands hold 0 to 50 C and no more, and with one wire cut one of the two shares is outside its
-    own. Cut ground: all current the sensor takes, from either wire, can leave only through the humidity's pull-down, so the
+    """parts.md's table (ARITH): the bands hold 0 to 50 C and no more, and with the ground's or a signal's wire cut one of
+    the two shares is outside its own. The supply's wire is not proven here: TI specifies no output below reset, so bring-up
+    5.15 is its gate. Cut ground: all current the sensor takes, from either wire, can leave only through the humidity's pull-down, so the
     temperature's pull-up drops little, whatever the unpowered sensor does."""
-    assert bi.T_VALID == (0.306, 0.534)
+    assert bi.T_VALID == (0.306, 0.534) and bi.VALID == (0.09, 0.91)  # the firmware's
     assert bi.t_share(0) == pytest.approx(bi.T_VALID[0], abs=5e-4) and bi.t_share(50) == pytest.approx(bi.T_VALID[1], abs=5e-4)
     cut = bi.cut_wires()
-    assert cut["ground"] > 0.8 > bi.T_VALID[1]          # temperature, at the least
-    assert cut["temperature"] > 0.95
+    assert cut["ground"] > 0.68 > bi.T_VALID[1] + 0.1  # temperature, at the least
+    assert cut["temperature"] > 0.9
     assert cut["humidity"] < 0.03 < bi.VALID[0]
-    assert cut["supply"] < bi.VALID[0]                  # humidity: 0.1 of the most the sensor's own supply climbs to
+    assert 3.3 * 1.015 / bi.AIR_PULLUP < 11e-6          # into the temperature's output with the supply cut
+    gate = (ROOT / "docs" / "bring-up.md").read_text(encoding="utf-8").split("**5.15 ")[1].split("**5.16 ")[0]
+    assert "must pass before the board is used" in gate and "between 0.306 and 0.534" in gate and "between 0.09 and 0.91" in gate
     assert bi.pullup_error_c() < 0.03                   # over 0 to 50 C, a tenth of the sensor's own 0.3 C
     assert bi.AIR_PULLUP >= 50e3                        # the least load, SNAS758A p.8
 
@@ -364,6 +367,30 @@ def test_each_ic_has_its_capacitor(name):
                 and "GND" in {p["net"] for p in c["pads"]} for q in c["pads"] if q["net"] == pad["net"]]
         assert min(near) <= 3.0, f"{ref} {fp['value']}: {min(near):.1f} mm"
     assert seen == {"amb": 5, "air": 1}[name]
+
+
+# About 1 nH a millimeter for a track of this width (rule of thumb): an 8 kV contact strike's first peak, 30 A in about 1 ns
+# (IEC 61000-4-2's waveform, UNVERIFIED here), lifts a part's ground by some 30 V a millimeter. 3 mm is 3 nH, some three times
+# the via's own; a via fits that near every pin of both boards, and the air sensor's, kept off its part, are at 2.8.
+GROUND_PATH = 3.0
+
+
+@pytest.mark.parametrize("name, count", [("amb", 17), ("air", 5)])
+def test_every_ground_pin_has_its_via(name, count):
+    """From every IC's and protection part's ground pin, along its own layer's tracks, to the nearest via to the plane
+    (or plated hole): ground_paths.py. At eddcc03 the switch converter's was 15 mm, its strip shared with a switch's clamp."""
+    import ground_paths
+    lengths = ground_paths.paths(board(name))
+    assert len(lengths) == count
+    far = {k: round(d, 1) for k, d in lengths.items() if d > GROUND_PATH}
+    assert not far, far
+
+
+def test_the_ground_vias_are_in_the_board():
+    """route_pcb.py's GROUND_VIAS are in the committed board: a second pass adds none."""
+    import route_pcb
+    text = (ROOT / "hardware" / "amb" / "amb.kicad_pcb").read_text(encoding="utf-8")
+    assert route_pcb.ground_vias("amb", text) == (text, 0)
 
 
 def test_esd_parts_at_their_connectors(netlists):

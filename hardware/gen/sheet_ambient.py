@@ -83,8 +83,9 @@ SWITCH_PULLUP, SWITCH_FILTER, SWITCH_SERIES, SWITCH_ACROSS = "1k", "10k", "470",
 # enough that their 6 MOhm (SBAS846 p.5) takes 0.02 % (10 kOhm would take 0.17 %, 0.2 C).
 AIR_SUPPLY, AIR_FILTER = "220", "1k"
 # With one wire of its lead cut, one output must read as no air does: humidity pulled down, temperature up to the sensor's
-# supply, ten times harder, so a sensor without its ground cannot draw the temperature down (parts.md's table).
-AIR_PULLDOWN, AIR_PULLUP = "1M", "100k"
+# supply, three times harder: a sensor without its ground cannot draw the temperature down into its band, and one without
+# its supply gets 10 uA through its output (parts.md's table).
+AIR_PULLDOWN, AIR_PULLUP = "1M", "330k"
 # In the spare bus's supply: 0.09 W for as long as its lead is shorted, of the 0603's 0.1 (68 ohm took 0.16).
 BUS_SUPPLY, BUS_PULLUP = "120", "3.3k"
 GH4 = "Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal"
