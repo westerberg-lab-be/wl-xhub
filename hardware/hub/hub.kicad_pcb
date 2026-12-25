@@ -60103,7 +60103,7 @@
 		(pad "1" thru_hole roundrect
 			(at 0 0 180)
 			(size 1.7 1.7)
-			(drill 1)
+			(drill 1.02)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(roundrect_rratio 0.147059)
@@ -60113,7 +60113,7 @@
 		(pad "2" thru_hole circle
 			(at 2.54 0 180)
 			(size 1.7 1.7)
-			(drill 1)
+			(drill 1.02)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "GND")
@@ -60122,7 +60122,7 @@
 		(pad "3" thru_hole circle
 			(at 0 2.54 180)
 			(size 1.7 1.7)
-			(drill 1)
+			(drill 1.02)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "EXP_SCLK")
@@ -60131,7 +60131,7 @@
 		(pad "4" thru_hole circle
 			(at 2.54 2.54 180)
 			(size 1.7 1.7)
-			(drill 1)
+			(drill 1.02)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "GND")
@@ -60140,7 +60140,7 @@
 		(pad "5" thru_hole circle
 			(at 0 5.08 180)
 			(size 1.7 1.7)
-			(drill 1)
+			(drill 1.02)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "EXP_MOSI")
@@ -60149,7 +60149,7 @@
 		(pad "6" thru_hole circle
 			(at 2.54 5.08 180)
 			(size 1.7 1.7)
-			(drill 1)
+			(drill 1.02)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "EXP_MISO")
@@ -60158,7 +60158,7 @@
 		(pad "7" thru_hole circle
 			(at 0 7.62 180)
 			(size 1.7 1.7)
-			(drill 1)
+			(drill 1.02)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "EXP_CS")
@@ -60167,7 +60167,7 @@
 		(pad "8" thru_hole circle
 			(at 2.54 7.62 180)
 			(size 1.7 1.7)
-			(drill 1)
+			(drill 1.02)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "+3V3")
@@ -60176,7 +60176,7 @@
 		(pad "9" thru_hole circle
 			(at 0 10.16 180)
 			(size 1.7 1.7)
-			(drill 1)
+			(drill 1.02)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "+5V_A")
@@ -60185,7 +60185,7 @@
 		(pad "10" thru_hole circle
 			(at 2.54 10.16 180)
 			(size 1.7 1.7)
-			(drill 1)
+			(drill 1.02)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "AGND")
@@ -60194,7 +60194,7 @@
 		(pad "11" thru_hole circle
 			(at 0 12.7 180)
 			(size 1.7 1.7)
-			(drill 1)
+			(drill 1.02)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J601-Pin_11-Pad11)")
@@ -60203,7 +60203,7 @@
 		(pad "12" thru_hole circle
 			(at 2.54 12.7 180)
 			(size 1.7 1.7)
-			(drill 1)
+			(drill 1.02)
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "AGND")

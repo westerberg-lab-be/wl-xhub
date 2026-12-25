@@ -305,6 +305,14 @@ def test_retext_carries_a_text_and_nothing_else():
     stamp = {"placed_sha256": hashlib.sha256(routed_from.encode()).hexdigest()}
     board = routed_from + "(segment)"
     assert route_pcb.retext(board, '(descr "(new lib)")(at 1 2)', stamp, old, new) == '(descr "(new lib)")(at 1 2)(segment)'
+    def two_parts(first, second):
+        return "(b" + "".join(f'\n\t(footprint "x" (property "Reference" "{r}") {t})' for r, t in (("J1", first), ("J2", second))) + ")"
+
+    was = {"placed_sha256": hashlib.sha256(two_parts("(drill 1)", "(drill 1)").encode()).hexdigest()}
+    assert route_pcb.retext_part(two_parts("(drill 1)", "(drill 1)") + "(via)", two_parts("(drill 1)", "(drill 2)"), was, "J2",
+                                 "(drill 1)", "(drill 2)") == two_parts("(drill 1)", "(drill 2)") + "(via)"
+    with pytest.raises(ValueError, match="route again"):  # the other part changed as well
+        route_pcb.retext_part(two_parts("(drill 1)", "(drill 1)"), two_parts("(drill 2)", "(drill 2)"), was, "J2", "(drill 1)", "(drill 2)")
     two = {"placed_sha256": hashlib.sha256(b"(v a)(m b)(at 1)").hexdigest()}
     assert route_pcb.retext("(v a)(m b)(at 1)(via)", "(v c)(m d)(at 1)", two, "v a", "v c", "m b", "m d") == "(v c)(m d)(at 1)(via)"
     with pytest.raises(ValueError, match="route again"):  # a part moved too
@@ -350,6 +358,7 @@ def test_the_expansion_headers_two_analog_grounds_are_apart():
     the other still joins an add-on's ground. And no copper of +-12 V comes within 3 mm of the header."""
     import ground_paths
     b = board("hub")
+    assert {(p["drill"], p["w"], p["h"]) for p in b["fps"]["J601"]["pads"]} == {(1.02, 1.7, 1.7)}  # its drawing's hole; 0.34 mm of ring
     pads = {p["num"]: (p["x"], p["y"]) for p in b["fps"]["J601"]["pads"]}
     tracks = [(layer, p, q) for net, layer, _, p, q in b["tracks"] if net == "AGND"]
     vias = [(v["x"], v["y"]) for v in b["vias"] if v["net"] == "AGND"]

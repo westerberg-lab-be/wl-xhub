@@ -161,11 +161,15 @@ header with +12 V on pin 11 and -12 V on pin 12; a plug one column off put an ad
 
 - **Part:** Adam Tech BHR-12-VUA ($0.61, 4,442 at DigiKey, Active, 18 weeks from the maker, 2026-12-25). Drawing BHR-XX-VUA, released 2004-11-16, one sheet:
   2.54 mm both ways, 0.64 mm posts, body 22.84 x 8.80 mm, 9.10 mm tall, tails 3.30 mm, the 4.50 mm key slot in the wall by pin 1's row, a triangle at pin 1.
-  It asks for 1.02 mm holes; ours are 1.0 mm finished, and the post's diagonal is 0.91 mm (ARITH).
+  It asks for 1.02 mm holes, and ours are 1.02 mm (`gen_pcb.write_board`; KiCad's land has 1.0): 0.94 mm at PCBWay's -0.08, for a post 0.905 mm across its
+  corners, with 0.34 mm of ring left in the 1.7 mm pads (ARITH).
 - **Land:** KiCad's `IDC-Header_2x06_P2.54mm_Vertical` has the plain header's pads, numbers and holes, in the same places; its key slot is on the
   same side as the drawing's. The nearest part is TP305, 1.0 mm off its courtyard.
-- **Second source,** used only on our word, since a substitute without the key would undo the change: Amphenol T821112A1S100CEU (3,176 at Newark, 2026-12-25; DigiKey not asked): its T821 sheet has the same pitch, posts, hole, key side
+- **Second source,** used only on our word, since a substitute without the key would undo the change: Amphenol T821112A1S100CEU (3,176 at Newark, 2026-12-25; DigiKey not asked). Amphenol's own T821 catalog sheet was read
+  2026-12-25 from Farnell's copy (farnell.com/datasheets/1648843.pdf; no date or revision on it, the file made 2010-08-23). It has the same pitch, posts, hole, key side
   (4.40 mm) and tails, 22.86 x 8.80 mm (8.95 at the ends), 9.00 mm tall. DigiKey gave no stock figure for Sullins' SBH11-PBPC-D06-ST-BK.
+- **+-14 V still passes it on the top layer:** +14 V 0.40 mm from pads 1, 2, 4, 6, 8, 10 and 12, -14 V 0.80 mm from pads 11 and 12. No plug can reach them, but a
+  solder bridge would put them on an add-on, so bring-up 1.3 checks every pin against +-14 V and +-12 V before anything is plugged in.
 - **Its plug:** a 12-way 2.54 mm ribbon socket with a center key. Amphenol T812112A101CEU, with strain relief (4,177 at Newark, 2026-12-25), is 19.85 x 6.0 mm
   (T812 sheet), and the header's inside 20.32 x 6.35 mm. Its key is 3.80 mm wide in the 4.50 mm slot. Adam Tech's FCS-12-SG (19.94 mm long) fits as well; its drawing dropped the strain relief in 2009.
 - **Height:** header, socket and strain relief are 30 mm at the most, one on top of the other (9.10 + 7.0 + 13.55, ARITH; mated it is less), and the top cover is 40 mm above the board

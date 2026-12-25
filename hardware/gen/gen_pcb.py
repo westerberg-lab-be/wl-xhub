@@ -375,6 +375,11 @@ def write_board(name: str, comps: dict[str, Comp], at: dict, width: float, heigh
             assert "(duplicate_pad_numbers_are_jumpers no)" in t
             b.footprints_text[i] = t.replace("(duplicate_pad_numbers_are_jumpers no)",
                                              "(duplicate_pad_numbers_are_jumpers yes)", 1)
+        # The expansion header's holes as its maker's drawing asks (1.02 mm, parts.md), not the library's 1.0: at the
+        # board house's -0.08 mm that left 0.92 mm for a post 0.905 mm across its corners. The pads stay.
+        if '(property "Reference" "J601"' in t:
+            assert t.count("(drill 1)") == 12
+            b.footprints_text[i] = t.replace("(drill 1)", "(drill 1.02)")
     for ref in sorted(set(at) - set(comps), key=_refkey):  # the board's own marks and holes: no symbol
         if ref.startswith("FID"):
             b.place(*FIDUCIAL, ref, FIDUCIAL[1], *at[ref], board_only=True)

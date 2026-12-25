@@ -585,6 +585,24 @@ def route(board: str, krt: Path, python: str, scratch: Path | None = None) -> in
     return 0
 
 
+def _part_span(text: str, ref: str) -> tuple[int, int]:
+    """Where the footprint of part `ref` stands in a board file"""
+    start = text.rindex("\n\t(footprint ", 0, text.index(f'(property "Reference" "{ref}"')) + 2
+    return start, start + len(kicad_pcb._find_balanced(text, start))
+
+
+def retext_part(routed: str, placed: str, stamp: dict, ref: str, *texts: str) -> str:
+    """`retext` within one part's footprint, for a text that stands elsewhere too (a hole's size)."""
+    (a, b), (c, d) = _part_span(placed, ref), _part_span(routed, ref)
+    new = placed[a:b]
+    for old_text, new_text in zip(texts[::2], texts[1::2], strict=True):
+        new = new.replace(new_text, old_text)
+    part_stamp = {"placed_sha256": hashlib.sha256(new.encode()).hexdigest()}
+    if hashlib.sha256((placed[:a] + new + placed[b:]).encode()).hexdigest() != stamp["placed_sha256"]:
+        raise ValueError(f"the placement differs from the routed one by more than {texts} in {ref}: route again")
+    return routed[:c] + retext(routed[c:d], placed[a:b], part_stamp, *texts) + routed[d:]
+
+
 def retext(routed: str, placed: str, stamp: dict, *texts: str) -> str:
     """The routed board with each text `old` made `new` (texts: old, new, old, new ...), where that is all that changed in its placement since
     it was routed: the present placement with `new` put back to `old` must be, by its SHA-256 in
@@ -667,9 +685,8 @@ def carry(routed: str, before: str, placed: str, stamp: dict) -> tuple[str, list
     drop = set()
     for item in _items(routed):
         if _tag(item) == "footprint" and _ref(item) in parts:
-            start = routed.rindex("\n\t(footprint ", 0, routed.index(f'(property "Reference" "{_ref(item)}"')) + 2
-            whole = kicad_pcb._find_balanced(routed, start)
-            routed = routed[:start] + fresh(parts[_ref(item)]) + routed[start + len(whole):]
+            start, stop = _part_span(routed, _ref(item))
+            routed = routed[:start] + fresh(parts[_ref(item)]) + routed[stop:]
         elif _tag(item) in ("segment", "arc") and (net := re.search(r'\(net "([^"]*)"\)', item)):
             at = [(float(x), float(y)) for x, y in re.findall(r"\((?:start|end) ([-\d.]+) ([-\d.]+)\)", item)]
             if any(n == net[1] and math.dist(xy, e) < 0.3 for n, xy in ends for e in at):
@@ -694,6 +711,7 @@ def main(argv=None) -> int:
                     help="take a board --try wrote from the present placement, finish it and commit it")
     ap.add_argument("--retext", nargs="+", metavar="OLD NEW",
                     help="carry changed texts (pairs) of the placement into the committed board, which is not re-routed")
+    ap.add_argument("--part", metavar="REF", help="with --retext: within this part's footprint only")
     ap.add_argument("--carry", type=Path, metavar="FILE",
                     help="carry a changed part, and generated copper added, into the committed board, which is not "
                          "re-routed; FILE is gen_pcb.build's text that board was routed from")
@@ -708,7 +726,8 @@ def main(argv=None) -> int:
         dest, stamp_file = HARDWARE / a.board / f"{a.board}.kicad_pcb", HARDWARE / a.board / "route.json"
         placed, stamp = gen_pcb.build(a.board), json.loads(stamp_file.read_text())
         try:
-            text = retext(dest.read_text(), placed, stamp, *a.retext)
+            text = retext_part(dest.read_text(), placed, stamp, a.part, *a.retext) if a.part else \
+                retext(dest.read_text(), placed, stamp, *a.retext)
         except ValueError as e:
             ap.error(str(e))
         stamp["placed_sha256"] = hashlib.sha256(placed.encode()).hexdigest()
