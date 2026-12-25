@@ -192,7 +192,7 @@ def test_a_shorted_lead_overheats_no_resistor(name, netlists):
     grounds = {"GND", "AGND"}
     for j in (r for r in net.parts if r.startswith("J")):
         wires = {n for n, nodes in net.nets.items() if any(r == j for r, *_ in nodes)}
-        if {"+12V_A", "+3V3"} <= wires:
+        if j == "J601":
             continue  # the expansion header inside the hub: the rails themselves, no lead
         most = max((SUPPLY.get(w, 0.0) for w in wires), default=0.0)
         for w in wires - grounds:

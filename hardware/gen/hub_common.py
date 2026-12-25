@@ -210,7 +210,7 @@ MAKERS = (
     ("PCA9615", "NXP Semiconductors"), ("RP2354A", "Raspberry Pi"), ("SC1631", "Raspberry Pi"), ("SRP3212A", "Bourns"),
     ("USBLC6", "STMicroelectronics"), ("B4B-XH", "JST"), ("SM03B-SRSS", "JST"), ("BM09B-GHS", "JST"),
     ("SM02B-GHS", "JST"), ("SM03B-GHS", "JST"), ("SM04B-GHS", "JST"), ("SM04B-SRSS", "JST"),
-    ("USB4105", "GCT"), ("61301221121", "Wurth Elektronik"), ("8652505", "Wurth Elektronik"), ("KMR2", "C&K"), ("CHS-01", "Nidec Components"),
+    ("USB4105", "GCT"), ("BHR-", "Adam Tech"), ("8652505", "Wurth Elektronik"), ("KMR2", "C&K"), ("CHS-01", "Nidec Components"),
 )
 
 

@@ -972,7 +972,7 @@ def hub_plan(comps):
     p.fix("J101", W - 12.0, H - 6.0, 0)           # the NP-F bays' one connector, rear edge
     p.fix("SW601", 192.0, H - 4.0, 0)             # the status LED's switch, rear edge
     p.fix("D601", 182.0, H - 2.5, 0)              # the status LED, rear edge only
-    # The expansion header on the digital side just behind the corridor, its analog pins (9 to 12)
+    # The expansion header on the digital side just behind the corridor, its analog pins (9, 10 and 12)
     # nearest it, so they reach the analog side through it (review I-5); its digital pins behind.
     p.fix("J601", split + 6.0, hi + 16.0, 180)
     # The switchers' power stages, each part at the pins it serves (Task 15b), so the switching
@@ -1812,6 +1812,16 @@ def hub_plan(comps):
         raise AssertionError(f"U201: no B.Cu lane out from I2C_SDA's via at {sda}")
     for a, b in zip(leg, leg[1:]):
         cu.add_seg("I2C_SDA", "B.Cu", 0.15, a, b)
+    # The expansion header's second analog ground contact, pin 12: from a via of its own to the ground planes beside
+    # NT302, through the corridor, apart from pin 10's track (the router's), so neither one's break opens both.
+    assert comps["J601"].pads["10"] == comps["J601"].pads["12"] == "AGND"
+    own = (149.2, 73.1)
+    assert cu.via_ok("AGND", *own, board_rules.VIA, board_rules.VIA_DRILL)
+    cu.add_via("AGND", *own, board_rules.VIA, board_rules.VIA_DRILL)
+    leg = [own, (149.7, 72.6), (153.6, 72.6), pad["J601", "12"]]
+    for a, b in zip(leg, leg[1:]):
+        assert cu.seg_ok("AGND", "B.Cu", 0.4, a, b), (a, b)
+        cu.add_seg("AGND", "B.Cu", 0.4, a, b)
     # each of the booth header's signal pins its own straight way out, laid before the router runs (the
     # RP2354A's too in Task 15c's trial 5 left 11 of its connections open: its fan-out is the router's)
     boxed = fanout.escapes(cu, [q for q in pads if q.ref == "J901"])

@@ -962,7 +962,7 @@
 			(at 35.05200000000001 53.339999999999996 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Connector_PinHeader_2.54mm:PinHeader_2x06_P2.54mm_Vertical"
+		(property "Footprint" "Connector_IDC:IDC-Header_2x06_P2.54mm_Vertical"
 			(at 33.02 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -970,11 +970,11 @@
 			(at 33.02 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "61301221121"
+		(property "MPN" "BHR-12-VUA"
 			(at 33.02 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Manufacturer" "Wurth Elektronik"
+		(property "Manufacturer" "Adam Tech"
 			(at 33.02 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -1098,17 +1098,11 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "+12V_A"
-		(shape bidirectional)
-		(at 27.940000000000005 58.419999999999995 0)
-		(effects (font (size 1.27 1.27)) (justify left))
+	(no_connect
+		(at 27.940000000000005 58.419999999999995)
 		(uuid "3b4ffee2-25db-5a31-9a69-6a3da9b52736")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 27.940000000000005 58.419999999999995 0)
-			(effects (font (size 1.27 1.27)) (hide yes))
-		)
 	)
-	(global_label "-12V_A"
+	(global_label "AGND"
 		(shape bidirectional)
 		(at 40.64 58.419999999999995 0)
 		(effects (font (size 1.27 1.27)) (justify left))

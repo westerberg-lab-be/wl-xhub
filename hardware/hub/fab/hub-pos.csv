@@ -195,7 +195,7 @@ Ref,Val,Package,PosX,PosY,Rot,Side
 "J101","NP-F bays","JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical",246.000000,-109.000000,0.000000,top
 "J201","SWD","JST_SH_SM03B-SRSS-TB_1x03-1MP_P1.00mm_Horizontal",183.000000,-80.500000,0.000000,top
 "J202","USB-C","USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal",206.500000,-111.120000,0.000000,top
-"J601","expansion","PinHeader_2x06_P2.54mm_Vertical",157.850000,-87.000000,180.000000,top
+"J601","expansion","IDC-Header_2x06_P2.54mm_Vertical",157.850000,-87.000000,180.000000,top
 "J701","mic 1","Jack_XLR_Neutrik_NC3FAAH2_Horizontal",11.190000,-12.700000,90.000000,top
 "J702","mic 2","Jack_XLR_Neutrik_NC3FAAH2_Horizontal",39.190000,-12.700000,90.000000,top
 "J801","Tilt","BNC_Amphenol_B6252HB-NPP3G-50_Horizontal",65.850000,-12.700000,0.000000,top

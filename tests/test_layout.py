@@ -313,6 +313,66 @@ def test_retext_carries_a_text_and_nothing_else():
         route_pcb.retext(board + old, '(descr "(new lib)")(at 1 2)', stamp, old, new)
 
 
+def test_carry_takes_a_part_and_its_nets_and_nothing_else():
+    """route_pcb.py --carry puts a changed part into a routed board in its place, takes out the track that ended on a pad
+    under its old net, adds generated copper, and refuses when a pad moved or another item changed."""
+    import route_pcb
+
+    def pcb(*items):
+        return "(kicad_pcb\n" + "".join(f"\t{i}\n" for i in items) + ")\n"
+
+    def part(lib, x, *nets):
+        pads = "".join(f'(pad "{n}" thru_hole circle (at {n} 0) (net "{net}"))' for n, net in enumerate(nets, 1))
+        return f'(footprint "{lib}" (layer "F.Cu") (uuid "{lib}") (at {x} 5) (property "Reference" "J1" (at 0 0)) {pads})'
+
+    def track(uid, net, x):
+        return f'(segment (start {x} 5) (end {x} 9) (width 0.2) (layer "F.Cu") (net "{net}") (uuid "{uid}"))'
+
+    other = '(footprint "r" (layer "F.Cu") (at 50 50) (property "Reference" "R1" (at 0 0)))'
+    old, new = part("plain", 10, "A", "B"), part("keyed", 10, "A", "C")
+    before, stub = pcb(old, other), track("n", "C", 12)
+    stamp = {"placed_sha256": hashlib.sha256(before.encode()).hexdigest()}
+    text, parts, copper = route_pcb.carry(pcb(old, other, track("a", "A", 11), track("b", "B", 12)), before, pcb(new, other, stub), stamp)
+    assert parts == ["J1"] and text == pcb(new, other, track("a", "A", 11))
+    assert route_pcb.add(text, copper) == pcb(new, other, track("a", "A", 11), stub)
+    text, _, copper = route_pcb.carry(pcb(old, other, track("n", "A", 11)), before, pcb(new, other, stub), stamp)
+    ids = re.findall(r'\(uuid "([^"]+)"', route_pcb.add(text, copper))
+    assert len(ids) == len(set(ids)) == 3  # the generator's uuid was a routed track's already
+    for placed in (pcb(part("keyed", 10.5, "A", "C"), other), pcb(new, other.replace("50 50", "50 51")), pcb(new)):
+        with pytest.raises(ValueError, match="route again"):
+            route_pcb.carry(before, before, placed, stamp)
+    with pytest.raises(ValueError, match="not routed from"):
+        route_pcb.carry(before, before + " ", pcb(new, other), stamp)
+
+
+def test_the_expansion_headers_two_analog_grounds_are_apart():
+    """J601's pins 10 and 12 each reach the analog ground planes by tracks and a via of their own: with either's copper gone
+    the other still joins an add-on's ground. And no copper of +-12 V comes within 3 mm of the header."""
+    import ground_paths
+    b = board("hub")
+    pads = {p["num"]: (p["x"], p["y"]) for p in b["fps"]["J601"]["pads"]}
+    tracks = [(layer, p, q) for net, layer, _, p, q in b["tracks"] if net == "AGND"]
+    vias = [(v["x"], v["y"]) for v in b["vias"] if v["net"] == "AGND"]
+
+    def reach(num):
+        seen, todo = set(), [pads[num]]
+        while todo:
+            at = todo.pop()
+            for i, (_, p, q) in enumerate(tracks):
+                if i not in seen and min(math.dist(at, p), math.dist(at, q)) < 0.05:
+                    seen.add(i)
+                    todo += [p, q]
+        ends = [e for i in seen for e in tracks[i][1:]]
+        return seen, {v for v in vias if any(math.dist(v, e) < 0.05 for e in ends) and v[0] < 151.35}
+
+    ten, twelve = reach("10"), reach("12")
+    assert ten[1] and twelve[1], (ten, twelve)
+    assert not ten[0] & twelve[0] and not ten[1] & twelve[1]
+    for net, layer, _, p, q in b["tracks"]:
+        if net in ("+12V_A", "-12V_A"):
+            assert min(ground_paths._near(at, p, q)[0] for at in pads.values()) > 3.0, (net, layer, p, q)
+
+
 # --------------------------------------------------------------------------------------------------
 # The panel: every connector on the front edge, its mating face out
 # --------------------------------------------------------------------------------------------------
@@ -1447,9 +1507,9 @@ INDUCTOR_BODY = {
 # Connectors whose maker's land KiCad's footprint carries under another name (Task 15g, hardware review
 # 3's BL-1, a part number for each): MPN -> the footprint it stands on, and why that is its land.
 CONNECTOR_LAND = {
-    # Wurth WR-PHD 2.54 mm dual-row vertical through-hole pin header, 12 pins (listed Active at DigiKey,
-    # 2026-12-21): KiCad's generic 2 x 6 land at 2.54 mm. Wurth's own drawing UNVERIFIED (not read).
-    "61301221121": "Connector_PinHeader_2.54mm:PinHeader_2x06_P2.54mm_Vertical",
+    # Adam Tech BHR-XX-VUA, its drawing of 2004-11-16 read 2026-12-25 (parts.md, "The expansion header, J601"):
+    # KiCad's generic 2 x 6 box header, key slot by pin 1's row.
+    "BHR-12-VUA": "Connector_IDC:IDC-Header_2x06_P2.54mm_Vertical",
     # GCT USB4105-GF-A: KiCad's footprint is drawn for the USB4105 family and lists this part in its tags.
     "USB4105-GF-A": "Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal",
 }
