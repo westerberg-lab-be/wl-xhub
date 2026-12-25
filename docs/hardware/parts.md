@@ -1110,6 +1110,8 @@ Nothing here has been built or measured; every figure is a data sheet's or ARITH
     cut       100.0 %   98.0 to 102.0 %    88 to 110 %   3.30 V   1650
     switch lead: closed 2.2 mA, open 0.9 mA, shorted 3.3 mA; filter 1.1 ms
     air sensor: one 2 mV step is 0.078 %RH, 0.14 C; its supply shorted, 15 mA; the spare bus's, 28 mA
+    air lead, one wire cut: ground, temperature 87 % or more; temperature, itself 98 %; humidity, itself 1 to 3 %; supply, humidity about 4.5 % at the most
+    temperature pull-up: 22 uA at 0 C, 0.015 C of error at the most
     spare bus supply: 94 mW in its resistor while shorted; at 4.2 mA it drops 0.50 V and leaves 2.74 V at the least
     bus: 1.0 mA a line; rise 115 ns at 41 pF, 180 ns with the spare lead (64.5 pF); 300 ns allowed
 
@@ -1152,13 +1154,31 @@ At +-2.048 V the air sensor would clip above 65 %RH and 69 C, so it has the wide
 AIR_VDD_F. Typical +-1 %RH and +-0.1 C, at most +-2.5 %RH and +-0.3 C (p.7). It converts four times a second. HEAT_EN is grounded:
 it can never heat itself.
 - **Its supply passes 220 ohm** (R110), so a shorted lead draws 15 mA and pulls nothing else down.
-- **A cut signal wire must not read as air.** An open TLA2024 input drifts to some 15 to 20 % of the supply, which is a plausible
-  share (ARITH, from its own 6 MOhm). 1 MOhm to ground (R114, R115) brings it under 3 %, outside the share's valid band of 5 to 95 %. A cut supply wire leaves both at 0.
-- **A cut ground wire reads as plausible humidity** (ARITH, not measured). The sensor's current then leaves only through the outputs and the two
-  1 MOhm, some microamperes, so its own ground rises to about 0.5 to 1.2 V under the supply and the outputs sit there or a diode lower: 0.6 to 0.8 of
-  the supply, 62 to 88 %RH and 64 to 108 C; down to 0.45 is not excluded. The temperature's band is therefore narrow, 26 to 58 % (-10 to 60 C).
-  So the rule for the firmware: **if the humidity's share is outside 5 to 95 %, the temperature's outside 26 to 58 %, or the supply is off, neither
-  value is measured.** Bring-up 5.15 cuts each wire and reads what really comes.
+- **One broken wire must not read as air.** At the socket the humidity has 1 MOhm to ground (R115) and the temperature 100 kOhm to the sensor's
+  supply (R114). The rule for the firmware: **if the humidity's share is outside 5 to 95 %, the temperature's outside 30.6 to 53.4 % (0 to 50 C), or the
+  supply is off, neither value is measured.** What each single fault of the lead reads, as shares of the supply (ARITH, nothing measured):
+
+  | Fault | Temperature | Humidity | Looks like air? |
+  |---|---|---|---|
+  | ground wire cut | 87 % or more | not fixed, likely 60 to 80 % | no |
+  | supply wire cut | not fixed, likely 35 to 65 % | about 4.5 % at the most | **no, but by little**: see below |
+  | temperature wire cut | 98 % | the air's | no |
+  | humidity wire cut | the air's | under 3 % | no |
+  | supply joined to humidity | the air's, or disturbed | 100 % | no |
+  | humidity joined to ground | the air's, or disturbed | 0 % | no |
+  | ground joined to temperature | 0 % | the air's, or disturbed | no |
+  | supply joined to ground (not neighbors) | none | none | no: the supply reads 0 |
+  | supply joined to temperature (not neighbors) | 100 % | the air's, or disturbed | no |
+  | **humidity joined to temperature** (not neighbors) | a value between the two | the same | **yes** |
+
+  - *Ground cut:* whatever the sensor does, all its current must leave through the humidity's 1 MOhm and the converter's 6: 3.9 uA at the most, so R114
+    drops 0.4 V at the most. (Revision before: 1 MOhm to ground on both outputs, and 45 % was not excluded, 32 C.)
+  - *Supply cut:* the sensor then draws up to 33 uA through R114 and its own output. Under its reset threshold, 1.45 V typical (p.7), its outputs
+    stand at a tenth of its supply (p.8), and 33 uA is too little for a conversion (250 uA on average). **TI gives no maximum for that threshold and says nothing
+    of the outputs below it**, and the temperature pin is then above the sensor's supply by a diode, past the 0.3 V of the absolute maximum ratings (p.6), at
+    33 uA. Bring-up 5.15 cuts this wire too.
+  - *What R114 costs:* the output may drive 50 kOhm or more (p.8). At 0 C it sinks 22 uA; its resistance at DC reads under 10 ohm in Figure 6-21 (p.12), so
+    the error is 0.015 C at 0 C and less at 50 C.
 - **The converter adds to the sensor's error**: one step each of offset and nonlinearity (SBAS846 p.5) and one of rounding, 0.14 C a step,
   come to about 0.3 C on top of the sensor's +-0.3 C at most, and about 0.2 %RH on its +-2.5.
 - Neighbors on the lead are always a signal beside the supply or ground, so any two adjacent wires joined read 0 or 1, never air.

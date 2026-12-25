@@ -29,12 +29,15 @@ PULLUP, SWITCH_FILTER = ohms(sa.SWITCH_PULLUP), ohms(sa.SWITCH_FILTER)
 SERIES, ACROSS = ohms(sa.SWITCH_SERIES), ohms(sa.SWITCH_ACROSS)
 AIR_SUPPLY, AIR_FILTER, BUS_SUPPLY = ohms(sa.AIR_SUPPLY), ohms(sa.AIR_FILTER), ohms(sa.BUS_SUPPLY)
 BUS_PULLUP = ohms(sa.BUS_PULLUP)
+AIR_PULLDOWN, AIR_PULLUP = ohms(sa.AIR_PULLDOWN), ohms(sa.AIR_PULLUP)
+INPUT = 6e6          # a converter input to ground at +-4.096 V (SBAS846 p.5)
+CLAMP = 50e-9        # an ESD diode's leakage at the most (SLVSFW5D p.6)
 SPREAD = 0.015       # 1 % parts, taken as 1.5 % with drift
 SUPPLY = 0.02        # the converter reads against its own reference: the LDO's 1.5 % and the converter's error
 LEAD = 10.0          # ohm, the most a lead and a sound contact add
 BANDS = {"shorted": (0.0, 0.16), "closed": (0.26, 0.38), "open": (0.67, 0.79), "cut": (0.88, 1.1)}
 VALID = (0.05, 0.95)  # the humidity's share of the air sensor's own supply
-T_VALID = (0.26, 0.58)  # the temperature's: -10 to 60 C. Either share outside its band: neither value is measured
+T_VALID = (0.306, 0.534)  # the temperature's: 0 to 50 C. Either share outside its band: neither value is measured
 # PCA9615 10 pF at the most (Rev. 2 p.17), OPT4001 3 pF (SBOS993A p.6), the converters' own capacitance not given
 # in SBAS846 (10 pF each taken), 8 pF of track (UNVERIFIED); a 10 cm spare lead 10 pF, its clamp 3.5, one part 10.
 BUS_PF, SPARE_PF = 10 + 3 + 2 * 10 + 8, 10 + 3.5 + 10
@@ -73,6 +76,24 @@ def t_share(t: float) -> float:
     return (t + 66.875) / 218.75      # SNAS758A p.18: C = -66.875 + 218.75 V/VDD
 
 
+def cut_wires() -> dict[str, float]:
+    """Wire cut -> the share that gives it away: the least the temperature reads (ground, temperature), the most the
+    humidity does (humidity, supply)."""
+    down = AIR_PULLDOWN * INPUT / (AIR_PULLDOWN + INPUT)
+    leak = CLAMP * AIR_PULLUP / 3.2
+    up = INPUT / (INPUT + AIR_PULLUP) - leak
+    return {"ground": up - AIR_PULLUP / down,    # at most the whole supply across the pull-down, and that current through the pull-up
+            "temperature": up,
+            "humidity": CLAMP * down / 3.2,      # and what an open input drifts to, under 3 % (parts.md)
+            "supply": 0.1 * 1.45 / 3.2}          # held in reset under 1.45 V typical, its outputs at a tenth (SNAS758A pp.7, 8)
+
+
+def pullup_error_c(output_ohm: float = 10.0) -> float:
+    """What the pull-up adds, C, at 0 C where it draws the most: the output's own resistance at DC is under 10 ohm (SNAS758A
+    Figure 6-21, p.12, read from the plot)."""
+    return (1 - t_share(0)) * output_ohm / AIR_PULLUP * 218.75
+
+
 def rise_ns(pf: float) -> float:
     """30 to 70 % of the supply on the pull-up."""
     return math.log(7 / 3) * BUS_PULLUP * pf * 1e-3
@@ -89,6 +110,10 @@ def report() -> list[str]:
                f"shorted {3300 / PULLUP:.1f} mA; filter {(SWITCH_FILTER + PULLUP * share()) * 1e-4:.1f} ms")
     out.append(f"air sensor: one 2 mV step is {2 / 3190 * 125:.3f} %RH, {2 / 3190 * 218.75:.2f} C; its supply shorted, "
                f"{3300 / AIR_SUPPLY:.0f} mA; the spare bus's, {3300 / BUS_SUPPLY:.0f} mA")
+    c = cut_wires()
+    out.append(f"air lead, one wire cut: ground, temperature {c['ground'] * 100:.0f} % or more; temperature, itself {c['temperature'] * 100:.0f} %; "
+               f"humidity, itself {c['humidity'] * 100:.0f} to 3 %; supply, humidity about {c['supply'] * 100:.1f} % at the most")
+    out.append(f"temperature pull-up: {(1 - t_share(0)) * 3.2 / AIR_PULLUP * 1e6:.0f} uA at 0 C, {pullup_error_c():.3f} C of error at the most")
     out.append(f"spare bus supply: {3.35 ** 2 / BUS_SUPPLY / 0.99 * 1e3:.0f} mW in its resistor while shorted; at 4.2 mA it drops "
                f"{BUS_SUPPLY * 4.2e-3:.2f} V and leaves {3.3 * 0.985 - BUS_SUPPLY * 1.01 * 4.2e-3:.2f} V at the least")
     out.append(f"bus: {3.3 / BUS_PULLUP * 1e3:.1f} mA a line; rise {rise_ns(BUS_PF):.0f} ns at {BUS_PF} pF, "

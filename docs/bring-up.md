@@ -606,10 +606,10 @@ wl-sync's budget waits on it.
   Then pull the plug. **Then cut each wire of a spare lead singly**, joining it again before the next: supply, humidity, ground, temperature. Write
   down pins 1, 2 and 4 for each after a minute.
 - *Good:* within 2.5 %RH and 0.3 °C of the instruments, beyond their own error [sheet]. Pin 1 between 3.1 and 3.4 V [calc]. Humidity rises with the
-  breath. With the plug out pins 2 and 4 of J102 fall to 0 V, and the light reading does not stop.
-  A cut supply wire: both outputs 0 V. A cut humidity or temperature wire: that one 0 V, the other as before. **A cut ground wire: both at 0.6 to 0.8 of
-  pin 1** [calc], which is a plausible humidity; the temperature must then be above 0.58 of pin 1, where the firmware refuses both.
-- *If not:* **a cut ground wire that leaves pin 4 between 0.26 and 0.58 of pin 1 would pass for air: stop**, the board needs its pull resistors changed. Humidity off after soldering: rehydrate it first (parts.md, "Handling the air sensor"). Both off: the board is too near something warm.
+  breath. With the plug out pin 2 of J102 falls to 0 V and pin 4 rises to pin 1, and the light reading does not stop.
+  As shares of pin 1 [calc]: **ground cut, pin 4 at 0.87 or more; supply cut, pin 2 under 0.05**; temperature cut, pin 4 at 0.98; humidity cut, pin 2 under 0.03.
+  A meter of 10 MΩ lowers these by 0.01 at the most.
+- *If not:* **any cut that leaves pin 4 between 0.306 and 0.534 and pin 2 between 0.05 and 0.95 of pin 1 passes for air: stop**, the board needs its pull resistors changed. The supply wire is the likeliest. Humidity off after soldering: rehydrate it first (parts.md, "Handling the air sensor"). Both off: the board is too near something warm.
 
 **5.16 The new parts on the bus** (XH-120, XH-121). **Wait for the firmware that reads them.**
 - *Do:* scope SDA and SCL at R107 and R108 of the ambient board. Each state of 5.14 and 5.15 again, read in the record. Pull the air

@@ -78,7 +78,8 @@ def test_the_door_and_the_spare_switch(netlists):
 
 def test_the_air_sensor(netlists):
     """The two boards' connectors carry the same nets pin for pin; the sensor's supply comes through 220 ohm and
-    is measured after it; each output has 1 MOhm to ground at the board's connector, so a cut lead reads 0, and
+    is measured after it; at the board's connector the humidity has 1 MOhm to ground and the temperature 100 kOhm to that
+    supply, so a cut wire reads as one end of the range, and
     every pair of neighboring pins, joined, gives a share no air gives."""
     net, air = netlists["amb"], netlists["air"]
     j, ja = _by_function(net, "air sensor"), _by_function(air, "air sensor")
@@ -95,8 +96,9 @@ def test_the_air_sensor(netlists):
     supply = next(n for n, r in at_amb.items() if r == "supply")
     assert [(v, far) for _, v, far in _resistors(net, supply) if far == "+3V3"] == [(bi.AIR_SUPPLY, "+3V3")]
     for n, r in at_amb.items():
+        pulls = [(v, far) for _, v, far in _resistors(net, n) if not far.endswith("_F")]
         if r in ("humidity", "temperature"):
-            assert [v for _, v, far in _resistors(net, n) if far == "GND"] == [1e6], r
+            assert pulls == [{"humidity": (1e6, "GND"), "temperature": (1e5, supply)}[r]], r
         if r != "ground":
             assert _on(net, n, "ESD2CAN24"), r
     # HEAT_EN to ground: the heater would warm the air it reads (SNAS758A p.5)
@@ -212,11 +214,18 @@ def test_a_shorted_lead_overheats_no_resistor(name, netlists):
 
 
 def test_an_air_wire_cut_alone_is_not_air():
-    """Cut supply, humidity or temperature: a share of 0, outside its band. Cut ground: the review of 2026-12-25 expects both outputs
-    at 0.6 to 0.8 of the supply, inside the humidity's band and outside the temperature's, which holds -10 to 60 C."""
-    assert bi.VALID[0] > 0.03 and bi.T_VALID[0] > 0.03
-    assert bi.VALID[0] < 0.6 < 0.8 < bi.VALID[1] and bi.T_VALID[1] < 0.6
-    assert bi.T_VALID[0] < bi.t_share(-5) and bi.t_share(55) < bi.T_VALID[1]
+    """parts.md's table (ARITH): the bands hold 0 to 50 C and no more, and with one wire cut one of the two shares is outside its
+    own. Cut ground: all current the sensor takes, from either wire, can leave only through the humidity's pull-down, so the
+    temperature's pull-up drops little, whatever the unpowered sensor does."""
+    assert bi.T_VALID == (0.306, 0.534)
+    assert bi.t_share(0) == pytest.approx(bi.T_VALID[0], abs=5e-4) and bi.t_share(50) == pytest.approx(bi.T_VALID[1], abs=5e-4)
+    cut = bi.cut_wires()
+    assert cut["ground"] > 0.8 > bi.T_VALID[1]          # temperature, at the least
+    assert cut["temperature"] > 0.95
+    assert cut["humidity"] < 0.03 < bi.VALID[0]
+    assert cut["supply"] < bi.VALID[0]                  # humidity: 0.1 of the most the sensor's own supply climbs to
+    assert bi.pullup_error_c() < 0.03                   # over 0 to 50 C, a tenth of the sensor's own 0.3 C
+    assert bi.AIR_PULLUP >= 50e3                        # the least load, SNAS758A p.8
 
 
 def test_the_bus_rises_in_time():
