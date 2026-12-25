@@ -4,6 +4,7 @@
     python3 hardware/gen/route_pcb.py hub --krt DIR --finish FILE          # a trial, made the committed board
     python3 hardware/gen/route_pcb.py hub --freerouting JAR --try FILE     # a Freerouting trial
     python3 hardware/gen/route_pcb.py hub --retext OLD NEW                 # a changed description, no routing
+    python3 hardware/gen/route_pcb.py hub --carry FILE                     # a changed part in its place, no routing
     python3 hardware/gen/route_pcb.py amb --ground-vias                    # GROUND_VIAS into the routed board, no routing
 
 The routing is KiCadRoutingTools' (MIT, https://github.com/drandyhaas/KiCadRoutingTools), its router
@@ -74,8 +75,8 @@ FREEROUTING_JAR_SHA256 = "a2929fe37767a71d119f52ac99a1615a9aa2b0538742fa514ddafd
 # moved to the analog side, review I-5, +14V runs 100 mm from the boost converter through the star
 # point's corridor, and in the second and third trials the router, taking it in its usual order, found
 # the way taken by then; -14V too, once its pin 15 had a track into its fill (gen_pcb.hub_plan).
-# The analog supplies to the expansion header J601, on the digital side, cross there too: trials 4 and
-# 5, taking them late, laid them on In2.Cu, where the analog classes may not run (board_rules).
+# +5V_A to the expansion header J601, on the digital side, crosses there too, as +-12 V did until 2026-12-25: trials
+# 4 and 5, taking them late, laid them on In2.Cu, where the analog classes may not run (board_rules).
 # Each list is a run of its own, locked before the next. After the supplies, the other nets that must
 # cross there: the ADC's bus to the MCU, the chassis net CASE and the phantom senses (trials 8 and 9,
 # taking them with the rest, left ADC_BUSY's escape boxed in by the supplies' vias and CASE's two
@@ -584,6 +585,24 @@ def route(board: str, krt: Path, python: str, scratch: Path | None = None) -> in
     return 0
 
 
+def _part_span(text: str, ref: str) -> tuple[int, int]:
+    """Where the footprint of part `ref` stands in a board file"""
+    start = text.rindex("\n\t(footprint ", 0, text.index(f'(property "Reference" "{ref}"')) + 2
+    return start, start + len(kicad_pcb._find_balanced(text, start))
+
+
+def retext_part(routed: str, placed: str, stamp: dict, ref: str, *texts: str) -> str:
+    """`retext` within one part's footprint, for a text that stands elsewhere too (a hole's size)."""
+    (a, b), (c, d) = _part_span(placed, ref), _part_span(routed, ref)
+    new = placed[a:b]
+    for old_text, new_text in zip(texts[::2], texts[1::2], strict=True):
+        new = new.replace(new_text, old_text)
+    part_stamp = {"placed_sha256": hashlib.sha256(new.encode()).hexdigest()}
+    if hashlib.sha256((placed[:a] + new + placed[b:]).encode()).hexdigest() != stamp["placed_sha256"]:
+        raise ValueError(f"the placement differs from the routed one by more than {texts} in {ref}: route again")
+    return routed[:c] + retext(routed[c:d], placed[a:b], part_stamp, *texts) + routed[d:]
+
+
 def retext(routed: str, placed: str, stamp: dict, *texts: str) -> str:
     """The routed board with each text `old` made `new` (texts: old, new, old, new ...), where that is all that changed in its placement since
     it was routed: the present placement with `new` put back to `old` must be, by its SHA-256 in
@@ -600,6 +619,87 @@ def retext(routed: str, placed: str, stamp: dict, *texts: str) -> str:
     return routed
 
 
+_TRACKS = ("segment", "arc", "via")
+
+
+def _items(text: str) -> list[str]:
+    """The board file's top-level items, each net by its name alone and no net table, as KiCad 10 writes them."""
+    found = kicad_pcb._split_children(text[text.index("(kicad_pcb"):].rstrip())
+    table = {m[1]: m[2] for i in found if (m := re.fullmatch(r'\(net (\d+) ("[^"]*")\)', i))}
+    named = [re.sub(r'\(net \d+ ("[^"]*")\)', r"(net \1)", i) for i in found if not re.match(r"\(net \d", i)]
+    return [re.sub(r"\(net (\d+)\)", lambda m: f"(net {table[m[1]]})", i) for i in named]
+
+
+def _tag(item: str) -> str:
+    return re.match(r"\((\w+)", item)[1]
+
+
+def _bare(item: str) -> str:
+    """An item without its uuids, which count up through the file and so move with any part before it."""
+    return re.sub(r'\s*\(uuid "[^"]*"\)', "", item)
+
+
+def _ref(footprint: str) -> str:
+    return re.search(r'\(property "Reference" "([^"]+)"', footprint)[1]
+
+
+def _pads(footprint: str) -> dict[str, tuple[tuple[float, float], str | None]]:
+    """pad -> (its place on the board, its net)"""
+    places = kicad_pcb.read_placed_pads(footprint)
+    nets = {}
+    for pad in (c for c in kicad_pcb._split_children(footprint) if _tag(c) == "pad"):
+        net = re.search(r'\(net "([^"]*)"\)', pad)
+        nets[re.match(r'\(pad "([^"]*)"', pad)[1]] = net[1] if net else None
+    return {num: (xy, nets[num]) for (_, num), xy in places.items()}
+
+
+def carry(routed: str, before: str, placed: str, stamp: dict) -> tuple[str, list[str], list[str]]:
+    """The routed board with what changed from the placement `before`, the one it was routed from, to `placed`: a part's
+    footprint and nets, in its place with its pads where they were, and generated tracks and vias added. The tracks
+    that end on a pad under a net it no longer has are taken out; `prune_dangling` then takes out the rest of each, and only
+    after that may the new copper go in (`add`): it can cross what the old nets leave. Anything else that changed wants a
+    new route. Returns the text, the parts and the new copper."""
+    if hashlib.sha256(before.encode()).hexdigest() != stamp["placed_sha256"]:
+        raise ValueError("the board was not routed from that placement")
+    old, new = _items(before), _items(placed)
+    was, now = {_bare(i) for i in old}, {_bare(i) for i in new}
+    gone, come = [i for i in old if _bare(i) not in now], [i for i in new if _bare(i) not in was]
+    parts = {_ref(i): i for i in come if _tag(i) == "footprint"}
+    copper = [i for i in come if _tag(i) in _TRACKS]
+    if len(parts) + len(copper) != len(come) or [_tag(i) for i in gone] != ["footprint"] * len(parts) \
+            or {_ref(i) for i in gone} != set(parts):
+        raise ValueError("more changed than a part in its place and copper added: route again")
+    ends = []  # (net, place) no longer joined
+    for item in gone:
+        a, b = _pads(item), _pads(parts[_ref(item)])
+        spot = [next(kicad_pcb._child_at(c) for c in kicad_pcb._split_children(i) if _tag(c) == "at") for i in (item, parts[_ref(item)])]
+        if spot[0] != spot[1] or set(a) != set(b) or any(math.dist(a[n][0], b[n][0]) > 1e-3 for n in a):
+            raise ValueError(f"{_ref(item)}: it or its pads moved: route again")
+        ends += [(net, xy) for n, (xy, net) in a.items() if net and net != b[n][1]]
+    taken = set(re.findall(r'\(uuid "([^"]+)"\)', routed))  # the generator counts its uuids up, so a new item's may be another's
+
+    def fresh(item):
+        return re.sub(r'\(uuid "([^"]+)"\)', lambda m: m[0] if m[1] not in taken else
+                      f'(uuid "{uuid_mod.uuid5(uuid_mod.NAMESPACE_URL, "wl-xmultitap/carried/" + stamp["placed_sha256"] + m[1])}")', item)
+
+    drop = set()
+    for item in _items(routed):
+        if _tag(item) == "footprint" and _ref(item) in parts:
+            start, stop = _part_span(routed, _ref(item))
+            routed = routed[:start] + fresh(parts[_ref(item)]) + routed[stop:]
+        elif _tag(item) in ("segment", "arc") and (net := re.search(r'\(net "([^"]*)"\)', item)):
+            at = [(float(x), float(y)) for x, y in re.findall(r"\((?:start|end) ([-\d.]+) ([-\d.]+)\)", item)]
+            if any(n == net[1] and math.dist(xy, e) < 0.3 for n, xy in ends for e in at):
+                drop.add(re.search(r'\(uuid "([^"]+)"\)', item)[1])
+    routed, _ = _drop_items(routed, drop)
+    return routed, sorted(parts), [fresh(i) for i in copper]
+
+
+def add(text: str, copper: list[str]) -> str:
+    end = text.rstrip().rindex(")")
+    return text[:end] + "".join(f"\t{i}\n" for i in copper) + text[end:]
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("board", choices=sorted(gen_pcb.PLANS))
@@ -611,6 +711,10 @@ def main(argv=None) -> int:
                     help="take a board --try wrote from the present placement, finish it and commit it")
     ap.add_argument("--retext", nargs="+", metavar="OLD NEW",
                     help="carry changed texts (pairs) of the placement into the committed board, which is not re-routed")
+    ap.add_argument("--part", metavar="REF", help="with --retext: within this part's footprint only")
+    ap.add_argument("--carry", type=Path, metavar="FILE",
+                    help="carry a changed part, and generated copper added, into the committed board, which is not "
+                         "re-routed; FILE is gen_pcb.build's text that board was routed from")
     ap.add_argument("--ground-vias", action="store_true",
                     help="add the missing ones of GROUND_VIAS to the committed board, which is not re-routed, and refill")
     ap.add_argument("--freerouting", type=Path, metavar="JAR",
@@ -622,12 +726,36 @@ def main(argv=None) -> int:
         dest, stamp_file = HARDWARE / a.board / f"{a.board}.kicad_pcb", HARDWARE / a.board / "route.json"
         placed, stamp = gen_pcb.build(a.board), json.loads(stamp_file.read_text())
         try:
-            text = retext(dest.read_text(), placed, stamp, *a.retext)
+            text = retext_part(dest.read_text(), placed, stamp, a.part, *a.retext) if a.part else \
+                retext(dest.read_text(), placed, stamp, *a.retext)
         except ValueError as e:
             ap.error(str(e))
         stamp["placed_sha256"] = hashlib.sha256(placed.encode()).hexdigest()
         dest.write_text(text)
         stamp_file.write_text(json.dumps(stamp, indent=2) + "\n")
+        return 0
+    if a.carry:
+        dest, stamp_file = HARDWARE / a.board / f"{a.board}.kicad_pcb", HARDWARE / a.board / "route.json"
+        placed, stamp = gen_pcb.build(a.board), json.loads(stamp_file.read_text())
+        try:
+            text, parts, copper = carry(dest.read_text(), a.carry.read_text(), placed, stamp)
+        except ValueError as e:
+            ap.error(str(e))
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / dest.name
+            out.write_text(text)
+            for ext in ("kicad_pro", "kicad_dru"):
+                shutil.copy(dest.with_suffix(f".{ext}"), out.with_suffix(f".{ext}"))
+            pruned = 0
+            while n := prune_dangling(out, Path(tmp)):
+                pruned += n
+            out.write_text(add(out.read_text(), copper))
+            if not fill(out, Path(tmp)):
+                return 1
+            shutil.copy(out, dest)
+        stamp["placed_sha256"] = hashlib.sha256(placed.encode()).hexdigest()
+        stamp_file.write_text(json.dumps(stamp, indent=2) + "\n")
+        print(f"carried {', '.join(parts)}; pruned {pruned} tracks and vias left dangling")
         return 0
     if a.ground_vias:
         dest = HARDWARE / a.board / f"{a.board}.kicad_pcb"

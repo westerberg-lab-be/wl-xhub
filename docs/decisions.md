@@ -72,3 +72,10 @@ Engineering choices under that, not the PI's own words ([parts.md](hardware/part
 - **An analog air sensor (HDC3120)** on the lead, so a wet or shorted lead cannot stop the light sensor's bus.
 - **The door's converter is a TLA2024**, as the air's is: a TLA2021 cannot tell an open door from a cut lead at these voltages.
 Still the PI's: the door switch, the air sensor's cover and place, the order.
+
+## The expansion header, 2026-12-25
+A review finding, answered before the order; not the PI's own words ([parts.md](hardware/parts.md), "The expansion header, J601"):
+- **J601 is a keyed box header and has no ±12 V.** On plain pins, a plug one column off put an add-on's ground, and any sensor an animal
+  wears on it, on -12 V. Nothing planned uses ±12 V there. An add-on that needs it makes its own.
+- **Pin 12 is a second analog ground,** by its own track, so one broken contact does not lift an add-on's ground.
+- Nothing else on the board moved: it was reviewed and routed, so the change was carried in, not routed again.

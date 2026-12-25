@@ -2,7 +2,6 @@ MPN,Manufacturer,Description,Substitutes
 1512S08-U,THAT Corporation,"THAT 1512 microphone preamplifier, SOIC-8 narrow; sold as THAT1512S08-U (Farnell, element14 1354163)",No
 1N4004GP-E3/54,Vishay General Semiconductor,"Rectifier 400 V 1 A, glass passivated, DO-41 (the maker lists it ""Not For New Designs"")",No
 1N4148W-7-F,Diodes Incorporated,Diode 100 V 300mA Surface Mount SOD-123,No
-61301221121,Wurth Elektronik,"Pin header, 2 x 6, 2.54 mm, straight, through-hole, 0.64 mm square posts",Yes
 865250543005,Wurth Elektronik,"22 uF +-20 % 35 V bipolar aluminum electrolytic, SMD 6.3 x 5.5 mm",No
 ABM8-272-T3,Abracon,"12 MHz +-30ppm Crystal 10pF 50 ohm 4-SMD, No Lead",No
 ADS8588SIPMR,Texas Instruments,16 Bit Analog to Digital Converter 8 Input 8 SAR 64-LQFP (10x10),No
@@ -14,6 +13,7 @@ B4B-XH-A,JST,"Connector Header Through Hole 4 position 0.098"" (2.50mm)",No
 B6252HB-NPP3G-50,Amphenol RF,"BNC jack, right angle, 50 ohm, through-hole, board lock; RS UK 700-9433; if it cannot be had: Amphenol RF 31-5431, after asking",No
 B82462G4472M000,TDK Electronics,"4.7 uH Shielded Drum Core, Wirewound Inductor 2 A 40mOhm Max Nonstandard",No
 BAT54S-7-F,Diodes Incorporated,"Diode Array 1 Pair Series Connection 30 V 200mA (DC) Surface Mount TO-236-3, SC-59, SOT-23-3",No
+BHR-12-VUA,Adam Tech,"Box header, 2 x 6, 2.54 mm, straight, through-hole, center key, 0.64 mm square posts",No
 BM09B-GHS-TBT,JST,"Connector Header Surface Mount 9 position 0.049"" (1.25mm)",No
 C0603C100J5GACTU,KEMET,10 pF +-5 % 50V C0G 0603 (C0G required),Yes
 C0603C470J5GACTU,KEMET,47 pF +-5 % 50V C0G 0603 (C0G required),Yes

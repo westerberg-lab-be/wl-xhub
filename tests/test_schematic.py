@@ -962,6 +962,17 @@ def test_the_fast_adc_lines_leave_the_mcu_through_a_resistor(netlists):
     assert {net.parts[r]["part"] for r, _, _, _ in exp} == {"RP2354A", "Conn_02x06_Odd_Even"}, exp
 
 
+def test_the_expansion_header_is_keyed_and_carries_no_12_v(netlists):
+    """J601 is a box header with a key, pin 11 open, and no pin of it is on a rail over 5 V or under 0: a plug one column off a
+    plain header put an add-on's ground, and the sensor an animal wears on it, on -12 V (2026-12-25)."""
+    net = netlists["hub"]
+    assert net.parts["J601"]["footprint"] == "Connector_IDC:IDC-Header_2x06_P2.54mm_Vertical"
+    pins = {str(n): net.net_of("J601", str(n)) for n in range(1, 13)}
+    assert pins.pop("11").startswith("unconnected-")
+    assert pins == {"1": "EXP_CONVST", "2": "GND", "3": "EXP_SCLK", "4": "GND", "5": "EXP_MOSI", "6": "EXP_MISO", "7": "EXP_CS",
+                    "8": "+3V3", "9": "+5V_A", "10": "AGND", "12": "AGND"}
+
+
 # --------------------------------------------------------------------------------------------------
 # The bill of materials PCBWay's turnkey assembly buys from (hardware review 3, BL-1)
 # --------------------------------------------------------------------------------------------------

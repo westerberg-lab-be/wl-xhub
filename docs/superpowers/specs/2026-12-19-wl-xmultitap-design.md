@@ -928,7 +928,8 @@ The PI decided on 2026-12-19, through wl-sync, that the monkey's lever and butto
 - **Silent:** no fan; no audible coil whine (test B1 listens with the hub's own mics).
 - A covered USB-C port for firmware only. Its use during a session is reported (sub-slot 8) and
   shown as a warning in the console.
-- **[call]** An expansion header carrying the ADC timing (its own copy of CONVST, on its own pin), a data bus and power, so a later
+- **[call]** An expansion header carrying the ADC timing (its own copy of CONVST, on its own pin), a data bus and power (+3.3 V and +5 V; no ±12 V
+  since 2026-12-25, and a keyed box header, so no plug can put a worn sensor's ground on a rail; parts.md, "The expansion header, J601"), so a later
   front-end board can add channels 9–15 without a new main board (the main ADC's inputs are all used,
   §6).
 

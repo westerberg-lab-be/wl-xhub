@@ -21,8 +21,10 @@ The design and the plan are approved (2026-12-19), and the build (`build-1`, wit
 - **Boards:** the hub (258 × 115 mm, six layers), the ambient sensor's board, the air sensor's and the stand-in's adapter are routed and
   DRC-clean. Their files for PCBWay are in `hardware/{hub,amb,air,standin}/fab/`.
 - **Booth climate and door (2026-12-25, boards only):** the ambient board's revision B (34 × 50 mm) also reads the door, a spare switch and, on a
-  short lead, the air sensor's own small board (12 × 26 mm). The hub's board is unchanged. **The firmware reads them since 2026-12-25**
+  short lead, the air sensor's own small board (12 × 26 mm). It left the hub's board unchanged. **The firmware reads them since 2026-12-25**
   (`core/src/climate.rs`, `hub/src/climate.rs`), in simulation only (XH-125); SLOW_BUS quiets the slow bus for the noise test (XH-121).
+- **The expansion header J601 is keyed and carries no ±12 V (2026-12-25):** a box header in the old one's place, pin 11 open, pin 12 a second analog
+  ground. Carried into the routed board without a new route (`route_pcb.py --carry`); [parts.md](hardware/parts.md), "The expansion header, J601".
 - **Firmware:** `firmware/link` (the link's format), `core` (the hub's logic), `pio`, `sim`, `hub` and `standin`. It builds for
   the RP2354A and is tested on the host. Both cores' loops are in the library and run against a simulated chip and I²C parts
   (`firmware/hub/tests/cores.rs`); `main.rs` keeps the register writes, which only the build and the bench cover (XH-110 to XH-114); its pin set-up is held as text by `tests/test_pin_setup.py`.
