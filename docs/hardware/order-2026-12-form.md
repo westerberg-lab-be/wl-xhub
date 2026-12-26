@@ -22,8 +22,9 @@ ASSEMBLY.
 - C707, C708, C709, C720, C721 and C722 are bipolar electrolytics, marked BP on the drawing: no polarity.
 - R812 and R817 are drawn but not fitted, and are on no list.
 - Pin 1 or the cathode of every directional part is on the assembly drawing. Please send photographs of D103, D104 and D105 before reflow.
+- The five BNC sockets J801 to J805 are Amphenol RF 31-5431, not 031-5431-10RFX: that one does not fit our front panel.
 - Pack the loose nuts and washers of the five BNC sockets (31-5431) with the boards.
-- The RP2354A (order code SC1511) stays blank. No programming and no function test.
+- The RP2354A (order code SC1511-A4) stays blank. No programming and no function test.
 
 PARTS. You may buy a part from any authorized distributor of its maker, not only from the one you use first.
 A line marked "Substitutes: Yes" may be replaced by a part with the same description.
@@ -78,7 +79,7 @@ Before payment, please tell us for each protected part whether you have a source
 
 ## 4. The protected parts
 
-To paste where PCBWay asks which parts must not change. Maker, part number, board: 61 parts, the lines marked "No" in the three parts lists
+To paste where PCBWay asks which parts must not change. Maker, part number, board: 63 parts, the lines marked "No" in the three parts lists
 (`tests/test_fab.py` holds the two together).
 
 ```text
@@ -106,7 +107,9 @@ JST | SM04B-GHS-TB | amb, air
 JST | SM04B-SRSS-TB | amb
 Kingbright | APT1608EC | hub
 Microchip Technology | MCP4728-E/UN | hub
+Murata Electronics | GCM31CR71E475KA55K | hub
 Murata Electronics | GCM32ER71A226KE12L | hub
+Murata Electronics | GRM31CR71E106KA12L | hub
 Murata Electronics | LQM21PN1R0MC0D | hub
 Murata Electronics | ZRB15XR61A475ME01D | hub
 Neutrik | NC3FAAH2 | hub

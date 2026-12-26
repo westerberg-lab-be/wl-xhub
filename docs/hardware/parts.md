@@ -108,6 +108,8 @@ Its customer outline drawing, 31-5431 rev L (2012-10-02, from DigiKey's copy, re
   (`hub_lib.bnc_footprint_text`). The 3D model is still the B6252HB's, whose face stands 0.25 mm further forward.
 - **The front panel gets a 0.25 mm shim** behind it at each BNC [call], so that the nut does not pull the socket on its solder joints. Measure the
   sockets received first: the drawing allows ± 0.3 mm. The drawing asks for 1.1 to 1.7 N·m (10 to 15 in-lb) on the nut.
+- **Not 031-5431-10RFX,** a near-twin number of the same maker, also at DigiKey: the order's review (2026-12-25) gives its panel flat as 11.96 mm against
+  our opening's 11.7, and its axis as 8.56 mm up against 8.18. The order's text and the parts list say so.
 - **The nut and washer** are "separately supplied mounting hardware" in the drawing. Whether they are in the bag is UNVERIFIED; only the panel needs them.
 
 ## The land patterns
@@ -1539,6 +1541,8 @@ the part number and maker from the schematic, whether PCBWay may offer a substit
 `hardware/gen/parts_bought.csv`, and DigiKey's record of the part, status and stock, read 2026-12-23,
 or on the later day the line gives. **"No stock figure" means out of stock** (an earlier text said "not a zero"): on 2026-12-25 the same parts' DigiKey pages said 0.
 That day's stock and delivery dates: [order-2026-12.md](order-2026-12.md).
+**No substitute for two ceramic capacitors either,** since 2026-12-25: the 4.7 uF and 10 uF 1206 also stand on the ±14 V rails (C121 to C128; C129, C133, C137, C141), and
+a part of the same description can lose more capacitance at 14 V. The rule goes by part number, so the 10 uF is protected in its other 11 places too.
 Two part numbers were wrong until this table was made: TI's ESD2CAN24 in SOT-23 is ESD2CAN24**DBZRQ1**
 (SLVSFW5D's ordering table), not "...QDBZRQ1", and NXP discontinued PCA9615DPJ; PCA9615DPZ is its "drop in
 replacement" (PCA9615 Rev. 2, Table 2, note 2). 1N4004GP is not for new designs, but stocked.
@@ -1585,7 +1589,7 @@ The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets
 | GCM188R71H104KA57D | Murata Electronics | Yes | Active, 3,117,125 |
 | GCM188R71H472KA37D | Murata Electronics | Yes | Active, 308,760 |
 | GCM21BR71H105KA03L | Murata Electronics | Yes | Active, 109,691 |
-| GCM31CR71E475KA55K | Murata Electronics | Yes | Active, 28,770 |
+| GCM31CR71E475KA55K | Murata Electronics | No | Active, 28,770 |
 | GCM32ER71A226KE12L | Murata Electronics | No | not read; LCSC and RS list stock, Future says Active (search extracts, 2026-12-23: UNVERIFIED) |
 | GRM1555C1H150JA01D | Murata Electronics | Yes | Active, 53,245 |
 | GRM155R71C104KA88D | Murata Electronics | Yes | Active, 10,910,223 |
@@ -1593,7 +1597,7 @@ The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets
 | GRM21BR71C475KE51L | Murata Electronics | Yes | Active, 75,728 |
 | GRM21BZ71C106KE15L | Murata Electronics | Yes | Active, 16,353 |
 | GRM31C5C1H154JE02L | Murata Electronics | Yes | Active, 8,425 |
-| GRM31CR71E106KA12L | Murata Electronics | Yes | Active, 58,048 |
+| GRM31CR71E106KA12L | Murata Electronics | No | Active, 58,048 |
 | HDC3120DEFR | Texas Instruments | No | Active, 406 (39 weeks from the factory), read 2026-12-25 |
 | HFBR-1414TZ | Broadcom | No | Active, 3,020 |
 | HFBR-2412TZ | Broadcom | No | Active, 1,998 |

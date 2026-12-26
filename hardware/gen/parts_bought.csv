@@ -10,7 +10,7 @@ AFBR-2624Z,Broadcom,"Fiber Optic Receiver General Purpose 50MBd 3.3V, 5V 20 mA",
 AOTA-B201610S3R3-101-T,Abracon,3.3 uH Shielded Molded Inductor 2.1 A 140mOhm Max 0806 (2016 Metric),No
 APT1608EC,Kingbright,"LED, red, 0603",No
 B4B-XH-A,JST,"Connector Header Through Hole 4 position 0.098"" (2.50mm)",No
-31-5431,Amphenol RF,"BNC jack, right angle, 50 ohm, isolated, through-hole; DigiKey carries it",No
+31-5431,Amphenol RF,"BNC jack, right angle, 50 ohm, isolated, through-hole; not 031-5431-10RFX; DigiKey carries it",No
 B82462G4472M000,TDK Electronics,"4.7 uH Shielded Drum Core, Wirewound Inductor 2 A 40mOhm Max Nonstandard",No
 BAT54S-7-F,Diodes Incorporated,"Diode Array 1 Pair Series Connection 30 V 200mA (DC) Surface Mount TO-236-3, SC-59, SOT-23-3",No
 BHR-12-VUA,Adam Tech,"Box header, 2 x 6, 2.54 mm, straight, through-hole, center key, 0.64 mm square posts",No
@@ -38,7 +38,7 @@ GCM188R71H103KA37D,Murata Electronics,"10000 pF +-10 % 50V X7R 0603 (X7R require
 GCM188R71H104KA57D,Murata Electronics,"0.1 uF +-10 % 50V X7R 0603 (X7R required, not X5R)",Yes
 GCM188R71H472KA37D,Murata Electronics,"4700 pF +-10 % 50V X7R 0603 (X7R required, not X5R)",Yes
 GCM21BR71H105KA03L,Murata Electronics,"1 uF +-10 % 50V X7R 0805 (X7R required, not X5R)",Yes
-GCM31CR71E475KA55K,Murata Electronics,"4.7 uF +-10 % 25V X7R 1206 (X7R required, not X5R)",Yes
+GCM31CR71E475KA55K,Murata Electronics,"4.7 uF +-10 % 25V X7R 1206; on the +-14 V rails, chosen for its capacitance under voltage",No
 GCM32ER71A226KE12L,Murata Electronics,22 uF +-10 % 10V X7R 1210,No
 GRM1555C1H150JA01D,Murata Electronics,15 pF +-5 % 50V C0G 0402 (C0G required),Yes
 GRM155R71C104KA88D,Murata Electronics,"0.1 uF +-10 % 16V X7R 0402 (X7R required, not X5R)",Yes
@@ -46,7 +46,7 @@ GRM188R71H224KAC4D,Murata Electronics,"0.22 uF +-10 % 50V X7R 0603 (X7R required
 GRM21BR71C475KE51L,Murata Electronics,"4.7 uF +-10 % 16V X7R 0805 (X7R required, not X5R)",Yes
 GRM21BZ71C106KE15L,Murata Electronics,"10 uF +-10 % 16V X7R 0805 (X7R required, not X5R)",Yes
 GRM31C5C1H154JE02L,Murata Electronics,0.15 uF +-5 % 50V C0G 1206 (C0G required),Yes
-GRM31CR71E106KA12L,Murata Electronics,"10 uF +-10 % 25V X7R 1206 (X7R required, not X5R)",Yes
+GRM31CR71E106KA12L,Murata Electronics,"10 uF +-10 % 25V X7R 1206; on the +-14 V rails, chosen for its capacitance under voltage",No
 HDC3120DEFR,Texas Instruments,"Humidity and temperature sensor, analog ratiometric outputs, WSON-8 2.5 x 2.5 mm, open cavity",No
 HFBR-1414TZ,Broadcom,Fiber Optic Transmitter 820nm 1.7V 100 mA ST,No
 HFBR-2412TZ,Broadcom,Fiber Optic Receiver 5MBd -25.4dBm 4.75V ~ 5.25V 10 mA,No

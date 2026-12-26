@@ -1,7 +1,7 @@
 Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
 1,37,"C101,C102,C103,C104,C113,C219,C220,C402,C404,C501,C503,C505,C506,C705,C706,C710,C711,C718,C719,C723,C724,C727,C728,C802,C803,C804,C805,C812,C813,C814,C815,C901,C908,C1001,C1003,C1004,C1005",GCM188R71H104KA57D,Murata Electronics,"0.1 uF +-10 % 50V X7R 0603 (X7R required, not X5R)",C_0603_1608Metric,SMD,Yes
 2,2,"C105,C106",EEU-FR1E471,Panasonic Electronic Components,"470 uF +-20 % 25 V aluminum electrolytic, radial 10 mm, 5.0 mm pitch",CP_Radial_D10.0mm_P5.00mm,THT,No
-3,15,"C107,C108,C129,C130,C133,C134,C137,C138,C141,C142,C704,C717,C729,C904,C905",GRM31CR71E106KA12L,Murata Electronics,"10 uF +-10 % 25V X7R 1206 (X7R required, not X5R)",C_1206_3216Metric,SMD,Yes
+3,15,"C107,C108,C129,C130,C133,C134,C137,C138,C141,C142,C704,C717,C729,C904,C905",GRM31CR71E106KA12L,Murata Electronics,"10 uF +-10 % 25V X7R 1206; on the +-14 V rails, chosen for its capacitance under voltage",C_1206_3216Metric,SMD,No
 4,14,"C109,C201,C202,C203,C204,C205,C206,C207,C208,C209,C210,C211,C212,C213",GRM155R71C104KA88D,Murata Electronics,"0.1 uF +-10 % 16V X7R 0402 (X7R required, not X5R)",C_0402_1005Metric,SMD,Yes
 5,3,"C110,C111,C148",GCM32ER71A226KE12L,Murata Electronics,22 uF +-10 % 10V X7R 1210,C_1210_3225Metric,SMD,No
 6,2,"C112,C120",GCM188R71H472KA37D,Murata Electronics,"4700 pF +-10 % 50V X7R 0603 (X7R required, not X5R)",C_0603_1608Metric,SMD,Yes
@@ -10,7 +10,7 @@ Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
 9,1,C117,GRM188R71H224KAC4D,Murata Electronics,"0.22 uF +-10 % 50V X7R 0603 (X7R required, not X5R)",C_0603_1608Metric,SMD,Yes
 10,1,C118,C0603C759D5GACTU,KEMET,7.5 pF +-0.5pF 50V C0G 0603 (C0G required),C_0603_1608Metric,SMD,Yes
 11,11,"C119,C131,C132,C135,C136,C139,C140,C143,C144,C906,C907",GCM188R71H103KA37D,Murata Electronics,"10000 pF +-10 % 50V X7R 0603 (X7R required, not X5R)",C_0603_1608Metric,SMD,Yes
-12,8,"C121,C122,C123,C124,C125,C126,C127,C128",GCM31CR71E475KA55K,Murata Electronics,"4.7 uF +-10 % 25V X7R 1206 (X7R required, not X5R)",C_1206_3216Metric,SMD,Yes
+12,8,"C121,C122,C123,C124,C125,C126,C127,C128",GCM31CR71E475KA55K,Murata Electronics,"4.7 uF +-10 % 25V X7R 1206; on the +-14 V rails, chosen for its capacitance under voltage",C_1206_3216Metric,SMD,No
 13,7,"C145,C146,C305,C306,C307,C308,C310",GCM188R71E105KA64D,Murata Electronics,"1 uF +-10 % 25V X7R 0603 (X7R required, not X5R)",C_0603_1608Metric,SMD,Yes
 14,10,"C147,C301,C302,C309,C401,C403,C405,C406,C502,C504",GRM21BZ71C106KE15L,Murata Electronics,"10 uF +-10 % 16V X7R 0805 (X7R required, not X5R)",C_0805_2012Metric,SMD,Yes
 15,3,"C214,C215,C216",ZRB15XR61A475ME01D,Murata Electronics,4.7 uF +-20 % 10V X5R 0402,C_0402_1005Metric_RPiWide / C_0402_1005Metric,SMD,No
@@ -40,7 +40,7 @@ Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
 39,1,J202,USB4105-GF-A,GCT,"USB-C (USB TYPE-C) USB 2.0 Receptacle Connector 24 (16+8 Dummy) Position Surface Mount, Right Angle; Through Hole",USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal,SMD,No
 40,1,J601,BHR-12-VUA,Adam Tech,"Box header, 2 x 6, 2.54 mm, straight, through-hole, center key, 0.64 mm square posts",IDC-Header_2x06_P2.54mm_Vertical,THT,No
 41,2,"J701,J702",NC3FAAH2,Neutrik,"XLR receptacle, 3-pole female, A series, horizontal PCB mount, through-hole",Jack_XLR_Neutrik_NC3FAAH2_Horizontal,THT,No
-42,5,"J801,J802,J803,J804,J805",31-5431,Amphenol RF,"BNC jack, right angle, 50 ohm, isolated, through-hole; DigiKey carries it",BNC_Amphenol_31-5431_Horizontal,THT,No
+42,5,"J801,J802,J803,J804,J805",31-5431,Amphenol RF,"BNC jack, right angle, 50 ohm, isolated, through-hole; not 031-5431-10RFX; DigiKey carries it",BNC_Amphenol_31-5431_Horizontal,THT,No
 43,1,J901,BM09B-GHS-TBT,JST,"Connector Header Surface Mount 9 position 0.049"" (1.25mm)",JST_GH_BM09B-GHS-TBT_1x09-1MP_P1.25mm_Vertical,SMD,No
 44,1,J1001,RJHSE5380,Amphenol ICC,"Jack Modular Connector 8p8c (RJ45, Ethernet) right angle, Shielded, EMI Finger",RJ45_Amphenol_RJHSE5380,THT,No
 45,1,L101,SRP3212A-2R2M,Bourns,2.2 uH Shielded Inductor 4 A 73mOhm Max 1210 Flat Wire,L_Bourns_SRP3212A,SMD,No

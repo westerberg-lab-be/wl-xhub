@@ -1,30 +1,35 @@
 # Check 1: does the network socket fit our board?
 
-**10 minutes, at a computer. You need no knowledge of electronics.** You compare five numbers in the maker's drawing with ours. A mistake here would
-mean a socket that cannot be put into the finished board. The maker's website refuses automated reading, so a person has to look.
+**10 minutes, at a computer. You need no knowledge of electronics.** You compare the maker's drawing with ours. A mistake here would mean a socket
+that cannot be put into the finished board. The maker's website refuses automated reading, so a person has to look.
 
 1. **Open the drawing** in a browser: <https://cdn.amphenol-cs.com/media/wysiwyg/files/drawing/rjhse538x.pdf>. If it does not open, search the web for
    `Amphenol RJHSE5380 drawing`. The drawing's title or number must say **RJHSE538X** or **RJHSE5380**.
-2. **Find the part with only holes in it,** usually called "recommended PCB layout" or "PCB footprint". It looks like the picture below. It may be
-   turned or mirrored: that does not matter, the distances stay the same.
-3. **Compare the five distances.** Each one goes from the center of one hole to the center of the next, or from row to row.
+2. **Find the part with only holes in it,** usually called "recommended PCB layout". Turn the page until the two large holes (posts) are above the
+   pins, as below: the cable side is then up.
+3. **Which side is it drawn from?** Look for words near the holes. "Component side" or "top view" means from above, like ours. "Solder side" or
+   "bottom view" means from below. Often it does not say.
+4. **Which row starts further left?** Of the two rows of small holes, ours is the one nearer the posts. Do not flip the page or a copy of it.
+5. **Compare the six distances,** each from the center of a hole or row to the center of the next.
 
-![The holes of the network socket seen from above, with the five distances A to E](img/network-socket.svg)
+![The holes of the network socket seen from above, with the six distances A to F and the row that starts further left](img/network-socket.svg)
 
-| | Distance | Ours, mm | The same in inches | In the drawing |
+| | Distance | Ours, mm | Inches | In the drawing |
 |---|---|---|---|---|
-| **A** | one pin to the next, sideways | **1.02** | .040 | |
+| **A** | one pin to the next, sideways, across the two rows | **1.02** | .040 | |
 | **B** | between the two rows of pins | **1.78** | .070 | |
-| **C** | between the two large posts | **12.70** | .500 | |
+| **C** | between the two posts | **12.70** | .500 | |
 | **D** | from the posts to the nearer row of pins | **2.54** | .100 | |
 | **E** | between the two shield holes | **16.26** | .640 | |
+| **F** | from the shield holes to that same nearer row | **0.89** | .035 | |
 
-**The same means: no more than 0.05 mm (.002 inch) apart.** If the drawing gives the distance between two pins in the *same* row, it is twice A: 2.03 mm (.080).
+**The same means: no more than 0.05 mm (.002 inch) apart.** Two pins in the *same* row are twice A apart: 2.03 mm (.080).
 
-**What to answer:** the drawing's number and revision letter, and one of these:
-- "All five are the same."
-- "Different:" and the letter with the number you read, for example "C is 12.50".
-- "I could not find" and the letter, or "It does not open".
+**What to answer** ("I can't tell" is a good answer to any of these; please do not guess):
+- the drawing's number and revision letter, or "it does not open";
+- **seen from:** "above", "below" or "I can't tell", with the words you found;
+- **the row that starts further left:** "the one nearer the posts", "the other one" or "I can't tell";
+- **the distances:** "all six are the same", or the letter and the number you read, for example "C is 12.50".
 
-If the drawing also gives the size of the holes, copy the three sizes too. Ours are 0.89 mm (pins), 3.25 mm (posts) and 1.57 mm (shield holes).
-If you can save the drawing, send the file along with your answer; please do not put it into the repository.
+If the drawing gives the sizes of the holes, copy them too. Ours: 0.89 mm (pins), 3.25 mm (posts), 1.57 mm (shield holes).
+If you can, send the drawing or a screenshot of the holes with your answer; please do not put it into the repository.
