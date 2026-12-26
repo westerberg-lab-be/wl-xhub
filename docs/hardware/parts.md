@@ -1536,7 +1536,8 @@ to +0.226 dB there.
 Every line of the four boards' turnkey BOMs (`hardware/<board>/fab/`, written by `hardware/gen/gen_fab.py`):
 the part number and maker from the schematic, whether PCBWay may offer a substitute from
 `hardware/gen/parts_bought.csv`, and DigiKey's record of the part, status and stock, read 2026-12-23,
-or on the later day the line gives. "No stock figure" is what its interface returned for that part, not a zero: look again on the order's day.
+or on the later day the line gives. **"No stock figure" means out of stock** (an earlier text said "not a zero"): on 2026-12-25 the same parts' DigiKey pages said 0.
+That day's stock and delivery dates: [order-2026-12.md](order-2026-12.md).
 Two part numbers were wrong until this table was made: TI's ESD2CAN24 in SOT-23 is ESD2CAN24**DBZRQ1**
 (SLVSFW5D's ordering table), not "...QDBZRQ1", and NXP discontinued PCA9615DPJ; PCA9615DPZ is its "drop in
 replacement" (PCA9615 Rev. 2, Table 2, note 2). 1N4004GP is not for new designs, but stocked.
