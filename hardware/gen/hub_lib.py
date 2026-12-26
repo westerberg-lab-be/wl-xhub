@@ -635,6 +635,32 @@ def asnp_footprint_text() -> str:
         *_smd_pads((ASNP_GAP + ASNP_PAD[0]) / 2, ASNP_PAD), "\t(embedded_fonts no)", ")", ""])
 
 
+# The five BNCs, Amphenol RF 31-5431 (customer outline drawing 31-5431 rev L, 2012-10-02, read again 2026-12-25; the
+# owner's yes to the change, 2026-12-25). Its recommended layout is the stock B6252HB footprint's land: signal and
+# ground pins 2.54 mm apart (0.7 and 0.72 mm, in 0.89 mm holes), two 1.73 mm posts 10.16 mm apart, 5.08 mm in front of
+# them (2.01 mm holes). So its pads, silkscreen and courtyard are kept; only the body's face moves, 7.37 mm in front of
+# the posts, not 7.62. The 3D model stays the B6252HB's (its face 0.25 mm further forward).
+BNC_POSTS, BNC_FACE, BNC_FACE_STOCK = 5.08, 5.08 + 7.37, 12.7  # mm in front of the signal pin
+
+
+def bnc_footprint_text() -> str:
+    stock = "BNC_Amphenol_B6252HB-NPP3G-50_Horizontal"
+    text = (footprint_dir() / "Connector_Coaxial.pretty" / f"{stock}.kicad_mod").read_text()
+    for old, new, count in (
+            (f'(footprint "{stock}"', '(footprint "BNC_Amphenol_31-5431_Horizontal"', 1),
+            (f'(property "Value" "{stock}"', '(property "Value" "BNC_Amphenol_31-5431_Horizontal"', 1),
+            ('(descr "http://www.farnell.com/datasheets/612848.pdf")',
+             '(descr "Amphenol RF 31-5431, its drawing rev L (2012-10-02): the land of the stock '
+             'B6252HB-NPP3G-50, the body\'s face 0.25 mm further back")', 1),
+            ('(tags "BNC Amphenol Horizontal")', '(tags "BNC Amphenol 31-5431 horizontal")', 1)):
+        assert text.count(old) == count, old
+        text = text.replace(old, new)
+    # the body's face, and the thread's root on it, on F.Fab
+    text, n = re.subn(rf"\((start|end) (-?[67]\.35) -{BNC_FACE_STOCK}\)", rf"(\1 \2 -{_fmt(BNC_FACE)})", text)
+    assert n == 6, n
+    return re.sub(r'\t\(generator "[^"]*"\)\n\t\(generator_version "[^"]*"\)', '\t(generator "wl-xmultitap-gen")', text)
+
+
 # TI's RUG0010A (X2QFN-10, the TLA2024), "Land pattern example" 4231745/B (03/2026; SBAS846's own package pages): two
 # columns 1.35 mm apart, 0.55 mm long pads at 0.5 mm, the corner four 0.25 mm wide and the middle four 0.2; pins 5
 # and 10 at the ends, 0.3 x 0.6 mm, 1.8 mm apart. The stencil example's openings are the pads. Body 1.5 x 2.0 mm.
@@ -706,6 +732,7 @@ def footprints() -> dict[str, str]:
            "L_Abracon_AOTA-B201610.kicad_mod": rpi_inductor_footprint_text(),
            "L_Bourns_SRP3212A.kicad_mod": srp3212a_footprint_text(),
            "C_Wurth_WCAP-ASNP_6.3x5.5.kicad_mod": asnp_footprint_text(),
+           "BNC_Amphenol_31-5431_Horizontal.kicad_mod": bnc_footprint_text(),
            "RUG0010A.kicad_mod": rug_footprint_text(), "DEF0008A.kicad_mod": def_footprint_text()}
     out.update({f"{name}.kicad_mod": ep_vias_footprint_text(name) for name in EP_VIAS})
     return out

@@ -33,7 +33,7 @@ FILE = "analog.kicad_sch"
 C0603 = "Capacitor_SMD:C_0603_1608Metric"
 C1206 = "Capacitor_SMD:C_1206_3216Metric"
 C0G = {"Dielectric": "C0G", "Tolerance": "5%"}
-BNC = "Connector_Coaxial:BNC_Amphenol_B6252HB-NPP3G-50_Horizontal"
+BNC = "wl-xmultitap:BNC_Amphenol_31-5431_Horizontal"
 
 # The values tools/frontend_response.py computes from (tests/test_schematic.py finds them again).
 PULLDOWN = "1M"  # Tilt's pull-down (wl-xtilt), and the joystick's input resistance
@@ -46,8 +46,8 @@ PD_SK_R, PD_SK_C1, PD_SK_C2 = "3.83k", "3.3n", "1n"  # 22.9 kHz, Q 0.91: lifts 1
 
 def _bnc(s: Sheet, net: str, function: str) -> None:
     s.part("Connector", "Conn_Coaxial", function, {"1": net, "2": "AGND"}, BNC, "J",
-           {"MPN": "B6252HB-NPP3G-50", "Function": function,
-            "Note": "its own drawing unread; its 75 ohm sibling's read (XH-031)"})
+           {"MPN": "31-5431", "Function": function,
+            "Note": "land and heights from its own drawing, rev L (XH-031)"})
     s.part("wl-xmultitap", "ESD2CAN24", "ESD2CAN24", {"1": net, "2": None, "3": "AGND"},
            "Package_TO_SOT_SMD:SOT-23", "D", {"MPN": "ESD2CAN24DBZRQ1"})
 

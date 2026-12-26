@@ -40,7 +40,7 @@ Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
 39,1,J202,USB4105-GF-A,GCT,"USB-C (USB TYPE-C) USB 2.0 Receptacle Connector 24 (16+8 Dummy) Position Surface Mount, Right Angle; Through Hole",USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal,SMD,No
 40,1,J601,BHR-12-VUA,Adam Tech,"Box header, 2 x 6, 2.54 mm, straight, through-hole, center key, 0.64 mm square posts",IDC-Header_2x06_P2.54mm_Vertical,THT,No
 41,2,"J701,J702",NC3FAAH2,Neutrik,"XLR receptacle, 3-pole female, A series, horizontal PCB mount, through-hole",Jack_XLR_Neutrik_NC3FAAH2_Horizontal,THT,No
-42,5,"J801,J802,J803,J804,J805",B6252HB-NPP3G-50,Amphenol RF,"BNC jack, right angle, 50 ohm, through-hole, board lock; RS UK 700-9433; if it cannot be had: Amphenol RF 31-5431, after asking",BNC_Amphenol_B6252HB-NPP3G-50_Horizontal,THT,No
+42,5,"J801,J802,J803,J804,J805",31-5431,Amphenol RF,"BNC jack, right angle, 50 ohm, isolated, through-hole; DigiKey carries it",BNC_Amphenol_31-5431_Horizontal,THT,No
 43,1,J901,BM09B-GHS-TBT,JST,"Connector Header Surface Mount 9 position 0.049"" (1.25mm)",JST_GH_BM09B-GHS-TBT_1x09-1MP_P1.25mm_Vertical,SMD,No
 44,1,J1001,RJHSE5380,Amphenol ICC,"Jack Modular Connector 8p8c (RJ45, Ethernet) right angle, Shielded, EMI Finger",RJ45_Amphenol_RJHSE5380,THT,No
 45,1,L101,SRP3212A-2R2M,Bourns,2.2 uH Shielded Inductor 4 A 73mOhm Max 1210 Flat Wire,L_Bourns_SRP3212A,SMD,No

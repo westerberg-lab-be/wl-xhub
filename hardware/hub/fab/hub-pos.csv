@@ -198,11 +198,11 @@ Ref,Val,Package,PosX,PosY,Rot,Side
 "J601","expansion","IDC-Header_2x06_P2.54mm_Vertical",157.850000,-87.000000,180.000000,top
 "J701","mic 1","Jack_XLR_Neutrik_NC3FAAH2_Horizontal",11.190000,-12.700000,90.000000,top
 "J702","mic 2","Jack_XLR_Neutrik_NC3FAAH2_Horizontal",39.190000,-12.700000,90.000000,top
-"J801","Tilt","BNC_Amphenol_B6252HB-NPP3G-50_Horizontal",65.850000,-12.700000,0.000000,top
-"J802","joystick X","BNC_Amphenol_B6252HB-NPP3G-50_Horizontal",83.550000,-12.700000,0.000000,top
-"J803","joystick Y","BNC_Amphenol_B6252HB-NPP3G-50_Horizontal",101.250000,-12.700000,0.000000,top
-"J804","photodiode 1","BNC_Amphenol_B6252HB-NPP3G-50_Horizontal",118.950000,-12.700000,0.000000,top
-"J805","photodiode 2","BNC_Amphenol_B6252HB-NPP3G-50_Horizontal",136.650000,-12.700000,0.000000,top
+"J801","Tilt","BNC_Amphenol_31-5431_Horizontal",65.850000,-12.700000,0.000000,top
+"J802","joystick X","BNC_Amphenol_31-5431_Horizontal",83.550000,-12.700000,0.000000,top
+"J803","joystick Y","BNC_Amphenol_31-5431_Horizontal",101.250000,-12.700000,0.000000,top
+"J804","photodiode 1","BNC_Amphenol_31-5431_Horizontal",118.950000,-12.700000,0.000000,top
+"J805","photodiode 2","BNC_Amphenol_31-5431_Horizontal",136.650000,-12.700000,0.000000,top
 "J901","booth","JST_GH_BM09B-GHS-TBT_1x09-1MP_P1.25mm_Vertical",151.850000,-19.300000,180.000000,top
 "J1001","ambient cable","RJ45_Amphenol_RJHSE5380",182.720000,-8.000000,0.000000,top
 "L101","2.2u","L_Bourns_SRP3212A",235.450000,-82.250000,180.000000,top

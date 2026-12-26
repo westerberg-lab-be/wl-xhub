@@ -173,7 +173,7 @@ case at one point, and the openings are small (§5). Being stock or custom chang
 
   | Connector | Board position | Panel cut-out | Panel limit | Source |
   |---|---|---|---|---|
-  | BNC J801-J805, Amphenol B6252HB | body's front face at the board's edge (y = 0) | Ø12.83 mm with a flat at 11.7 mm; 1/2-28 UNEF, 8.7 mm of thread | 3.2 mm max | Amphenol drawing B6252HB-NPP3G-75T, issue A, 10-11-01 (the 75 Ω part on the same HB body; the 50 Ω part's own drawing was not obtained, so its fit is UNVERIFIED, XH-031). Amphenol's catalog page (Farnell 2006) gives the same body but a 11.95 mm flat and a 5 mm limit; the panel takes the drawing's 11.7 mm and 3.2 mm. |
+  | BNC J801-J805, Amphenol RF 31-5431 | body's front face 0.25 mm behind the board's edge (y = 0.25), so a 0.25 mm shim between it and the panel [call] | Ø12.83 mm with a flat at 11.7 mm; 1/2-28 UNEF, 8.9 mm of thread, 6.2 mm left past shim and panel | not stated | Amphenol RF drawing 31-5431 rev L, 2012-10-02, read 2026-12-25 (`docs/hardware/parts.md`, "The BNC sockets"); its face ± 0.3 mm: measure the parts received |
   | XLR J701-J702, Neutrik NC3FAAH2 | panel's rear face 12.7 mm forward of pin 1 (y = 0) | Ø22 mm, with a notch 12 mm wide above it for the PUSH tab (below), and two Ø3.2 mm screw holes at 19.8 mm | per Neutrik's data sheet | Neutrik NC3FAAH2 data sheet (read 2026-12-20) |
   | Button, Tensility 54-00296 (M8, 3 sockets) | on the panel itself, its cups on the harness to J901, the board's JST GH header (`docs/hardware/parts.md`, "One header feeds both") | Ø8.1 mm with two flats 7.2 mm apart (+0.1) | 4 mm max | Tensility drawing 54-00296 rev A, read 2026-12-23: 1000 mating cycles, IP67, rear nut 10 mm |
   | Lever, Hirose HR30-8R-12S(31) (12 sockets) | on the panel itself, on the same harness. Both sockets stand in a room 28 mm wide and 13 mm deep behind the panel that no board part enters (`gen_pcb.BOOTH_ROOM`, `BOOTH_DEPTH`) | Ø11.05 mm, 9.25 mm between flats, a key slot 1.35 mm wide to 5.45 mm above the center (+0.05) | 0.7 to 3 mm | Hirose HR30 catalog (2004-06), p.4 and p.9, read 2026-12-23: 1000 cycles, IP67, rear nut 13 mm |
@@ -188,7 +188,7 @@ case at one point, and the openings are small (§5). Being stock or custom chang
   | Connector | Axis | Body, bottom to top | Cut-out | Drawing |
   |---|---|---|---|---|
   | NC3FAAH2 | 31.05 | 18.55 to 43.55 | Ø22 with the PUSH tab's notch, two Ø3.2 at ±9.9 mm | Neutrik ST-NC3FAAH2 index B, 17.11.08 |
-  | B6252HB-NPP3G-50 | 26.73 | 18.55 to 34.15 | Ø12.83, flat 11.7 | Amphenol RF 31-5431 rev L, 2012-10-02, the drawn equivalent (XH-031) |
+  | 31-5431 | 26.73 | 18.55 to 34.15 | Ø12.83, flat 11.7 | Amphenol RF 31-5431 rev L, 2012-10-02 |
   | RJHSE5380 | 25.28 | 18.55 to 34.05 | body-sized (XH-039) | KiCad's STEP model: 13.46 body, its springs to 15.5; no drawing read, UNVERIFIED |
   | AFBR-2624Z | 22.75 | 18.55 to 26.15 | the port's outline | Broadcom AV02-4369EN p.3 |
   | AFBR-1624Z | 22.75 | 18.55 to 26.15 | the port's outline | Broadcom AV02-4369EN p.3 |

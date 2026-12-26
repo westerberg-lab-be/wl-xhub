@@ -390,10 +390,11 @@ def test_the_expansion_headers_two_analog_grounds_are_apart():
 # the board's -y, how far inside the front edge (y = 0) that face sits). Every rotation used turns that
 # axis so the face lands at y_part - face. The faces are read from each footprint's own drawing
 # (hardware/gen/gen_pcb.py, HUB_FRONT). The booth's two face sockets are panel-mounted, on a harness to
-# J901 (review 2's N-4; test_booth_face_connector_has_its_room), so J901 is not on the edge.
+# J901 (review 2's N-4; test_booth_face_connector_has_its_room), so J901 is not on the edge. The BNCs' bodies end
+# 0.25 mm behind it (31-5431 rev L: 7.37 mm in front of the posts); the front panel takes a shim there.
 PANEL = {
-    "hub": {"J701": (90, 12.7, 0), "J702": (90, 12.7, 0), "J801": (0, -12.7, 0), "J802": (0, -12.7, 0),
-            "J803": (0, -12.7, 0), "J804": (0, -12.7, 0), "J805": (0, -12.7, 0),
+    "hub": {"J701": (90, 12.7, 0), "J702": (90, 12.7, 0), "J801": (0, -12.45, 0.25), "J802": (0, -12.45, 0.25),
+            "J803": (0, -12.45, 0.25), "J804": (0, -12.45, 0.25), "J805": (0, -12.45, 0.25),
             "J1001": (0, -8.0, 0), "U401": (90, 9.4, 0), "U402": (90, 9.4, 0), "U503": (90, 8.89, 0),
             "U504": (90, 8.89, 0)},
     "amb": {"J101": (0, -8.0, 0)},
@@ -425,6 +426,21 @@ def test_every_panel_connector_on_the_front_edge(name):
         if ref in PANEL[name] or not fp["courtyard_local"]:
             continue
         assert courtyard_box(fp)[1] >= b["outline"][1], f"{ref} crosses the front edge"
+
+
+def test_the_bnc_land_is_its_drawings():
+    """31-5431 rev L (2012-10-02), figures entered here from the drawing: the holes take its pins and posts, in its
+    places, and the body's face is drawn where the drawing has it."""
+    fps = board("hub")["fps"]
+    for ref in ("J801", "J802", "J803", "J804", "J805"):
+        assert fps[ref]["lib_id"] == "wl-xmultitap:BNC_Amphenol_31-5431_Horizontal"
+    text = (ROOT / "hardware/lib/wl-xmultitap.pretty/BNC_Amphenol_31-5431_Horizontal.kicad_mod").read_text()
+    pads = re.findall(r'\(pad "(\d)" thru_hole oval\s+\(at (\S+) (\S+)\)\s+\(size \S+ \S+\)\s+\(drill (\S+)\)', text)
+    got = sorted((n, float(x), float(y), float(d)) for n, x, y, d in pads)
+    assert [g[:3] for g in got] == [("1", 0, 0), ("2", -5.08, -5.08), ("2", -2.54, 0), ("2", 5.08, -5.08)]
+    for (_, _, y, drill), part, hole in zip(got, (0.7, 1.73, 0.72, 1.73), (0.9, 2.0, 0.9, 2.0), strict=True):
+        assert part + 0.1 < drill == pytest.approx(hole, abs=0.02)
+    assert f"(start 7.35 -{5.08 + 7.37:g})" in text
 
 
 # --------------------------------------------------------------------------------------------------

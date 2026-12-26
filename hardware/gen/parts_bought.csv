@@ -10,7 +10,7 @@ AFBR-2624Z,Broadcom,"Fiber Optic Receiver General Purpose 50MBd 3.3V, 5V 20 mA",
 AOTA-B201610S3R3-101-T,Abracon,3.3 uH Shielded Molded Inductor 2.1 A 140mOhm Max 0806 (2016 Metric),No
 APT1608EC,Kingbright,"LED, red, 0603",No
 B4B-XH-A,JST,"Connector Header Through Hole 4 position 0.098"" (2.50mm)",No
-B6252HB-NPP3G-50,Amphenol RF,"BNC jack, right angle, 50 ohm, through-hole, board lock; RS UK 700-9433; if it cannot be had: Amphenol RF 31-5431, after asking",No
+31-5431,Amphenol RF,"BNC jack, right angle, 50 ohm, isolated, through-hole; DigiKey carries it",No
 B82462G4472M000,TDK Electronics,"4.7 uH Shielded Drum Core, Wirewound Inductor 2 A 40mOhm Max Nonstandard",No
 BAT54S-7-F,Diodes Incorporated,"Diode Array 1 Pair Series Connection 30 V 200mA (DC) Surface Mount TO-236-3, SC-59, SOT-23-3",No
 BHR-12-VUA,Adam Tech,"Box header, 2 x 6, 2.54 mm, straight, through-hole, center key, 0.64 mm square posts",No

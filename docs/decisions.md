@@ -79,3 +79,14 @@ A review finding, answered before the order; not the PI's own words ([parts.md](
   wears on it, on -12 V. Nothing planned uses ±12 V there. An add-on that needs it makes its own.
 - **Pin 12 is a second analog ground,** by its own track, so one broken contact does not lift an add-on's ground.
 - Nothing else on the board moved: it was reviewed and routed, so the change was carried in, not routed again.
+
+## The first order's terms, 2026-12-25
+Asked whether the order of the hub, `amb` and `air` may be prepared on these terms, the PI answered: "Yes, on these terms (Recommended)".
+**It is not the order: he sees the price first, before anything is paid.**
+- **The hub as drawn,** knowing that noise tests on the first real board might ask for a second version.
+- **Another BNC socket from the same maker,** Amphenol RF 31-5431, in stock and its drawing read ([parts.md](hardware/parts.md), "The BNC sockets").
+- **PCBWay may buy missing parts from other authorized sellers,** but may not swap a protected part without asking.
+- **All three boards together,** plus four spare humidity sensors.
+He was also told that two checks remain for someone in the lab: the network socket's drawing and the box's place.
+Not asked yet, and to come with the price: the thin noise and delay margins, and no start on a battery under about 7.1 V
+([order-2026-12.md](hardware/order-2026-12.md)).

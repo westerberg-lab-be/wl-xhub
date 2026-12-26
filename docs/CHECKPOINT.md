@@ -25,6 +25,7 @@ The design and the plan are approved (2026-12-19), and the build (`build-1`, wit
   (`core/src/climate.rs`, `hub/src/climate.rs`), in simulation only (XH-125); SLOW_BUS quiets the slow bus for the noise test (XH-121).
 - **The expansion header J601 is keyed and carries no ±12 V (2026-12-25):** a box header in the old one's place, pin 11 open, pin 12 a second analog
   ground. Carried into the routed board without a new route (`route_pcb.py --carry`); [parts.md](hardware/parts.md), "The expansion header, J601".
+- **The BNCs are Amphenol RF 31-5431 since 2026-12-25,** on the same land: no copper, hole or placement changed ([parts.md](hardware/parts.md), "The BNC sockets").
 - **Firmware:** `firmware/link` (the link's format), `core` (the hub's logic), `pio`, `sim`, `hub` and `standin`. It builds for
   the RP2354A and is tested on the host. Both cores' loops are in the library and run against a simulated chip and I²C parts
   (`firmware/hub/tests/cores.rs`); `main.rs` keeps the register writes, which only the build and the bench cover (XH-110 to XH-114); its pin set-up is held as text by `tests/test_pin_setup.py`.
@@ -54,7 +55,8 @@ After any change of a board or a part, run `gen_fab.py` and `assembly_drawing.py
 
 ## What is next
 1. The rename: once merged, the GitHub repository's new name, then the registry's entry (XH-001).
-2. Before the order: [order-2026-12.md](hardware/order-2026-12.md), its S1 to S4 and the PI's eight decisions. The battery cable's joints (XH-117) come before any battery. The front panel comes later, in its own order
+2. Before the order: [order-2026-12.md](hardware/order-2026-12.md). The PI approved its terms on 2026-12-25; he sees the price before anything is paid. Open: two
+   10-minute checks in the lab (S1, S4) and PCBWay's sources (S3). The battery cable's joints (XH-117) come before any battery. The front panel comes later, in its own order
    (XH-118), after its connectors (XH-104) and the case (XH-084) are in hand.
 3. Tasks 18 to 23 wait for the boards the PI orders. Task 22 also waits for wl-sync's rev B board.
 

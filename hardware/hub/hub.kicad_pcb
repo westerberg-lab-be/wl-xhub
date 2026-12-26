@@ -4417,12 +4417,12 @@
 			)
 		)
 	)
-	(footprint "Connector_Coaxial:BNC_Amphenol_B6252HB-NPP3G-50_Horizontal"
+	(footprint "wl-xmultitap:BNC_Amphenol_31-5431_Horizontal"
 		(layer "F.Cu")
 		(uuid "0c0db4cf-b764-59e8-9092-b48b7815b6e3")
 		(at 136.65 12.7)
-		(descr "http://www.farnell.com/datasheets/612848.pdf")
-		(tags "BNC Amphenol Horizontal")
+		(descr "Amphenol RF 31-5431, its drawing rev L (2012-10-02): the land of the stock B6252HB-NPP3G-50, the body's face 0.25 mm further back")
+		(tags "BNC Amphenol 31-5431 horizontal")
 		(property "Reference" "J805"
 			(at 0 -34.6 0)
 			(layer "F.Fab")
@@ -4470,7 +4470,7 @@
 				)
 			)
 		)
-		(property "MPN" "B6252HB-NPP3G-50"
+		(property "MPN" "31-5431"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -4494,7 +4494,7 @@
 				)
 			)
 		)
-		(property "Note" "its own drawing unread; its 75 ohm sibling's read (XH-031)"
+		(property "Note" "land and heights from its own drawing, rev L (XH-031)"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -4624,7 +4624,7 @@
 			(uuid "8f2aefa3-974a-5020-a102-be89dbc44564")
 		)
 		(fp_line
-			(start -7.35 -12.7)
+			(start -7.35 -12.45)
 			(end -7.35 2.2)
 			(stroke
 				(width 0.1)
@@ -4645,7 +4645,7 @@
 		)
 		(fp_line
 			(start -6.35 -21.4)
-			(end -6.35 -12.7)
+			(end -6.35 -12.45)
 			(stroke
 				(width 0.1)
 				(type solid)
@@ -4764,7 +4764,7 @@
 			(uuid "ce0c43d6-7c22-548f-9b3e-a60e3859e530")
 		)
 		(fp_line
-			(start 6.35 -12.7)
+			(start 6.35 -12.45)
 			(end 6.35 -21.4)
 			(stroke
 				(width 0.1)
@@ -4774,8 +4774,8 @@
 			(uuid "4ba5e449-bd59-57c2-85b2-c677f3e6d6bd")
 		)
 		(fp_line
-			(start 7.35 -12.7)
-			(end -7.35 -12.7)
+			(start 7.35 -12.45)
+			(end -7.35 -12.45)
 			(stroke
 				(width 0.1)
 				(type solid)
@@ -4785,7 +4785,7 @@
 		)
 		(fp_line
 			(start 7.35 2.2)
-			(end 7.35 -12.7)
+			(end 7.35 -12.45)
 			(stroke
 				(width 0.1)
 				(type solid)
@@ -32302,12 +32302,12 @@
 			)
 		)
 	)
-	(footprint "Connector_Coaxial:BNC_Amphenol_B6252HB-NPP3G-50_Horizontal"
+	(footprint "wl-xmultitap:BNC_Amphenol_31-5431_Horizontal"
 		(layer "F.Cu")
 		(uuid "4ed2adff-8b22-54d0-8bb1-5ee50913c954")
 		(at 65.85 12.7)
-		(descr "http://www.farnell.com/datasheets/612848.pdf")
-		(tags "BNC Amphenol Horizontal")
+		(descr "Amphenol RF 31-5431, its drawing rev L (2012-10-02): the land of the stock B6252HB-NPP3G-50, the body's face 0.25 mm further back")
+		(tags "BNC Amphenol 31-5431 horizontal")
 		(property "Reference" "J801"
 			(at 0 -34.6 0)
 			(layer "F.Fab")
@@ -32355,7 +32355,7 @@
 				)
 			)
 		)
-		(property "MPN" "B6252HB-NPP3G-50"
+		(property "MPN" "31-5431"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -32379,7 +32379,7 @@
 				)
 			)
 		)
-		(property "Note" "its own drawing unread; its 75 ohm sibling's read (XH-031)"
+		(property "Note" "land and heights from its own drawing, rev L (XH-031)"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -32509,7 +32509,7 @@
 			(uuid "8fb95d45-44d9-5108-8718-cc081fb070e8")
 		)
 		(fp_line
-			(start -7.35 -12.7)
+			(start -7.35 -12.45)
 			(end -7.35 2.2)
 			(stroke
 				(width 0.1)
@@ -32530,7 +32530,7 @@
 		)
 		(fp_line
 			(start -6.35 -21.4)
-			(end -6.35 -12.7)
+			(end -6.35 -12.45)
 			(stroke
 				(width 0.1)
 				(type solid)
@@ -32649,7 +32649,7 @@
 			(uuid "6f20c37c-2e32-5b39-acdd-c366f9aa97dc")
 		)
 		(fp_line
-			(start 6.35 -12.7)
+			(start 6.35 -12.45)
 			(end 6.35 -21.4)
 			(stroke
 				(width 0.1)
@@ -32659,8 +32659,8 @@
 			(uuid "5e4178a4-7d17-5398-827b-4163302868b6")
 		)
 		(fp_line
-			(start 7.35 -12.7)
-			(end -7.35 -12.7)
+			(start 7.35 -12.45)
+			(end -7.35 -12.45)
 			(stroke
 				(width 0.1)
 				(type solid)
@@ -32670,7 +32670,7 @@
 		)
 		(fp_line
 			(start 7.35 2.2)
-			(end 7.35 -12.7)
+			(end 7.35 -12.45)
 			(stroke
 				(width 0.1)
 				(type solid)
@@ -33241,12 +33241,12 @@
 			)
 		)
 	)
-	(footprint "Connector_Coaxial:BNC_Amphenol_B6252HB-NPP3G-50_Horizontal"
+	(footprint "wl-xmultitap:BNC_Amphenol_31-5431_Horizontal"
 		(layer "F.Cu")
 		(uuid "52068122-6a59-5a38-8cf7-62024b192295")
 		(at 83.55 12.7)
-		(descr "http://www.farnell.com/datasheets/612848.pdf")
-		(tags "BNC Amphenol Horizontal")
+		(descr "Amphenol RF 31-5431, its drawing rev L (2012-10-02): the land of the stock B6252HB-NPP3G-50, the body's face 0.25 mm further back")
+		(tags "BNC Amphenol 31-5431 horizontal")
 		(property "Reference" "J802"
 			(at 0 -34.6 0)
 			(layer "F.Fab")
@@ -33294,7 +33294,7 @@
 				)
 			)
 		)
-		(property "MPN" "B6252HB-NPP3G-50"
+		(property "MPN" "31-5431"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -33318,7 +33318,7 @@
 				)
 			)
 		)
-		(property "Note" "its own drawing unread; its 75 ohm sibling's read (XH-031)"
+		(property "Note" "land and heights from its own drawing, rev L (XH-031)"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -33448,7 +33448,7 @@
 			(uuid "d1f6e89b-0b01-5cf4-992e-978e322b6858")
 		)
 		(fp_line
-			(start -7.35 -12.7)
+			(start -7.35 -12.45)
 			(end -7.35 2.2)
 			(stroke
 				(width 0.1)
@@ -33469,7 +33469,7 @@
 		)
 		(fp_line
 			(start -6.35 -21.4)
-			(end -6.35 -12.7)
+			(end -6.35 -12.45)
 			(stroke
 				(width 0.1)
 				(type solid)
@@ -33588,7 +33588,7 @@
 			(uuid "9d0a171b-4b69-542d-b46e-2dfab12b5219")
 		)
 		(fp_line
-			(start 6.35 -12.7)
+			(start 6.35 -12.45)
 			(end 6.35 -21.4)
 			(stroke
 				(width 0.1)
@@ -33598,8 +33598,8 @@
 			(uuid "63a814a4-d2f2-5a7b-9bc9-3e843c46392d")
 		)
 		(fp_line
-			(start 7.35 -12.7)
-			(end -7.35 -12.7)
+			(start 7.35 -12.45)
+			(end -7.35 -12.45)
 			(stroke
 				(width 0.1)
 				(type solid)
@@ -33609,7 +33609,7 @@
 		)
 		(fp_line
 			(start 7.35 2.2)
-			(end 7.35 -12.7)
+			(end 7.35 -12.45)
 			(stroke
 				(width 0.1)
 				(type solid)
@@ -63044,12 +63044,12 @@
 			)
 		)
 	)
-	(footprint "Connector_Coaxial:BNC_Amphenol_B6252HB-NPP3G-50_Horizontal"
+	(footprint "wl-xmultitap:BNC_Amphenol_31-5431_Horizontal"
 		(layer "F.Cu")
 		(uuid "ad644158-04a3-5c7b-b457-5bbee774d552")
 		(at 101.25 12.7)
-		(descr "http://www.farnell.com/datasheets/612848.pdf")
-		(tags "BNC Amphenol Horizontal")
+		(descr "Amphenol RF 31-5431, its drawing rev L (2012-10-02): the land of the stock B6252HB-NPP3G-50, the body's face 0.25 mm further back")
+		(tags "BNC Amphenol 31-5431 horizontal")
 		(property "Reference" "J803"
 			(at 0 -34.6 0)
 			(layer "F.Fab")
@@ -63097,7 +63097,7 @@
 				)
 			)
 		)
-		(property "MPN" "B6252HB-NPP3G-50"
+		(property "MPN" "31-5431"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -63121,7 +63121,7 @@
 				)
 			)
 		)
-		(property "Note" "its own drawing unread; its 75 ohm sibling's read (XH-031)"
+		(property "Note" "land and heights from its own drawing, rev L (XH-031)"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -63251,7 +63251,7 @@
 			(uuid "fb38e1ec-4ca4-5aee-9e73-ab96d968c9cc")
 		)
 		(fp_line
-			(start -7.35 -12.7)
+			(start -7.35 -12.45)
 			(end -7.35 2.2)
 			(stroke
 				(width 0.1)
@@ -63272,7 +63272,7 @@
 		)
 		(fp_line
 			(start -6.35 -21.4)
-			(end -6.35 -12.7)
+			(end -6.35 -12.45)
 			(stroke
 				(width 0.1)
 				(type solid)
@@ -63391,7 +63391,7 @@
 			(uuid "21f0ed2d-e518-5d1a-b8d4-08ec537c60f0")
 		)
 		(fp_line
-			(start 6.35 -12.7)
+			(start 6.35 -12.45)
 			(end 6.35 -21.4)
 			(stroke
 				(width 0.1)
@@ -63401,8 +63401,8 @@
 			(uuid "de39182b-d913-5677-8a4c-cf793bcabed1")
 		)
 		(fp_line
-			(start 7.35 -12.7)
-			(end -7.35 -12.7)
+			(start 7.35 -12.45)
+			(end -7.35 -12.45)
 			(stroke
 				(width 0.1)
 				(type solid)
@@ -63412,7 +63412,7 @@
 		)
 		(fp_line
 			(start 7.35 2.2)
-			(end 7.35 -12.7)
+			(end 7.35 -12.45)
 			(stroke
 				(width 0.1)
 				(type solid)
@@ -75265,12 +75265,12 @@
 			)
 		)
 	)
-	(footprint "Connector_Coaxial:BNC_Amphenol_B6252HB-NPP3G-50_Horizontal"
+	(footprint "wl-xmultitap:BNC_Amphenol_31-5431_Horizontal"
 		(layer "F.Cu")
 		(uuid "c574c59c-3faa-57f6-bebb-4e8f547ca4a8")
 		(at 118.95 12.7)
-		(descr "http://www.farnell.com/datasheets/612848.pdf")
-		(tags "BNC Amphenol Horizontal")
+		(descr "Amphenol RF 31-5431, its drawing rev L (2012-10-02): the land of the stock B6252HB-NPP3G-50, the body's face 0.25 mm further back")
+		(tags "BNC Amphenol 31-5431 horizontal")
 		(property "Reference" "J804"
 			(at 0 -34.6 0)
 			(layer "F.Fab")
@@ -75318,7 +75318,7 @@
 				)
 			)
 		)
-		(property "MPN" "B6252HB-NPP3G-50"
+		(property "MPN" "31-5431"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -75342,7 +75342,7 @@
 				)
 			)
 		)
-		(property "Note" "its own drawing unread; its 75 ohm sibling's read (XH-031)"
+		(property "Note" "land and heights from its own drawing, rev L (XH-031)"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -75472,7 +75472,7 @@
 			(uuid "d8eb472b-b8cc-5a22-9461-fc4fe669c8e9")
 		)
 		(fp_line
-			(start -7.35 -12.7)
+			(start -7.35 -12.45)
 			(end -7.35 2.2)
 			(stroke
 				(width 0.1)
@@ -75493,7 +75493,7 @@
 		)
 		(fp_line
 			(start -6.35 -21.4)
-			(end -6.35 -12.7)
+			(end -6.35 -12.45)
 			(stroke
 				(width 0.1)
 				(type solid)
@@ -75612,7 +75612,7 @@
 			(uuid "0a9235b4-d1a0-57a1-9fa5-2598d62eccb2")
 		)
 		(fp_line
-			(start 6.35 -12.7)
+			(start 6.35 -12.45)
 			(end 6.35 -21.4)
 			(stroke
 				(width 0.1)
@@ -75622,8 +75622,8 @@
 			(uuid "facd7fe9-0b54-508e-91f7-40074c414fb6")
 		)
 		(fp_line
-			(start 7.35 -12.7)
-			(end -7.35 -12.7)
+			(start 7.35 -12.45)
+			(end -7.35 -12.45)
 			(stroke
 				(width 0.1)
 				(type solid)
@@ -75633,7 +75633,7 @@
 		)
 		(fp_line
 			(start 7.35 2.2)
-			(end 7.35 -12.7)
+			(end 7.35 -12.45)
 			(stroke
 				(width 0.1)
 				(type solid)

@@ -73,41 +73,42 @@ phantom feed and its sense" and "THAT 1512"); J101 JST B4B-XH-A (Active), J201 J
 (Active), J202 GCT USB4105-GF-A, J601 Adam Tech BHR-12-VUA (Active; a plain Wurth header until 2026-12-25), SW201 C&K KMR211NG LFS (Active),
 SW601 Nidec CHS-01TB (Active; on KiCad's Copal CHS-01B gull-wing land, the Nidec CHS catalog read
 2026-12-21); the diodes 1N4004GP-E3/54 (Vishay, "Not For New Designs" but stocked), 1N4148W-7-F and
-BAT54S-7-F (Diodes Incorporated); the BNC B6252HB-NPP3G-50 is not at DigiKey (no result for the
-number, 2026-12-21), and Mouser, Farnell, Newark, RS and Arrow, the other distributors PCBWay names
-("Digi-key Electronics, Mouser Electronics, Farnell element14, Arrow Electronics, Avnet", its
-components page, read 2026-12-21), refused or timed out every fetch that day, so its stock is
-**UNVERIFIED** (Task 15h). The equivalent drawn part, if it cannot be had: Amphenol RF 31-5431, a 50
-ohm right-angle bulkhead jack (DigiKey, Active, 2,095 in stock, 2026-12-21), whose customer outline
-drawing 31-5431 rev L (2012-10-02) gives the same land, two Ø2 mm posts 10.16 mm apart and two Ø0.9
-mm pins 2.54 mm apart 5.08 mm behind them (the footprint's 2.01 and 0.89 mm drills), 1/2-28
-UNEF thread 8.9 mm long, the panel cut-out Ø12.83 mm with a flat at 11.7 mm, the axis 8.18 mm above
-the board; its body's face stands 7.37 mm in front of the posts, 0.25 mm behind the board's edge
-where the footprint sets the B6252HB's (ARITH; the drawing's 7.37 is +-0.3 mm), so the panel would
-meet it through a 0.25 mm shim or with the five BNCs set 0.25 mm forward. The footprint stays. **For
-the order's BOM notes** (hardware review 4's m-6): RS UK 700-9433 and Farnell/CPC CN20171 list
-B6252HB-NPP3G-50, RS with stock (search extracts of 2026-12-23, neither page opened: UNVERIFIED); give
-PCBWay the RS number, and name Amphenol RF 31-5431 the approved alternate. Read
+BAT54S-7-F (Diodes Incorporated); the five BNCs are Amphenol RF 31-5431, since 2026-12-25 (["The BNC sockets"](#the-bnc-sockets), below). Read
 since (Task 15e, 2026-12-20): the XLR's drawing, Neutrik ST-NC3FAAH2 index B (17.11.08), whose
 "PCB-Layout (component side)" puts pin 2 7.62 mm across and 0.635 mm behind pin 1, pin 3 3.81 across
 and 4.45 behind, G 4.44 the other way and 5.72 forward, the two 1.6 mm posts at 8.89 and 3.81 mm
 forward, drills 1.6 (4x) and 1.2 (2x), and the panel's rear face 12.7 mm forward of pin 1: KiCad's
-`Jack_XLR_Neutrik_NC3FAAH2_Horizontal` matches each, and `tests/test_layout.py`'s 12.7 mm; and the
-BNC's hole pattern, from Amphenol RF's BNC catalog (the footprint's own source, Farnell 612848, 2006,
+`Jack_XLR_Neutrik_NC3FAAH2_Horizontal` matches each, and `tests/test_layout.py`'s 12.7 mm; and
+the hole pattern of the BNC first chosen, B6252HB-NPP3G-50, from Amphenol RF's BNC catalog (the footprint's own source, Farnell 612848, 2006,
 "Commercial Right Angle P.C. Board Mount Jack", B6252H5 to H8): two 2.01 mm holes 10.16 mm apart,
-two 0.89 mm 2.54 apart, 5.08 mm behind, which the footprint matches; the B6252HB's own drawing was
-refused (amphenolrf.com, HTTP 403, 2026-12-20), so the part itself stays UNVERIFIED. Task 15f
-(review 2's N-5) read the drawing of its 75 ohm sibling on the same HB body, Amphenol
-B6252HB-NPP3G-75T issue A (10-11-01, the copy element14 serves): the posts 7.6 mm (REF) behind the
-body's front face, which the footprint puts 7.62 mm behind the board's edge, so the body's face, the
-shoulder the panel's inner face rests against, stands at the edge (y = 0) within 0.02 mm; "MAX.
-PANEL THICKNESS=3.2mm", so the 2.4 mm panel fits, with 8.7 mm of 1/2-28 UNEF thread; the panel hole
-Ø12.83 mm with a flat at 11.7 mm. That holds for the -50 part only if its body is the same, which
-its own drawing would show: UNVERIFIED until it is read (XH-031). Task 13's unread
-parts (XH-031): the BNC (its own drawing) and RJ45 receptacles, the booth face connector's nut and
+two 0.89 mm 2.54 apart, 5.08 mm behind, which the footprint matches. Task 13's unread
+parts (XH-031): the RJ45 receptacle, the booth face connector's nut and
 its harness. (The 1N4004GP, 1N4148W and BAT54S data sheets were read on 2026-12-23: the pin order and
 the lands are KiCad's.) The P12 feed
 resistors' value is IEC 61938's, which was not read (XH-004).
+
+## The BNC sockets
+
+**Amphenol RF 31-5431 on J801 to J805**, instead of B6252HB-NPP3G-50 (the owner's yes, 2026-12-25): the first one's own drawing was never
+read and DigiKey does not carry it. DigiKey has 2,087 of the 31-5431 at $5.60 for 5 or more; the factory takes 15 weeks (read 2026-12-25).
+Its customer outline drawing, 31-5431 rev L (2012-10-02, from DigiKey's copy, read 2026-12-25), against the board, in mm:
+
+| | Drawing | Board | |
+|---|---|---|---|
+| Signal and ground pins | 0.7 and 0.72 thick, holes 0.9, 2.54 apart, ground on the left seen from behind | holes 0.89, 2.54 apart, the same side | fits |
+| Two posts | 1.73, holes 2.0, 10.16 apart, 5.08 in front of the pins | holes 2.01, the same places | fits |
+| Pins under the body | 4.1 ± 0.3 | board 1.55 | 2.5 stand out |
+| Body | 14.5 ± 0.3 wide, 15.6 ± 0.3 high; axis 8.18 up | outline 15 wide; case opening | passes (`case_fit.py`) |
+| Body's face | 7.37 ± 0.3 in front of the posts | posts 7.62 behind the edge | 0.25 behind the edge (0.05 in front to 0.55 behind) |
+| Panel hole | Ø12.83, flat at 11.7 | the same as before | same cut-out |
+| Thread | 1/2-28 UNEF, 8.9 long | shim 0.25 and panel 2.4 | 6.2 left for washer and nut |
+
+- **Nothing on the board moved.** The Gerbers, the drill files and the placement file are the same bytes as before; only the parts list, KiCad's
+  position file and the assembly drawing's text differ. The footprint is our own copy of KiCad's B6252HB land with the body's face moved
+  (`hub_lib.bnc_footprint_text`). The 3D model is still the B6252HB's, whose face stands 0.25 mm further forward.
+- **The front panel gets a 0.25 mm shim** behind it at each BNC [call], so that the nut does not pull the socket on its solder joints. Measure the
+  sockets received first: the drawing allows ± 0.3 mm. The drawing asks for 1.1 to 1.7 N·m (10 to 15 in-lb) on the nut.
+- **The nut and washer** are "separately supplied mounting hardware" in the drawing. Whether they are in the bag is UNVERIFIED; only the panel needs them.
 
 ## The land patterns
 
@@ -140,9 +141,9 @@ None fails. "Covers" means the pad reaches past the part's terminal on every sid
 | Versatile Link | Broadcom AV02-4369EN p.3 | pins 2.54 apart, rows 7.7 | the same | good |
 
 The RJHSE5380's drawing was tried again on 2026-12-25: Amphenol's server answers 403, and two distributors' copies did not answer. KiCad's land names
-that drawing as its source; nobody here has compared the two. Lay the part received on the bare board first.
+that drawing as its source; nobody here has compared the two ([how to](check-network-socket.md)). Lay the part received on the bare board first.
 
-UNVERIFIED (XH-102): the RJHSE5380, the B6252HB-NPP3G-50, the Susumu HRG3216P, the electrolytics' drawings, and the
+UNVERIFIED (XH-102): the RJHSE5380, the Susumu HRG3216P, the electrolytics' drawings, and the
 HFBR's land, whose footprint is drawn from the data sheet's pin positions. No maker's drawing was refetched after a refusal.
 
 ## The expansion header, J601
@@ -1548,6 +1549,7 @@ The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets
 | 1512S08-U | THAT Corporation | No | no listing; Farnell and element14 1354163 as THAT1512S08-U (a search extract, their stock not read: UNVERIFIED) |
 | 1N4004GP-E3/54 | Vishay General Semiconductor | No | Not For New Designs, 8,582 |
 | 1N4148W-7-F | Diodes Incorporated | No | Active, no stock figure |
+| 31-5431 | Amphenol RF | No | Active, 2,087, read 2026-12-25 |
 | 865250543005 | Wurth Elektronik | No | Active, 20,819 |
 | ABM8-272-T3 | Abracon | No | Active, 15,446 |
 | ADS8588SIPMR | Texas Instruments | No | Active, 859 |
@@ -1556,7 +1558,6 @@ The Pico 2 (SC1631) is bought by the lab and plugged into the stand-in's sockets
 | AOTA-B201610S3R3-101-T | Abracon | No | Active, 43,128 |
 | APT1608EC | Kingbright | No | Active, 433,463 |
 | B4B-XH-A | JST | No | Active, 66,655 |
-| B6252HB-NPP3G-50 | Amphenol RF | No | no listing (the alternate below) |
 | B82462G4472M000 | TDK Electronics | No | Active, 34,731 |
 | BAT54S-7-F | Diodes Incorporated | No | Active, no stock figure |
 | BHR-12-VUA | Adam Tech | No | Active, 4,442, read 2026-12-25 |

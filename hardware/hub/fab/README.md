@@ -45,8 +45,7 @@ the board.
 - R812 and R817 are drawn but **not fitted**, and are on no list.
 - Pin 1 or the cathode of every directional part is on `hub-assembly.pdf`. Ask for photographs of D103, D104
   and D105 before reflow: a reversed one shorts a rail.
-- The BNC, Amphenol RF B6252HB-NPP3G-50, is not at DigiKey: RS UK 700-9433. If it cannot be had, the alternate is
-  Amphenol RF 31-5431 (same land; its face 0.25 mm behind the board's edge), after asking.
+- The five BNCs are Amphenol RF 31-5431, at DigiKey. Pack their loose nuts and washers with the boards.
 - The RP2354A is Raspberry Pi's order code SC1511. It arrives blank; the lab loads it. No function test.
 
 ## Substitutes

@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" width="900" height="600" role="img" aria-label="The holes for the network socket on our board, seen from above, with the five distances A to E">
+<title>The holes for the network socket on our board, seen from above, with the five distances A to E</title>
+<rect width="900" height="600" fill="#FAF8F3"/>
+<rect x="190" y="60" width="495.3" height="472.5" rx="0" fill="none" stroke="#8894A6" stroke-width="1.5"/>
+<text x="437.65" y="46" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#55606F" text-anchor="middle" font-weight="400">the side the cable plugs into</text>
+<text x="437.65" y="88" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#55606F" text-anchor="middle" font-weight="400">outline of the socket, seen from above</text>
+<line x1="247.15" y1="173.8" x2="247.15" y2="147" stroke="#8894A6" stroke-width="1"/>
+<line x1="628.15" y1="173.8" x2="628.15" y2="147" stroke="#8894A6" stroke-width="1"/>
+<line x1="193.75" y1="352.7" x2="193.75" y2="489" stroke="#8894A6" stroke-width="1"/>
+<line x1="681.55" y1="352.7" x2="681.55" y2="489" stroke="#8894A6" stroke-width="1"/>
+<line x1="297.15" y1="223.8" x2="578.15" y2="223.8" stroke="#8894A6" stroke-width="1" stroke-dasharray="6 4"/>
+<line x1="560.21" y1="353.4" x2="599.35" y2="353.4" stroke="#8894A6" stroke-width="1"/>
+<line x1="529.73" y1="300" x2="599.35" y2="300" stroke="#8894A6" stroke-width="1"/>
+<line x1="513.73" y1="316" x2="513.73" y2="420" stroke="#8894A6" stroke-width="1"/>
+<line x1="544.21" y1="369.4" x2="544.21" y2="420" stroke="#8894A6" stroke-width="1"/>
+<circle cx="247.15" cy="223.8" r="48.75" fill="#FAF8F3" stroke="#030711" stroke-width="1.5"/>
+<circle cx="628.15" cy="223.8" r="48.75" fill="#FAF8F3" stroke="#030711" stroke-width="1.5"/>
+<circle cx="193.75" cy="326.7" r="23.55" fill="#FAF8F3" stroke="#030711" stroke-width="1.5"/>
+<circle cx="681.55" cy="326.7" r="23.55" fill="#FAF8F3" stroke="#030711" stroke-width="1.5"/>
+<circle cx="330.85" cy="300" r="13.35" fill="#030711" stroke="#030711" stroke-width="1.5"/>
+<circle cx="361.33" cy="353.4" r="13.35" fill="#030711" stroke="#030711" stroke-width="1.5"/>
+<circle cx="391.81" cy="300" r="13.35" fill="#030711" stroke="#030711" stroke-width="1.5"/>
+<circle cx="422.29" cy="353.4" r="13.35" fill="#030711" stroke="#030711" stroke-width="1.5"/>
+<circle cx="452.77" cy="300" r="13.35" fill="#030711" stroke="#030711" stroke-width="1.5"/>
+<circle cx="483.25" cy="353.4" r="13.35" fill="#030711" stroke="#030711" stroke-width="1.5"/>
+<circle cx="513.73" cy="300" r="13.35" fill="#030711" stroke="#030711" stroke-width="1.5"/>
+<circle cx="544.21" cy="353.4" r="13.35" fill="#030711" stroke="#030711" stroke-width="1.5"/>
+<text x="247.15" y="228.8" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#55606F" text-anchor="middle" font-weight="400">post</text>
+<text x="628.15" y="228.8" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#55606F" text-anchor="middle" font-weight="400">post</text>
+<text x="308.85" y="375.4" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#55606F" text-anchor="middle" font-weight="400">8 pins</text>
+<line x1="165.75" y1="326.7" x2="150" y2="326.7" stroke="#8894A6" stroke-width="1"/>
+<text x="144" y="322.7" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#55606F" text-anchor="end" font-weight="400">shield</text>
+<text x="144" y="340.7" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#55606F" text-anchor="end" font-weight="400">hole</text>
+<line x1="709.55" y1="326.7" x2="726" y2="326.7" stroke="#8894A6" stroke-width="1"/>
+<text x="732" y="322.7" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#55606F" text-anchor="start" font-weight="400">shield</text>
+<text x="732" y="340.7" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#55606F" text-anchor="start" font-weight="400">hole</text>
+<line x1="247.15" y1="153" x2="628.15" y2="153" stroke="#C9187B" stroke-width="1.5"/>
+<path d="M628.15 153 L621.15 156 L621.15 150 Z" fill="#C9187B"/>
+<path d="M247.15 153 L254.15 150 L254.15 156 Z" fill="#C9187B"/>
+<circle cx="437.65" cy="153" r="12" fill="#C9187B" stroke="#C9187B" stroke-width="1.5"/>
+<text x="437.65" y="158" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#FAF8F3" text-anchor="middle" font-weight="700">C</text>
+<line x1="193.75" y1="483" x2="681.55" y2="483" stroke="#C9187B" stroke-width="1.5"/>
+<path d="M681.55 483 L674.55 486 L674.55 480 Z" fill="#C9187B"/>
+<path d="M193.75 483 L200.75 480 L200.75 486 Z" fill="#C9187B"/>
+<circle cx="437.65" cy="483" r="12" fill="#C9187B" stroke="#C9187B" stroke-width="1.5"/>
+<text x="437.65" y="488" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#FAF8F3" text-anchor="middle" font-weight="700">E</text>
+<line x1="422.29" y1="223.8" x2="422.29" y2="300" stroke="#C9187B" stroke-width="1.5"/>
+<path d="M422.29 300 L419.29 293 L425.29 293 Z" fill="#C9187B"/>
+<path d="M422.29 223.8 L425.29 230.8 L419.29 230.8 Z" fill="#C9187B"/>
+<circle cx="446.29" cy="261.9" r="12" fill="#C9187B" stroke="#C9187B" stroke-width="1.5"/>
+<text x="446.29" y="266.9" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#FAF8F3" text-anchor="middle" font-weight="700">D</text>
+<line x1="593.35" y1="300" x2="593.35" y2="353.4" stroke="#C9187B" stroke-width="1.5"/>
+<path d="M593.35 353.4 L590.35 346.4 L596.35 346.4 Z" fill="#C9187B"/>
+<path d="M593.35 300 L596.35 307 L590.35 307 Z" fill="#C9187B"/>
+<circle cx="617.35" cy="326.7" r="12" fill="#C9187B" stroke="#C9187B" stroke-width="1.5"/>
+<text x="617.35" y="331.7" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#FAF8F3" text-anchor="middle" font-weight="700">B</text>
+<line x1="487.73" y1="414" x2="513.73" y2="414" stroke="#C9187B" stroke-width="1.5"/>
+<path d="M513.73 414 L506.73 417 L506.73 411 Z" fill="#C9187B"/>
+<line x1="570.21" y1="414" x2="544.21" y2="414" stroke="#C9187B" stroke-width="1.5"/>
+<path d="M544.21 414 L551.21 411 L551.21 417 Z" fill="#C9187B"/>
+<circle cx="586.21" cy="414" r="12" fill="#C9187B" stroke="#C9187B" stroke-width="1.5"/>
+<text x="586.21" y="419" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" fill="#FAF8F3" text-anchor="middle" font-weight="700">A</text>
+</svg>

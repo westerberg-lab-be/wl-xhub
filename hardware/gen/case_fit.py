@@ -44,8 +44,8 @@ FRONT = {
     # The body stands on the board: 12.5 mm from its underside to the axis and 12.5 to its top. The 3.6
     # mm of the same view is the pins' length below the body.
     "NC3FAAH2": Front(12.5, 25.0, 3.6, "Ø22 with the PUSH tab's notch, two Ø3.2 at ±9.9 mm", "Neutrik ST-NC3FAAH2 index B, 17.11.08"),
-    "B6252HB-NPP3G-50": Front(8.18, 15.6, 4.1, "Ø12.83, flat 11.7",
-                              "Amphenol RF 31-5431 rev L, 2012-10-02, the drawn equivalent (XH-031)"),
+    "31-5431": Front(8.18, 15.6, 4.1, "Ø12.83, flat 11.7",
+                     "Amphenol RF 31-5431 rev L, 2012-10-02"),
     "RJHSE5380": Front(6.73, 15.5, 3.18, "body-sized (XH-039)",
                        "KiCad's STEP model: 13.46 body, its springs to 15.5; no drawing read, UNVERIFIED"),
     "AFBR-2624Z": Front(4.2, 7.6, 3.8, "the port's outline", "Broadcom AV02-4369EN p.3"),

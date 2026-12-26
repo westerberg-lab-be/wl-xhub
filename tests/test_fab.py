@@ -1,6 +1,7 @@
 """The files that go to PCBWay (the plan's Task 17): current, complete, and every part known."""
 
 import csv
+import hashlib
 import re
 import sys
 import zipfile
@@ -99,3 +100,25 @@ def test_the_readme_counts_the_bom(board):
     said = re.search(r"Unique parts; SMD, through-hole \| (.+?) \|", readme).group(1)
     smd, tht = ([int(r["Qty"]) for r in rows if (r["Type"] == "SMD") is s] for s in (True, False))
     assert [int(n) for n in re.findall(r"\d+", said)] == [len(rows), sum(smd), len(smd), sum(tht), len(tht)], said
+
+
+def test_the_order_form_names_every_protected_part():
+    """docs/hardware/order-2026-12-form.md, part 4: the parts lists' "No" lines, each with its boards, and no other."""
+    text = (ROOT / "docs/hardware/order-2026-12-form.md").read_text(encoding="utf-8").split("## 4.")[1]
+    want: dict = {}
+    for b in ("hub", "amb", "air"):
+        for r in _bom(b):
+            if r["Substitutes"] == "No":
+                want.setdefault((r["Manufacturer"], r["MPN"]), []).append(b)
+    said = [line.split(" | ") for line in text.split("```text\n")[1].split("```")[0].splitlines()]
+    assert {(m, p): b.split(", ") for m, p, b in said} == want
+    assert len(said) == len(want) == int(re.search(r"(\d+) parts", text).group(1))
+
+
+def test_the_order_sheet_marks_the_files_to_send():
+    """order-2026-12.md, part 1: the first 16 digits of each file's SHA-256."""
+    text = (ROOT / "docs/hardware/order-2026-12.md").read_text(encoding="utf-8")
+    for b in ("hub", "amb", "air"):
+        marks = [hashlib.sha256((ROOT / f"hardware/{b}/fab/{b}-{k}").read_bytes()).hexdigest()[:16]
+                 for k in ("gerber.zip", "bom-pcbway.csv", "cpl-pcbway.csv")]
+        assert f"| `{b}` | " + " | ".join(f"`{m}`" for m in marks) + " |" in text, b
