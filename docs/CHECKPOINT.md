@@ -54,7 +54,7 @@ After any change of a board or a part, run `gen_fab.py` and `assembly_drawing.py
 
 ## What is next
 1. The rename: once merged, the GitHub repository's new name, then the registry's entry (XH-001).
-2. Before the order: stock (XH-100), and the battery cable's joints (XH-117). The front panel comes later, in its own order
+2. Before the order: [order-2026-12.md](hardware/order-2026-12.md), its S1 to S4 and the PI's eight decisions. The battery cable's joints (XH-117) come before any battery. The front panel comes later, in its own order
    (XH-118), after its connectors (XH-104) and the case (XH-084) are in hand.
 3. Tasks 18 to 23 wait for the boards the PI orders. Task 22 also waits for wl-sync's rev B board.
 
