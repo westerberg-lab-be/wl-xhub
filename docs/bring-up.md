@@ -289,10 +289,14 @@ Still on the bench supply, 8.4 V and 0.5 A.
   while core 0 works on a tick and low while it only waits for the ADC, so each tick shows **two** high times: a short one, then
   a long one. Save the width of every high time, in order, from at least 50,000 frames (100,000 widths), as a CSV with one column
   `high_ns`. Run `python3 tools/frame_budget.py --r 3 high.csv`: it adds the two.
-- *Also:* TP401 against TP402, from a tick's first falling edge to the start of the frame that answers it. Write down the longest.
-  It has no limit here; 6.4 uses it.
-- *Good:* PASS: the longest work is under 20,000 ns [target, §8].
+- *And when the frame starts:* TP401 against TP402, from a tick's first falling edge to the start of the frame that answers it, over
+  at least 50,000 ticks. Write down the longest. The hub waits about 10.1 µs for the sample [calc], so a frame that seems to start
+  sooner than 10 µs after a tick answers the tick before: add 20 µs.
+- *Good:* both. PASS: the longest work is under 20,000 ns [target, §8]. And the longest start is **20 µs or less** [target]: about
+  10.1 µs for the sample, 9.9 µs for building the frame. PASS alone does not show this, because it leaves the wait out. wl-sync's
+  joystick sum rests on it (6.4).
 - *Note:* a pulse the scope misses makes the result worse, never better. The few register reads before the pin rises are not in it.
+- *Again with the add-on board:* measure the start once more when it is fitted; its frame has more to build. The board takes J601.
 - *If not:* do not go on. The firmware must be made faster. No pulses at all: the firmware is not running, or is older than this pin.
 
 **2.11 Commands.**

@@ -74,6 +74,8 @@ With that short, +5V_A carries at most 135 mA of 150 and its regulator reaches a
 
 The amplifiers' share comes from the INA188's typical bandwidth, 1.5 kHz at a gain of 1,000; its sheet gives no limits, so ±20 % of it is in the spread [call].
 
+**Where the hand-over ends [call]:** at the tick that begins the carrying frame's period, before that frame's first bit. A value converted at tick n is read 14 to 17.84 µs later, filtered on core 1 during the next frame, and put by core 0 in the frame that answers tick n + 2: two frames, 40 µs, held fixed by the firmware even when the value is ready sooner. **Not in 1.02 or 1.32 ms:** the time from that tick to the frame's first bit (at most 20 µs [target], the runbook's step 2.10) and the frame's 16.4 µs on the wire. This needs EXP_CONVST to fall at the tick itself; the firmware is not written.
+
 - **For the board, one number undoes it:** its delay changes by under 0.001 ms from 1 to 50 Hz. Measuring each unit once removes the spread.
 - **State them apart:** 1.02 ms (pulse) and 1.32 ms (breath probe) are the board's. The sync box adds 0.21 ms (its figure), which already holds the 0.16 ms of the straight line it draws between values. Together 1.23 and 1.53 ms.
 - On the link a value is 0 to 0.14 ms old, by its place in the eight-frame repeat; the frame counter tells which, so a reader can remove it.

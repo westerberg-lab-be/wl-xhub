@@ -90,7 +90,9 @@ SK_R, SK_C1, SK_C2 = 63.4e3, 4.7e-9, 3.3e-9  # two-pole Sallen-Key, unity gain, 
 R_TOL, C_TOL = 0.01, 0.05
 TC_RS, TC_CD = 10e3, 10e-9  # the thermocouple's two series resistors and the capacitor between them
 MEAN_N = 8  # the firmware's running mean
-HANDOVER = 2 * FRAME  # conversion to the frame that carries it, held fixed [call]
+# From the conversion, at tick n, to tick n + 2, which begins the period of the frame that carries it; held fixed [call].
+# Not in it: that tick to the frame's first bit (at most 20 us, a target), and the frame's 16.4 us on the wire.
+HANDOVER = 2 * FRAME
 
 
 def _sk(w: float, r1: float, r2: float, c1: float, c2: float) -> complex:
