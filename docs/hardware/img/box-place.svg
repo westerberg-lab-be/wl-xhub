@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 420" width="1000" height="420" role="img" aria-label="The place the hub's box needs: from the front and from the side, in centimeters">
+<title>The place the hub's box needs: from the front and from the side, in centimeters</title>
+<rect width="1000" height="420" fill="#FAF8F3"/>
+<text x="288" y="40" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="17" fill="#16202E" text-anchor="middle" font-weight="700">From the front</text>
+<rect x="76" y="280" width="424" height="14" rx="0" fill="#8894A6" stroke="#8894A6" stroke-width="1.5"/>
+<rect x="90" y="170" width="396" height="77" rx="0" fill="#FAF8F3" stroke="#030711" stroke-width="2.5"/>
+<text x="288" y="213.5" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#16202E" text-anchor="middle" font-weight="400">the box</text>
+<rect x="117" y="248" width="12" height="31" rx="0" fill="#55606F" stroke="#55606F" stroke-width="1.5"/>
+<rect x="447" y="248" width="12" height="31" rx="0" fill="#55606F" stroke="#55606F" stroke-width="1.5"/>
+<rect x="90" y="82" width="396" height="84" rx="4" fill="none" stroke="#0A6E6B" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="288" y="129" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#0A6E6B" text-anchor="middle" font-weight="400">battery packs, slid on and off by hand</text>
+<line x1="90" y1="328.4" x2="486" y2="328.4" stroke="#C9187B" stroke-width="1.5"/>
+<path d="M486 328.4 L479 331.4 L479 325.4 Z" fill="#C9187B"/>
+<path d="M90 328.4 L97 325.4 L97 331.4 Z" fill="#C9187B"/>
+<line x1="288" y1="247" x2="288" y2="280" stroke="#C9187B" stroke-width="1.5"/>
+<path d="M288 280 L285 273 L291 273 Z" fill="#C9187B"/>
+<path d="M288 247 L291 254 L285 254 Z" fill="#C9187B"/>
+<text x="300" y="268.5" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#16202E" text-anchor="start" font-weight="700">3 free under it</text>
+<line x1="56" y1="170" x2="56" y2="247" stroke="#C9187B" stroke-width="1.5"/>
+<path d="M56 247 L53 240 L59 240 Z" fill="#C9187B"/>
+<path d="M56 170 L59 177 L53 177 Z" fill="#C9187B"/>
+<line x1="50" y1="170" x2="86" y2="170" stroke="#8894A6" stroke-width="1"/>
+<line x1="50" y1="247" x2="86" y2="247" stroke="#8894A6" stroke-width="1"/>
+<text x="46" y="213.5" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#16202E" text-anchor="end" font-weight="700">7</text>
+<line x1="56" y1="82" x2="56" y2="170" stroke="#C9187B" stroke-width="1.5"/>
+<path d="M56 170 L53 163 L59 163 Z" fill="#C9187B"/>
+<path d="M56 82 L59 89 L53 89 Z" fill="#C9187B"/>
+<line x1="50" y1="82" x2="86" y2="82" stroke="#8894A6" stroke-width="1"/>
+<text x="46" y="131" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#16202E" text-anchor="end" font-weight="700">8</text>
+<text x="790.5" y="40" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="17" fill="#16202E" text-anchor="middle" font-weight="700">From the side</text>
+<rect x="606" y="280" width="369" height="14" rx="0" fill="#8894A6" stroke="#8894A6" stroke-width="1.5"/>
+<rect x="675" y="170" width="176" height="77" rx="0" fill="none" stroke="#030711" stroke-width="2.5"/>
+<text x="763" y="213.5" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#16202E" text-anchor="middle" font-weight="400">the box</text>
+<rect x="691" y="248" width="12" height="31" rx="0" fill="#55606F" stroke="#55606F" stroke-width="1.5"/>
+<rect x="823" y="248" width="12" height="31" rx="0" fill="#55606F" stroke="#55606F" stroke-width="1.5"/>
+<rect x="675" y="82" width="176" height="84" rx="4" fill="none" stroke="#0A6E6B" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="763" y="129" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#0A6E6B" text-anchor="middle" font-weight="400">battery packs</text>
+<rect x="620" y="170" width="51" height="77" rx="4" fill="none" stroke="#0A6E6B" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="645.5" y="213.5" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#0A6E6B" text-anchor="middle" font-weight="400">cable</text>
+<rect x="855" y="170" width="106" height="77" rx="4" fill="none" stroke="#0A6E6B" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="908" y="205.5" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#0A6E6B" text-anchor="middle" font-weight="400">plugs and</text>
+<text x="908" y="223.5" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#0A6E6B" text-anchor="middle" font-weight="400">cables</text>
+<line x1="620" y1="328.4" x2="675" y2="328.4" stroke="#C9187B" stroke-width="1.5"/>
+<path d="M675 328.4 L668 331.4 L668 325.4 Z" fill="#C9187B"/>
+<path d="M620 328.4 L627 325.4 L627 331.4 Z" fill="#C9187B"/>
+<line x1="675" y1="328.4" x2="851" y2="328.4" stroke="#C9187B" stroke-width="1.5"/>
+<path d="M851 328.4 L844 331.4 L844 325.4 Z" fill="#C9187B"/>
+<path d="M675 328.4 L682 325.4 L682 331.4 Z" fill="#C9187B"/>
+<line x1="851" y1="328.4" x2="961" y2="328.4" stroke="#C9187B" stroke-width="1.5"/>
+<path d="M961 328.4 L954 331.4 L954 325.4 Z" fill="#C9187B"/>
+<path d="M851 328.4 L858 325.4 L858 331.4 Z" fill="#C9187B"/>
+<line x1="620" y1="298" x2="620" y2="335.4" stroke="#8894A6" stroke-width="1"/>
+<line x1="675" y1="298" x2="675" y2="335.4" stroke="#8894A6" stroke-width="1"/>
+<line x1="851" y1="298" x2="851" y2="335.4" stroke="#8894A6" stroke-width="1"/>
+<line x1="961" y1="298" x2="961" y2="335.4" stroke="#8894A6" stroke-width="1"/>
+<line x1="90" y1="298" x2="90" y2="335.4" stroke="#8894A6" stroke-width="1"/>
+<line x1="486" y1="298" x2="486" y2="335.4" stroke="#8894A6" stroke-width="1"/>
+<text x="288" y="353.3" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="17" fill="#16202E" text-anchor="middle" font-weight="700">36</text>
+<text x="288" y="372.3" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#16202E" text-anchor="middle" font-weight="400">wide</text>
+<text x="647.5" y="353.3" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="17" fill="#16202E" text-anchor="middle" font-weight="700">5</text>
+<text x="647.5" y="372.3" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#16202E" text-anchor="middle" font-weight="400">behind</text>
+<text x="763" y="353.3" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="17" fill="#16202E" text-anchor="middle" font-weight="700">16</text>
+<text x="763" y="372.3" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#16202E" text-anchor="middle" font-weight="400">deep</text>
+<text x="906" y="353.3" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="17" fill="#16202E" text-anchor="middle" font-weight="700">10</text>
+<text x="906" y="372.3" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#16202E" text-anchor="middle" font-weight="400">in front</text>
+<text x="518" y="353.3" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#55606F" text-anchor="middle" font-weight="400">all in centimeters</text>
+</svg>

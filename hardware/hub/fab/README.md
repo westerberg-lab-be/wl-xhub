@@ -45,14 +45,13 @@ the board.
 - R812 and R817 are drawn but **not fitted**, and are on no list.
 - Pin 1 or the cathode of every directional part is on `hub-assembly.pdf`. Ask for photographs of D103, D104
   and D105 before reflow: a reversed one shorts a rail.
-- The BNC, Amphenol RF B6252HB-NPP3G-50, is not at DigiKey: RS UK 700-9433. If it cannot be had, the alternate is
-  Amphenol RF 31-5431 (same land; its face 0.25 mm behind the board's edge), after asking.
-- The RP2354A is Raspberry Pi's order code SC1511. It arrives blank; the lab loads it. No function test.
+- The five BNCs are Amphenol RF 31-5431, at DigiKey, **not 031-5431-10RFX**, which does not fit the front panel. Pack their loose nuts and washers with the boards.
+- The RP2354A is Raspberry Pi's order code SC1511-A4. It arrives blank; the lab loads it. No function test.
 
 ## Substitutes
 
 `Yes` only where the Description is the whole specification: 1 % thick-film resistors, ceramic capacitors (the
-dielectric written is required), plain pin headers and sockets. `No` everywhere else: ICs, optics, diodes, inductors, 0.1 %
-resistors, electrolytics and the connectors that meet the panel or a cable. A `No` part that cannot be had
+dielectric written is required; not the 4.7 uF and 10 uF 1206 of the +-14 V rails), plain pin headers and sockets. `No` everywhere else: those two capacitors (C121 to C128, C129, C133,
+C137, C141), whose capacitance at 14 V the Description does not say, ICs, optics, diodes, inductors, 0.1 % resistors, electrolytics and the connectors that meet the panel or a cable. A `No` part that cannot be had
 comes back to the lab as a question. The rule and each part's line: `hardware/gen/parts_bought.csv`; stock seen
 on 2026-12-23: `docs/hardware/parts.md`, "What PCBWay buys".

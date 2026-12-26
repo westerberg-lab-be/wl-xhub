@@ -23,7 +23,8 @@ schematic does not hold, the Description and whether PCBWay may offer a substitu
 hardware/gen/parts_bought.csv, one row per part number. A fitted part without an MPN, a part number
 with no row there, or a row whose maker differs from the schematic's, stops the run. The rule for
 Substitutes: Yes for 1 % resistors, ceramic capacitors and plain headers, whose Description is the
-whole specification; No for everything else (ICs, optics, diodes, inductors, 0.1 % resistors,
+whole specification; No for everything else (the +-14 V rails' 4.7 and 10 uF 1206 capacitors, whose
+capacitance under voltage no Description gives, ICs, optics, diodes, inductors, 0.1 % resistors,
 electrolytics, connectors that meet a panel or a mate). Positions the schematic marks DNP, and test
 pads, net ties, fiducials, holes and the case stud (`hub_common.NOT_BOUGHT`), are on no line.
 

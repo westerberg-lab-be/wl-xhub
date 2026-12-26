@@ -953,7 +953,7 @@
 			(at 35.05200000000001 48.26 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Connector_Coaxial:BNC_Amphenol_B6252HB-NPP3G-50_Horizontal"
+		(property "Footprint" "wl-xmultitap:BNC_Amphenol_31-5431_Horizontal"
 			(at 33.02 45.72 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -961,7 +961,7 @@
 			(at 33.02 45.72 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "B6252HB-NPP3G-50"
+		(property "MPN" "31-5431"
 			(at 33.02 45.72 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -969,7 +969,7 @@
 			(at 33.02 45.72 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Note" "its own drawing unread; its 75 ohm sibling's read (XH-031)"
+		(property "Note" "land and heights from its own drawing, rev L (XH-031)"
 			(at 33.02 45.72 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -1364,7 +1364,7 @@
 			(at 390.652 48.26 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Connector_Coaxial:BNC_Amphenol_B6252HB-NPP3G-50_Horizontal"
+		(property "Footprint" "wl-xmultitap:BNC_Amphenol_31-5431_Horizontal"
 			(at 388.62 45.72 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -1372,7 +1372,7 @@
 			(at 388.62 45.72 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "B6252HB-NPP3G-50"
+		(property "MPN" "31-5431"
 			(at 388.62 45.72 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -1380,7 +1380,7 @@
 			(at 388.62 45.72 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Note" "its own drawing unread; its 75 ohm sibling's read (XH-031)"
+		(property "Note" "land and heights from its own drawing, rev L (XH-031)"
 			(at 388.62 45.72 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -1892,7 +1892,7 @@
 			(at 35.05200000000001 116.84 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Connector_Coaxial:BNC_Amphenol_B6252HB-NPP3G-50_Horizontal"
+		(property "Footprint" "wl-xmultitap:BNC_Amphenol_31-5431_Horizontal"
 			(at 33.02 114.3 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -1900,7 +1900,7 @@
 			(at 33.02 114.3 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "B6252HB-NPP3G-50"
+		(property "MPN" "31-5431"
 			(at 33.02 114.3 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -1908,7 +1908,7 @@
 			(at 33.02 114.3 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Note" "its own drawing unread; its 75 ohm sibling's read (XH-031)"
+		(property "Note" "land and heights from its own drawing, rev L (XH-031)"
 			(at 33.02 114.3 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2554,7 +2554,7 @@
 			(at 35.05200000000001 157.48 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Connector_Coaxial:BNC_Amphenol_B6252HB-NPP3G-50_Horizontal"
+		(property "Footprint" "wl-xmultitap:BNC_Amphenol_31-5431_Horizontal"
 			(at 33.02 154.94 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2562,7 +2562,7 @@
 			(at 33.02 154.94 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "B6252HB-NPP3G-50"
+		(property "MPN" "31-5431"
 			(at 33.02 154.94 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -2570,7 +2570,7 @@
 			(at 33.02 154.94 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Note" "its own drawing unread; its 75 ohm sibling's read (XH-031)"
+		(property "Note" "land and heights from its own drawing, rev L (XH-031)"
 			(at 33.02 154.94 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -3233,7 +3233,7 @@
 			(at 35.05200000000001 195.57999999999998 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Footprint" "Connector_Coaxial:BNC_Amphenol_B6252HB-NPP3G-50_Horizontal"
+		(property "Footprint" "wl-xmultitap:BNC_Amphenol_31-5431_Horizontal"
 			(at 33.02 193.04 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -3241,7 +3241,7 @@
 			(at 33.02 193.04 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "MPN" "B6252HB-NPP3G-50"
+		(property "MPN" "31-5431"
 			(at 33.02 193.04 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -3249,7 +3249,7 @@
 			(at 33.02 193.04 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Note" "its own drawing unread; its 75 ohm sibling's read (XH-031)"
+		(property "Note" "land and heights from its own drawing, rev L (XH-031)"
 			(at 33.02 193.04 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)

@@ -22,7 +22,7 @@ BOARD_FILE = REPO / "hardware/hub/hub.kicad_pcb"
 # from case_fit's own figures: (axis from the seat, body top from the seat), read 2026-12-23.
 DRAWN = {
     "NC3FAAH2": (12.5, 12.5 + 12.5),  # ST-NC3FAAH2: 12.5 below the axis and 12.5 above; the pins 3.6 more
-    "B6252HB-NPP3G-50": (8.18, 15.6),  # 31-5431: 8.18 seat to axis, 15.6 the body's height
+    "31-5431": (8.18, 15.6),  # rev L: 8.18 seat to axis, 15.6 the body's height
     "RJHSE5380": (13.46 / 2, 15.5),  # KiCad's STEP model (XH-039)
     "AFBR-2624Z": (4.2, 7.6),
     "AFBR-1624Z": (4.2, 7.6),

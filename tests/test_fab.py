@@ -1,6 +1,7 @@
 """The files that go to PCBWay (the plan's Task 17): current, complete, and every part known."""
 
 import csv
+import hashlib
 import re
 import sys
 import zipfile
@@ -68,7 +69,7 @@ def test_nothing_in_the_parts_list_is_unused():
 
 def test_only_generic_parts_may_be_substituted():
     """Yes only where the Description is the whole specification: thick-film resistors, ceramic
-    capacitors with their dielectric, plain pin headers and sockets."""
+    capacitors with their dielectric (not the +-14 V rails'), plain pin headers and sockets."""
     for mpn, r in gen_fab.parts_bought().items():
         generic = re.fullmatch(r"RC\d{4}F[RK]-07\w+", mpn) or re.search(r"\((C0G|X7R) required", r["Description"]) \
             or re.match(r"(Pin header|Socket strip),", r["Description"])
@@ -99,3 +100,48 @@ def test_the_readme_counts_the_bom(board):
     said = re.search(r"Unique parts; SMD, through-hole \| (.+?) \|", readme).group(1)
     smd, tht = ([int(r["Qty"]) for r in rows if (r["Type"] == "SMD") is s] for s in (True, False))
     assert [int(n) for n in re.findall(r"\d+", said)] == [len(rows), sum(smd), len(smd), sum(tht), len(tht)], said
+
+
+def test_the_order_form_names_every_protected_part():
+    """docs/hardware/order-2026-12-form.md, part 4: the parts lists' "No" lines, each with its boards, and no other."""
+    text = (ROOT / "docs/hardware/order-2026-12-form.md").read_text(encoding="utf-8").split("## 4.")[1]
+    want: dict = {}
+    for b in ("hub", "amb", "air"):
+        for r in _bom(b):
+            if r["Substitutes"] == "No":
+                want.setdefault((r["Manufacturer"], r["MPN"]), []).append(b)
+    said = [line.split(" | ") for line in text.split("```text\n")[1].split("```")[0].splitlines()]
+    assert {(m, p): b.split(", ") for m, p, b in said} == want
+    assert len(said) == len(want) == int(re.search(r"(\d+) parts", text).group(1))
+
+
+def test_the_order_sheet_marks_the_files_to_send():
+    """order-2026-12.md, part 1: the first 16 digits of each file's SHA-256."""
+    text = (ROOT / "docs/hardware/order-2026-12.md").read_text(encoding="utf-8")
+    for b in ("hub", "amb", "air"):
+        marks = [hashlib.sha256((ROOT / f"hardware/{b}/fab/{b}-{k}").read_bytes()).hexdigest()[:16]
+                 for k in ("gerber.zip", "bom-pcbway.csv", "cpl-pcbway.csv")]
+        assert f"| `{b}` | " + " | ".join(f"`{m}`" for m in marks) + " |" in text, b
+
+
+def test_the_order_forms_part_numbers_are_the_parts_lists():
+    """Every part number or order code the form's notes and the hub's README name begins a part number of the lists, or is
+    an order code their Description gives in full. The BNC's near twin stands there only as the one not to buy."""
+    twin = "031-5431-10RFX"
+    lists = [r for b in ("hub", "amb", "air") for r in _bom(b)]
+    codes = {c for r in lists for c in re.findall(r"SC\d{4}[\w()-]*", r["Description"])}
+    for f in ("docs/hardware/order-2026-12-form.md", "hardware/hub/fab/README.md"):
+        text = (ROOT / f).read_text(encoding="utf-8").split("## 4.")[0]
+        assert len(re.findall(rf"\bnot {twin}", text)) == text.count(twin) == 1, f
+        text = text.replace(twin, "")
+        said = set(re.findall(r"(?<![\w-])(?:[A-Z]{2,4}\d{4}[\w-]*|\d{2}-\d{4}[\w-]*)", text))
+        assert {"SC1511-A4", "31-5431"} <= said, f
+        for s in said:
+            assert s in codes or any(r["MPN"].startswith(s) for r in lists), f"{f}: {s}"
+    assert twin not in {r["MPN"] for r in lists}
+
+
+def test_the_14_v_rails_capacitors_are_protected():
+    """A description does not say how much capacitance is left at 14 V, so these come as the part chosen."""
+    want = {*(f"C{n}" for n in range(121, 129)), "C129", "C133", "C137", "C141"}
+    assert want <= {d for r in _bom("hub") if r["Substitutes"] == "No" for d in r["Designator"].split(",")}

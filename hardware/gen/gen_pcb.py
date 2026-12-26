@@ -489,8 +489,8 @@ def _refkey(ref: str):
 # -- the hub's floor plan ------------------------------------------------------------------------
 # Each panel part: (ref, rotation, the footprint-local coordinate of its front face along the axis
 # that turns to the board's -y). Rotation 90 turns the footprint's +x to the board's -y; 0 keeps -y.
-# Read from each footprint's own drawing: the XLR's panel line (Dwgs.User, x = 12.7); the BNC's body
-# front (F.Fab, y = -12.7); the RJ45's body front (F.Fab, y = -8; its STEP model's opening is on that
+# Read from each footprint's own drawing: the XLR's panel line (Dwgs.User, x = 12.7); the board's edge
+# at the BNC (y = -12.7, 7.62 in front of its posts; the 31-5431's body front is 0.25 behind it); the RJ45's body front (F.Fab, y = -8; its STEP model's opening is on that
 # face); the Versatile Link's housing before its nose (F.Fab, x = 9.4); the ST port's body front
 # (x = 8.89, AV02-0176EN p.10: the thread leaves the face beyond pins 5 to 8). BOOTH_FACE is not a
 # part on the board but the booth's room (below).
